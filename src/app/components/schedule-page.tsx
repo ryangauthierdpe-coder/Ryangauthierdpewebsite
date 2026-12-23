@@ -39,7 +39,6 @@ const SERVICE_DURATIONS: { [key: string]: number } = {
   'ground-instructor': 1,
   'sic': 1,
   'soe': 1,
-  'atp': 1,
   'remote': 1,
   'night': 1,
 };
@@ -57,11 +56,10 @@ const SERVICE_TYPE_LABELS: { [key: string]: string } = {
   'retest-ground-flight': 'Retest - Ground and Flight Portion',
   'foreign': 'Foreign Pilot',
   'military': 'Military Competency',
-  'cfi-renewal': 'Flight Instructor Renewal',
+  'cfi-renewal': 'Flight Instructor Recent Experience / Renewal',
   'ground-instructor': 'Ground Instructor',
   'sic': 'SIC Type Ratings',
   'soe': 'SOE Limitation Removals',
-  'atp': 'ATP Limitation Removals',
   'remote': 'Remote Pilot Certificate',
   'night': 'Night Flight Limitation Removals',
   'checkride': 'Private Pilot ASEL Checkride', // Legacy support
@@ -505,11 +503,10 @@ export function SchedulePage() {
               <optgroup label="Administrative Functions">
                 <option value="foreign">Foreign Pilot</option>
                 <option value="military">Military Competency</option>
-                <option value="cfi-renewal">Flight Instructor Renewal</option>
+                <option value="cfi-renewal">{SERVICE_TYPE_LABELS['cfi-renewal']}</option>
                 <option value="ground-instructor">Ground Instructor</option>
                 <option value="sic">SIC Type Ratings</option>
                 <option value="soe">SOE Limitation Removals</option>
-                <option value="atp">ATP Limitation Removals</option>
                 <option value="remote">Remote Pilot Certificate</option>
                 <option value="night">Night Flight Limitation Removals</option>
               </optgroup>

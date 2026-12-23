@@ -4,6 +4,17 @@ import { logger } from "npm:hono/logger";
 import * as kv from "./kv_store.tsx";
 import { getGoogleAccessToken } from "./google-auth.tsx";
 
+const BOOKING_REPLY_TO = 'RyanGauthierDPE@gmail.com';
+
+// Only use a single, plain mailbox from the booking record as a Reply-To.
+// An invalid address must not prevent the internal notification from being sent.
+function getApplicantReplyTo(value: unknown): string | undefined {
+  if (typeof value !== 'string' || /[\r\n]/.test(value)) return undefined;
+  const email = value.trim();
+  const mailbox = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+  return email.length <= 254 && email.indexOf('@') <= 64 && mailbox.test(email) ? email : undefined;
+}
+
 // Service type labels mapping
 const SERVICE_TYPE_LABELS: { [key: string]: string } = {
   'pp-initial-asel': 'Private Pilot - Airplane Single Engine Land (ASEL)',
@@ -17,7 +28,7 @@ const SERVICE_TYPE_LABELS: { [key: string]: string } = {
   'retest-ground-flight': 'Retest - Ground and Flight Portion',
   'foreign': 'Foreign Pilot',
   'military': 'Military Competency',
-  'cfi-renewal': 'Flight Instructor Renewal',
+  'cfi-renewal': 'Flight Instructor Recent Experience / Renewal',
   'ground-instructor': 'Ground Instructor',
   'sic': 'SIC Type Ratings',
   'soe': 'SOE Limitation Removals',
@@ -257,6 +268,9 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
   }
   
   const bookingData = parseResult.data;
+  if (bookingData?.serviceType === 'atp') {
+    return c.json({ error: 'ATP Limitation Removal is not available for new bookings.' }, 400);
+  }
   
   // Generate unique booking ID
   const bookingId = `booking_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -326,6 +340,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
         },
         body: JSON.stringify({
           from: 'DPE Booking System <noreply@dperyan.com>',
+          reply_to: getApplicantReplyTo(booking.email),
           to: ['ryangauthierdpe@gmail.com'],
           subject: `🔔 New Appointment Request - ${booking.name} on ${formattedDate}`,
           html: dpeEmailHtml,
@@ -353,6 +368,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
               },
               body: JSON.stringify({
                 from: 'DPE Booking System <noreply@resend.dev>',
+                reply_to: getApplicantReplyTo(booking.email),
                 to: ['ryangauthierdpe@gmail.com'],
                 subject: `🔔 New Appointment Request - ${booking.name} on ${formattedDate}`,
                 html: dpeEmailHtml,
@@ -447,6 +463,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
           to: [booking.email],
           cc: ['ryangauthierdpe@gmail.com'],
           subject: 'Appointment Request Received - Please Read',
+          reply_to: BOOKING_REPLY_TO,
           html: applicantEmailHtml,
         }),
       });
@@ -523,6 +540,9 @@ app.post("/make-server-e4d9f7d7/bookings/manual", async (c) => {
   }
   
   const bookingData = parseResult.data;
+  if (bookingData?.serviceType === 'atp') {
+    return c.json({ error: 'ATP Limitation Removal is not available for new bookings.' }, 400);
+  }
   
   // Generate unique booking ID
   const bookingId = `booking_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -950,6 +970,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
             to: [updatedBooking.email], // Send to the applicant
             cc: ['ryangauthierdpe@gmail.com'], // CC Ryan's email
             subject: `Appointment Confirmed - ${formattedDate} at ${updatedBooking.selectedTime}`,
+            reply_to: BOOKING_REPLY_TO,
             html: confirmationEmailHtml,
           }),
         });
@@ -981,6 +1002,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
                   from: 'Ryan Gauthier DPE <noreply@resend.dev>',
                   to: ['ryangauthierdpe@gmail.com'],
                   subject: `[COPY FOR YOUR RECORDS] Appointment Confirmed - ${updatedBooking.name} on ${formattedDate}`,
+                  reply_to: getApplicantReplyTo(updatedBooking.email),
                   html: `
                     <p><strong>⚠️ Note:</strong> This is a copy of the confirmation email that should have been sent to ${updatedBooking.email}. 
                     Please forward this manually or contact the applicant directly.</p>
@@ -1108,6 +1130,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
             to: [updatedBooking.email], // Send to the applicant
             cc: ['ryangauthierdpe@gmail.com'], // CC Ryan's email
             subject: `Appointment Cancelled - ${formattedDate}`,
+            reply_to: BOOKING_REPLY_TO,
             html: cancellationEmailHtml,
           }),
         });
@@ -1139,6 +1162,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
                   from: 'Ryan Gauthier DPE <noreply@resend.dev>',
                   to: ['ryangauthierdpe@gmail.com'],
                   subject: `[COPY FOR YOUR RECORDS] Appointment Cancelled - ${updatedBooking.name} on ${formattedDate}`,
+                  reply_to: getApplicantReplyTo(updatedBooking.email),
                   html: `
                     <p><strong>⚠️ Note:</strong> This is a copy of the cancellation email that should have been sent to ${updatedBooking.email}. 
                     Please forward this manually or contact the applicant directly.</p>
@@ -1488,6 +1512,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
             to: [updatedBooking.email],
             cc: ['ryangauthierdpe@gmail.com'],
             subject: `Appointment Updated - ${formattedDate}`,
+            reply_to: BOOKING_REPLY_TO,
             html: updateEmailHtml,
           }),
         });
@@ -1512,6 +1537,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
                   from: 'Ryan Gauthier DPE <noreply@resend.dev>',
                   to: ['ryangauthierdpe@gmail.com'],
                   subject: `[COPY FOR YOUR RECORDS] Appointment Updated - ${updatedBooking.name} on ${formattedDate}`,
+                  reply_to: getApplicantReplyTo(updatedBooking.email),
                   html: `
                     <p><strong>⚠️ Note:</strong> This is a copy of the update email that should have been sent to ${updatedBooking.email}. 
                     Please forward this manually or contact the applicant directly.</p>
@@ -1776,6 +1802,7 @@ app.post("/make-server-e4d9f7d7/bookings/:id/send-reminder", async (c) => {
         from: 'Ryan Gauthier DPE <noreply@dperyan.com>',
         to: [booking.email],
         subject: `Appointment Reminder - ${formattedDate} at ${booking.selectedTime}`,
+        reply_to: BOOKING_REPLY_TO,
         html: emailHtml,
       }),
     });
@@ -1912,6 +1939,7 @@ app.delete("/make-server-e4d9f7d7/bookings/:id", async (c) => {
             to: [booking.email], // Send to the applicant
             cc: ['ryangauthierdpe@gmail.com'], // CC Ryan's email
             subject: `Appointment Cancelled - ${formattedDate}`,
+            reply_to: BOOKING_REPLY_TO,
             html: cancellationEmailHtml,
           }),
         });
@@ -1936,6 +1964,7 @@ app.delete("/make-server-e4d9f7d7/bookings/:id", async (c) => {
                   from: 'Ryan Gauthier DPE <noreply@resend.dev>',
                   to: ['ryangauthierdpe@gmail.com'],
                   subject: `[COPY FOR YOUR RECORDS] Appointment Cancelled - ${booking.name} on ${formattedDate}`,
+                  reply_to: getApplicantReplyTo(booking.email),
                   html: `
                     <p><strong>⚠️ Note:</strong> This is a copy of the cancellation email that should have been sent to ${booking.email}. 
                     Please forward this manually or contact the applicant directly.</p>
@@ -2389,6 +2418,11 @@ app.put("/make-server-e4d9f7d7/bookings/:id/update-full", async (c) => {
     return c.json({ error: 'Booking not found' }, 404);
   }
 
+  // Keep existing ATP bookings editable without allowing other bookings to switch to ATP.
+  if (updatedData.serviceType === 'atp' && existingBooking.serviceType !== 'atp') {
+    return c.json({ error: 'ATP Limitation Removal is not available for new bookings.' }, 400);
+  }
+
   // Check what changed
   const dateChanged = existingBooking.selectedDate !== updatedData.selectedDate;
   const timeChanged = existingBooking.selectedTime !== updatedData.selectedTime;
@@ -2520,6 +2554,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id/update-full", async (c) => {
             to: [updatedBooking.email],
             cc: ['ryangauthierdpe@gmail.com'],
             subject: `Appointment Updated - ${formattedDate}`,
+            reply_to: BOOKING_REPLY_TO,
             html: updateEmailHtml,
           }),
         });
@@ -2544,6 +2579,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id/update-full", async (c) => {
                   from: 'Ryan Gauthier DPE <noreply@resend.dev>',
                   to: ['ryangauthierdpe@gmail.com'],
                   subject: `[COPY FOR YOUR RECORDS] Appointment Updated - ${updatedBooking.name} on ${formattedDate}`,
+                  reply_to: getApplicantReplyTo(updatedBooking.email),
                   html: `
                     <p><strong>⚠️ Note:</strong> This is a copy of the update email that should have been sent to ${updatedBooking.email}. 
                     Please forward this manually or contact the applicant directly.</p>

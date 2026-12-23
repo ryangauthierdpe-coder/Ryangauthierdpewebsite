@@ -32,12 +32,11 @@ Professional website for Ryan Gauthier, Designated Pilot Examiner (DPE) at Weste
 ### Administrative Functions
 - Foreign Pilot: **$250**
 - Military Competency: **$250**
-- Flight Instructor Renewal: **$150**
+- Flight Instructor Recent Experience / Renewal: **$150**
 - Ground Instructor: **$150**
 - Basic Administrative Functions: **$150**
   - SIC Type Ratings
   - SOE Limitation Removals
-  - ATP Limitation Removals
   - Remote Pilot Certificate
   - Night Flight Limitation Removal
 

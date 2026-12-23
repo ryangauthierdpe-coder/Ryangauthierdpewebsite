@@ -193,7 +193,7 @@ export function AdminPage({ onLogout }: AdminPageProps) {
       'checkride': 'Private Pilot ASEL Checkride ($850)', // Legacy support
       'foreign': 'Foreign Pilot ($400)',
       'military': 'Military Competency ($250)',
-      'cfi-renewal': 'Flight Instructor Renewal ($150)',
+      'cfi-renewal': 'Flight Instructor Recent Experience / Renewal ($150)',
       'ground-instructor': 'Ground Instructor ($150)',
       'remote': 'Remote Pilot Certificate ($150)',
       'sic': 'SIC Type Ratings ($250)',
@@ -850,11 +850,10 @@ export function AdminPage({ onLogout }: AdminPageProps) {
                     <optgroup label="Administrative Functions">
                       <option value="foreign">Foreign Pilot</option>
                       <option value="military">Military Competency</option>
-                      <option value="cfi-renewal">Flight Instructor Renewal</option>
+                      <option value="cfi-renewal">Flight Instructor Recent Experience / Renewal</option>
                       <option value="ground-instructor">Ground Instructor</option>
                       <option value="sic">SIC Type Ratings</option>
                       <option value="soe">SOE Limitation Removals</option>
-                      <option value="atp">ATP Limitation Removals</option>
                       <option value="remote">Remote Pilot Certificate</option>
                       <option value="night">Night Flight Limitation Removals</option>
                     </optgroup>

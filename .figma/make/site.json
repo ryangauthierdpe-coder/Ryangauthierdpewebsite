@@ -1,0 +1,10 @@
+{
+  "description": "Connect with a Designated Pilot Examiner for checkrides and administrative services, schedule appointments, and access preparation resources.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

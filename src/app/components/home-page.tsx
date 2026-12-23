@@ -378,13 +378,13 @@ export function HomePage() {
 
                   <details className="border border-gray-200 rounded-lg">
                     <summary className="text-emerald-700 hover:text-emerald-900 text-left text-lg cursor-pointer p-4 font-semibold">
-                      Flight Instructor Renewal
+                      Flight Instructor Recent Experience / Renewal
                     </summary>
                     <div className="text-gray-700 pt-2 pl-4 pb-4 px-4">
                       <ul className="space-y-3 mb-3">
                         <li className="flex items-start">
                           <Plane className="w-4 h-4 text-emerald-600 mr-2 mt-0.5 flex-shrink-0" />
-                          <span>Renewal of a flight instructor certificate that is still current and for which the renewal process is merely administrative (i.e., a practical test is not required for renewal of the applicant's flight instructor certificate) in accordance with § 61.197(a)(2)(i), (ii), (iii) and (iv).</span>
+                          <span>Administrative validation of flight instructor recent experience in accordance with 14 CFR § 61.197(b)(2), where a practical test is not required. This includes renewal of unexpired flight instructor certificates issued before December 1, 2024, when applicable.</span>
                         </li>
                         <li className="flex items-start">
                           <Plane className="w-4 h-4 text-blue-600 mr-2 mt-0.5 flex-shrink-0" />
@@ -399,7 +399,7 @@ export function HomePage() {
                         Contact Ryan to begin the process.
                       </p>
                       <button
-                        onClick={() => openContactModal('Flight Instructor Renewal Examiner Inquiry')}
+                        onClick={() => openContactModal('Flight Instructor Recent Experience / Renewal Examiner Inquiry')}
                         className="inline-block mt-3 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded text-sm transition-colors"
                       >
                         Contact Ryan
@@ -452,14 +452,6 @@ export function HomePage() {
                         <li className="flex items-start">
                           <Plane className="w-4 h-4 text-emerald-600 mr-2 mt-0.5 flex-shrink-0" />
                           <span>SOE Limitation Removals ($250)</span>
-                        </li>
-                        <li className="flex items-start ml-6">
-                          <Plane className="w-3 h-3 text-blue-600 mr-2 mt-0.5 flex-shrink-0" />
-                          <span>May be processed utilizing Remote Technology if the application is submitted through IACRA.</span>
-                        </li>
-                        <li className="flex items-start">
-                          <Plane className="w-4 h-4 text-emerald-600 mr-2 mt-0.5 flex-shrink-0" />
-                          <span>ATP Limitation Removals</span>
                         </li>
                         <li className="flex items-start ml-6">
                           <Plane className="w-3 h-3 text-blue-600 mr-2 mt-0.5 flex-shrink-0" />
