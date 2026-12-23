@@ -1,7 +1,7 @@
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { ClipboardCheck, FileCheck, AlertCircle, BookOpen, Clock, CheckCircle, MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router';
-import airportMapImage from 'figma:asset/3d0596824d53551a76219554a0024979bae2da40.png';
+import airportMapImage from '../../../assets/3d0596824d53551a76219554a0024979bae2da40.png';
 
 export function PreparationPage() {
   const navigate = useNavigate();

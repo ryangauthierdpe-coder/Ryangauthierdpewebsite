@@ -3,9 +3,9 @@ import { Plane, CheckCircle, FileText, MapPin, Phone, Mail, ChevronDown } from '
 import { ContactModal } from './contact-modal';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import heroImage from 'figma:asset/3162b93294b2a2cca948042b0f884a1e0f88b4ad.png';
-import aboutImage from 'figma:asset/5287011f43e89a904f734f9806fea8537278eba8.png';
-import logo from 'figma:asset/d0ddd2463241120a30a55bfb7d41b4a075838de5.png';
+import heroImage from '../../../assets/3162b93294b2a2cca948042b0f884a1e0f88b4ad.png';
+import aboutImage from '../../../assets/5287011f43e89a904f734f9806fea8537278eba8.png';
+import logo from '../../../assets/d0ddd2463241120a30a55bfb7d41b4a075838de5.png';
 
 export function HomePage() {
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);

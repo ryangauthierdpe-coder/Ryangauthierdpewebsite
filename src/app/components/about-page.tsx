@@ -1,7 +1,7 @@
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { Award, Plane, GraduationCap, Users, Clock, TrendingUp } from 'lucide-react';
-import headshotImage from 'figma:asset/869c67142a44c408f4af5b566e66e752ffe63578.png';
-import cockpitImage from 'figma:asset/10281e2ca80c3218bc10a843f71652a69564f84a.png';
+import headshotImage from '../../../assets/869c67142a44c408f4af5b566e66e752ffe63578.png';
+import cockpitImage from '../../../assets/10281e2ca80c3218bc10a843f71652a69564f84a.png';
 
 export function AboutPage() {
   return (
