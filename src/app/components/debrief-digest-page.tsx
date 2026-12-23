@@ -1,6 +1,68 @@
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { FileText, CheckSquare, ClipboardList, Plane, AlertTriangle } from 'lucide-react';
 
+const privatePilotOralAdditions = [
+  {
+    title: 'ELT Inspection Requirements',
+    text: 'Understand the inspection requirements of § 91.207, including the 12-calendar-month inspection interval, and know where to locate the applicable regulation.',
+  },
+  {
+    title: 'Effective Use of Reference Materials',
+    text: 'Develop familiarity with the alphabetical index and table of contents in the FAR/AIM to efficiently locate applicable regulations. Knowing where to find information is just as important as knowing the information itself.',
+  },
+  {
+    title: 'Weather Theory',
+    text: 'Understand the differences between high- and low-pressure systems, including atmospheric circulation, rising and sinking air, and how these processes contribute to the associated weather conditions.',
+  },
+  {
+    title: 'Aviation Weather Advisories',
+    text: 'Understand the hazards and issuance criteria associated with Sierra, Tango, and Zulu AIRMETs and their graphical equivalents, and know where to locate this information in the FAA Aviation Weather Handbook.',
+  },
+];
+
+const privatePilotFlightAdditions = [
+  {
+    title: 'Checklist Utilization',
+    text: 'Develop consistent habits of utilizing normal checklists throughout all phases of flight. Checklist usage should be ingrained in everyday flying, not something reserved for a practical test. Consistent checklist usage becomes particularly valuable during periods of increased workload, stress, or distraction.',
+  },
+  {
+    title: 'Fuel Management',
+    text: 'Develop a consistent, repeatable procedure for monitoring fuel quantities and managing fuel tank selection in accordance with the aircraft POH. Consider incorporating fuel management into a periodic cruise checklist or utilizing a timer or recurring reminder, as appropriate.',
+  },
+  {
+    title: 'Trim Management',
+    text: 'Develop awareness of trim settings and their effect on aircraft handling. Reassess and adjust trim as necessary throughout the various phases of flight to maintain appropriate aircraft control and coordination.',
+  },
+  {
+    title: 'Single-Pilot Resource Management – Breaking the Chain',
+    text: "Mistakes are inevitable, regardless of a pilot's experience. What matters is how we respond to them. When a mistake occurs, recognize it, make the necessary corrections, put it behind you, and redirect your attention to the task at hand. In aviation, we often get ourselves into trouble not because of a single mistake, but because we allow a series of mistakes to compound. Developing the ability to recognize and interrupt that progression is an important part of becoming a safe and proficient pilot.",
+  },
+];
+
+const landingAdditions = [
+  'Consider prevailing wind conditions, runway characteristics, and applicable traffic or ATC requirements when selecting the most favorable runway.',
+  'Plan the traffic pattern to manage altitude and airspeed and establish a suitable approach profile. A forward slip is a tool for managing excess altitude, not a substitute for proper pattern planning. Go around when a safe landing within the applicable standards cannot reasonably be accomplished.',
+];
+
+const maneuverAdditions = [
+  {
+    label: 'VOR navigation',
+    text: 'Establish a consistent process for identifying the facility, determining the radial using a FROM indication, and using radial information to establish aircraft position, either on a sectional chart or using appropriate electronic navigation tools.',
+  },
+  {
+    label: 'Steep turns',
+    text: 'Maintain a consistent bank angle, coordinated flight, and smooth, deliberate control inputs throughout the maneuver.',
+  },
+  {
+    label: 'Power-on stalls',
+    text: 'Maintain coordinated flight throughout stall entry, recognition, and recovery. Be aware of how aircraft configuration, fuel imbalance, and trim settings can influence aircraft handling.',
+  },
+  {
+    label: 'Emergency procedures',
+    text: 'Develop familiarity with aircraft-specific emergency procedures, particularly engine fires. Complete immediate-action items when appropriate and utilize the applicable emergency checklist as conditions permit.',
+  },
+];
+
 export function DebriefDigestPage() {
   return (
     <div className="bg-slate-100 min-h-screen">
@@ -45,7 +107,7 @@ export function DebriefDigestPage() {
         {/* Main Title */}
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-center text-gray-900">Debrief Digest</h2>
-          <p className="text-sm text-center text-gray-600 mt-2">(Updated September 2026)</p>
+          <p className="text-sm text-center text-gray-600 mt-2">(Updated December 2026)</p>
         </div>
 
         {/* Section 1: Qualifying the Applicant */}
@@ -176,6 +238,9 @@ export function DebriefDigestPage() {
                     <h5 className="text-lg font-bold text-blue-900 mb-2">Inoperative Equipment</h5>
                     <p className="text-gray-800 font-bold">Appropriate procedures for operating with inoperative equipment and the requirements of <strong>§ 91.213</strong>.</p>
                     <p className="text-gray-800 font-bold mt-2">Pilot-performed preventive maintenance.</p>
+                    <div className="mt-2 ml-3 pl-3 border-l-2 border-blue-200 space-y-2 text-sm text-gray-600 leading-relaxed">
+                      <p>Understand the relationship between § 91.213 and Part 43, particularly when inoperative equipment must be removed or deactivated, placarded, and maintenance documented as applicable.</p>
+                    </div>
                   </div>
 
                   {/* Navigation */}
@@ -190,6 +255,7 @@ export function DebriefDigestPage() {
                     <p className="text-gray-800">Knowing how to file, open, close, and amend.</p>
                     <div className="mt-2 ml-3 pl-3 border-l-2 border-blue-200 space-y-2 text-sm text-gray-600 leading-relaxed">
                       <p><strong>Know How to File, Open, Amend, and Close a VFR Flight Plan</strong> – "I've never actually filed one" continues to be a common response during practical tests. Why not? Filing a VFR flight plan should not be something you experience for the first time while preparing for a checkride. Use them throughout your training. Actually filing, opening, amending, and closing flight plans develops familiarity with the process and, more importantly, helps you understand their purpose and the search-and-rescue benefits they provide.</p>
+                      <p>Understand that filing a VFR flight plan does not activate it. The pilot must ensure it is activated for the associated search-and-rescue protection to be initiated, and closed upon completion.</p>
                     </div>
                   </div>
 
@@ -197,6 +263,9 @@ export function DebriefDigestPage() {
                   <div className="border-l-4 border-blue-500 pl-4">
                     <h5 className="text-lg font-bold text-blue-900 mb-2">Pilot-Controlled Lighting (PCL)</h5>
                     <p className="text-gray-800">Checking chart & Chart Supplement; frequencies may vary.</p>
+                    <div className="mt-2 ml-3 pl-3 border-l-2 border-blue-200 space-y-2 text-sm text-gray-600 leading-relaxed">
+                      <p>Recognize the *L designation on a sectional chart as indicating lighting limitations exist. Consult the Chart Supplement to determine the applicable limitations and operating procedures.</p>
+                    </div>
                   </div>
 
                   {/* Performance Charts */}
@@ -204,6 +273,15 @@ export function DebriefDigestPage() {
                     <h5 className="text-lg font-bold text-blue-900 mb-2">Performance Charts</h5>
                     <p className="text-gray-800">Understanding how to properly use the charts in the aircraft POH, (TAS, Fuel Burn, Engine Performance, etc.) to include what assumptions are made (flaps, runway, conditions). <strong>Do not extrapolate beyond provided data.</strong></p>
                   </div>
+
+                  {privatePilotOralAdditions.map(({ title, text }) => (
+                    <div key={title} className="border-l-4 border-blue-500 pl-4">
+                      <h5 className="text-lg font-bold text-blue-900 mb-2">{title}</h5>
+                      <ul className="list-disc pl-5 text-gray-800 marker:text-blue-600">
+                        <li>{text}</li>
+                      </ul>
+                    </div>
+                  ))}
                 </div>
               </div>
 
@@ -396,6 +474,12 @@ export function DebriefDigestPage() {
                         <span className="text-teal-600 mr-3 font-bold">•</span>
                         <span className="text-gray-800">Maintaining pattern altitude, following proper sequencing, communicating intentions</span>
                       </li>
+                      {landingAdditions.map((text) => (
+                        <li key={text} className="flex items-start">
+                          <span aria-hidden="true" className="text-teal-600 mr-3 font-bold">•</span>
+                          <span className="text-gray-800">{text}</span>
+                        </li>
+                      ))}
                     </ul>
                   </div>
 
@@ -451,8 +535,23 @@ export function DebriefDigestPage() {
                           <strong>Emergency approach & landing:</strong> Choosing safe landing area, considering altitude, wind, terrain, obstacles, glide distance
                         </div>
                       </li>
+                      {maneuverAdditions.map(({ label, text }) => (
+                        <li key={label} className="flex items-start">
+                          <span aria-hidden="true" className="text-rose-600 mr-3 font-bold">•</span>
+                          <div className="text-gray-800"><strong>{label}:</strong> {text}</div>
+                        </li>
+                      ))}
                     </ul>
                   </div>
+
+                  {privatePilotFlightAdditions.map(({ title, text }) => (
+                    <div key={title} className="border-l-4 border-orange-500 pl-4">
+                      <h5 className="text-lg font-bold text-orange-900 mb-3">{title}</h5>
+                      <ul className="list-disc pl-5 text-gray-800 marker:text-orange-600">
+                        <li>{text}</li>
+                      </ul>
+                    </div>
+                  ))}
                 </div>
               </div>
 
