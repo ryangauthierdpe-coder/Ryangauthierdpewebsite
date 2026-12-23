@@ -1,0 +1,59 @@
+export const SITE_URL = 'https://dperyan.com/';
+export const SITE_NAME = 'Ryan Gauthier, DPE';
+
+const publicPages = {
+  '/': {
+    title: 'Ryan Gauthier, DPE | FAA Practical Tests and Administrative Services',
+    description: 'FAA Designated Pilot Examiner serving Rhode Island and Connecticut. Schedule private, instrument, and commercial pilot practical tests and administrative certification services.',
+  },
+  '/about': {
+    title: `About Your Examiner | ${SITE_NAME}`,
+    description: 'Meet Ryan Gauthier, an FAA Designated Pilot Examiner based at Westerly State Airport, serving pilots in Rhode Island and Connecticut.',
+  },
+  '/schedule': {
+    title: `Schedule a Checkride or Appointment | ${SITE_NAME}`,
+    description: 'View availability and request a practical test or administrative certification appointment with Ryan Gauthier at Westerly State Airport.',
+  },
+  '/preparation': {
+    title: `Checkride Preparation | ${SITE_NAME}`,
+    description: 'Prepare for your FAA practical test with applicant, aircraft, and documentation checklists and arrival information for Westerly State Airport.',
+  },
+  '/references': {
+    title: `FAA References and Pilot Resources | ${SITE_NAME}`,
+    description: 'Find FAA Airman Certification Standards, regulations, handbooks, and other official resources for practical test preparation.',
+  },
+  '/faq': {
+    title: `Frequently Asked Questions | ${SITE_NAME}`,
+    description: 'Find answers to common questions about scheduling a practical test, preparing for your appointment, and what to expect on checkride day.',
+  },
+  '/debrief-digest': {
+    title: `Debrief Digest | ${SITE_NAME}`,
+    description: 'Review general, anonymous checkride observations and preparation tips for the qualification, oral, and flight portions of FAA practical tests.',
+  },
+};
+
+type PublicPath = keyof typeof publicPages;
+export const publicPaths = Object.keys(publicPages) as PublicPath[];
+
+export function getPublicPage(pathname: string) {
+  const path = (pathname.toLowerCase().replace(/\/+$/, '') || '/') as PublicPath;
+  if (!Object.prototype.hasOwnProperty.call(publicPages, path)) return undefined;
+  return { ...publicPages[path], url: new URL(path, SITE_URL).href };
+}
+
+export function legacyHashDestination({ hash, search }: { hash: string; search: string }) {
+  if (!hash.startsWith('#/') || hash.startsWith('#//')) return undefined;
+
+  const match = /^(\/[^?#]*)(\?[^#]*)?(#.*)?$/.exec(hash.slice(1));
+  if (!match) return undefined;
+  const [, path, legacySearch, anchor = ''] = match;
+  const page = getPublicPage(path);
+  if (!page) return undefined;
+
+  // Hash-router parameters take precedence, but retain outer tracking parameters.
+  const query = new URLSearchParams(search);
+  const legacyParams = new URLSearchParams(legacySearch);
+  for (const key of legacyParams.keys()) query.delete(key);
+  for (const [key, value] of legacyParams) query.append(key, value);
+  return `${new URL(page.url).pathname}${query.size ? `?${query}` : ''}${anchor}`;
+}

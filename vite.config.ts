@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { publicPageHtml } from './scripts/public-page-html'
 
 // Replaces any noindex/nofollow robots meta tag injected by the build pipeline
 function enforceIndexable(): Plugin {
@@ -24,6 +25,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     enforceIndexable(),
+    publicPageHtml(),
   ],
   resolve: {
     alias: {
