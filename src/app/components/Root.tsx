@@ -1,42 +1,66 @@
 import { useState, useEffect } from 'react';
-import { Link, Outlet, useNavigate, useLocation } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { ChatBox } from './chat-box';
 import { Menu, X, CalendarCheck } from 'lucide-react';
 import { AdminPage } from './admin-page';
+import { AdminLogin } from './admin-login';
+import { PrivacyNotice } from './privacy-notice';
 import { AnalyticsTracker } from './AnalyticsTracker';
 import { getPublicPage, SITE_NAME } from '../site-metadata';
+
+function readAdminToken() {
+  try {
+    const session = JSON.parse(sessionStorage.getItem('admin_session') ?? 'null');
+    return typeof session?.access_token === 'string' && session.expires_at * 1000 > Date.now() ? session.access_token : '';
+  } catch { return ''; }
+}
 
 export function Root() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showAdminPage, setShowAdminPage] = useState(false);
-  const navigate = useNavigate();
+  const [adminToken, setAdminToken] = useState(readAdminToken);
   const location = useLocation();
+  const navigate = useNavigate();
+  const adminRoute = /^\/admin\/?$/i.test(location.pathname);
+  const adminView = adminRoute || showAdminPage;
 
   const currentPath = location.pathname.replace(/^\/|\/$/g, '') || 'home';
 
   useEffect(() => {
     const page = getPublicPage(location.pathname);
-    if (!page) return;
-
-    document.title = showAdminPage ? `Admin Dashboard | ${SITE_NAME}` : page.title;
-    document.querySelector('link[rel="canonical"]')?.setAttribute('href', page.url);
-    for (const [selector, content] of [
-      ['meta[name="description"]', page.description],
-      ['meta[property="og:title"]', page.title],
-      ['meta[property="og:description"]', page.description],
-      ['meta[property="og:url"]', page.url],
-    ]) {
-      document.querySelector(selector)?.setAttribute('content', content);
+    if (page && !adminRoute) {
+      const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]') ?? document.createElement('link');
+      canonical.rel = 'canonical';
+      canonical.href = page.url;
+      if (!canonical.isConnected) document.head.append(canonical);
+      for (const [attribute, key, content] of [
+        ['name', 'description', page.description],
+        ['property', 'og:title', page.title],
+        ['property', 'og:description', page.description],
+        ['property', 'og:url', page.url],
+        ['property', 'og:site_name', SITE_NAME],
+        ['property', 'og:type', 'website'],
+        ['property', 'og:image', 'https://dperyan.com/brand-icon.png'],
+      ]) {
+        const meta = document.querySelector(`meta[${attribute}="${key}"]`) ?? document.createElement('meta');
+        meta.setAttribute(attribute, key);
+        meta.setAttribute('content', content);
+        if (!meta.isConnected) document.head.append(meta);
+      }
     }
+    if (!adminRoute) document.querySelector('[data-admin-robots]')?.remove();
 
-    if (showAdminPage) {
+    if (adminView) {
+      document.title = `Admin Dashboard | ${SITE_NAME}`;
+      if (document.querySelector('[data-admin-robots]')) return;
       const noIndex = document.createElement('meta');
       noIndex.name = 'robots';
       noIndex.content = 'noindex, nofollow';
       document.head.append(noIndex);
       return () => noIndex.remove();
     }
-  }, [location.pathname, showAdminPage]);
+    if (page) document.title = page.title;
+  }, [location.pathname, adminView, adminRoute]);
 
   // Admin page keyboard shortcut (Ctrl+Shift+A)
   useEffect(() => {
@@ -53,19 +77,19 @@ export function Root() {
 
   const handleNavigation = () => {
     setIsMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setShowAdminPage(false);
+    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   };
 
-  const handleServicesClick = () => {
-    navigate('/');
-    setIsMenuOpen(false);
-    // Wait for page to render, then scroll to services section
-    setTimeout(() => {
-      const servicesSection = document.getElementById('services-section');
-      if (servicesSection) {
-        servicesSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 100);
+  useEffect(() => {
+    if (!location.hash) return;
+    const frame = requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
+    return () => cancelAnimationFrame(frame);
+  }, [location]);
+
+  const clearAdminSession = () => {
+    sessionStorage.removeItem('admin_session');
+    setAdminToken('');
   };
 
   return (
@@ -73,20 +97,28 @@ export function Root() {
       <AnalyticsTracker />
       <nav className="bg-slate-900 text-white shadow-lg sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
+          <div className="flex justify-between items-center gap-3 h-16">
             <Link
               to="/"
               onClick={handleNavigation}
               className="flex-shrink-0 hover:opacity-80 transition-opacity cursor-pointer flex items-center gap-3"
             >
-              <h1 className="text-2xl font-bold tracking-wider font-sans">Ryan Gauthier, DPE</h1>
+              <h1 className="text-lg sm:text-2xl font-bold tracking-wider font-sans">Ryan Gauthier, DPE</h1>
             </Link>
 
-            <div className="flex items-center gap-4">
+            <div className="hidden items-center gap-1 lg:flex">
+              {[['Schedule', '/schedule'], ['Services', '/#services-section'], ['Preparation', '/preparation'], ['FAQ', '/faq']].map(([title, path]) => (
+                <Link key={path} to={path} onClick={title === 'Services' ? () => setIsMenuOpen(false) : handleNavigation}
+                  className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-slate-100 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-emerald-300">
+                  {title}
+                </Link>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 sm:gap-4">
               <Link
                 to="/schedule"
                 onClick={handleNavigation}
-                className="p-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors duration-200"
+                className="grid h-11 w-11 place-items-center bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-emerald-300"
                 aria-label="Schedule Appointment"
               >
                 <CalendarCheck className="w-5 h-5" />
@@ -94,8 +126,9 @@ export function Root() {
 
               <button
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
-                className="p-2 rounded-md hover:bg-slate-800 transition-colors"
+                className="grid h-11 w-11 place-items-center rounded-md hover:bg-slate-800 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-300"
                 aria-label="Toggle menu"
+                aria-expanded={isMenuOpen}
               >
                 {isMenuOpen ? (
                   <X className="h-6 w-6" />
@@ -143,12 +176,13 @@ export function Root() {
                 >
                   Schedule
                 </Link>
-                <button
-                  onClick={handleServicesClick}
-                  className="w-full text-left px-4 py-3 transition-colors text-gray-300 hover:bg-emerald-400/10 hover:text-emerald-300"
+                <Link
+                  to="/#services-section"
+                  onClick={() => { setIsMenuOpen(false); setShowAdminPage(false); }}
+                  className="block w-full text-left px-4 py-3 transition-colors text-gray-300 hover:bg-emerald-400/10 hover:text-emerald-300"
                 >
                   Services
-                </button>
+                </Link>
                 <Link
                   to="/preparation"
                   onClick={handleNavigation}
@@ -200,8 +234,12 @@ export function Root() {
       </nav>
 
       <main>
-        {showAdminPage ? (
-          <AdminPage onLogout={() => setShowAdminPage(false)} />
+        {adminView ? (
+          adminToken ? <AdminPage accessToken={adminToken} onSessionExpired={clearAdminSession} onLogout={() => {
+            clearAdminSession();
+            setShowAdminPage(false);
+            if (adminRoute) void navigate('/');
+          }} /> : <AdminLogin onLoginSuccess={() => setAdminToken(readAdminToken())} />
         ) : (
           <Outlet />
         )}
@@ -211,7 +249,8 @@ export function Root() {
 
       <footer className="bg-slate-900 text-white mt-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="text-center">
+          <div className="mx-auto max-w-2xl space-y-3 text-center">
+            <PrivacyNotice context="footer" />
             <p className="text-gray-400">© 2026 Ryan Gauthier, DPE. All rights reserved.</p>
           </div>
         </div>

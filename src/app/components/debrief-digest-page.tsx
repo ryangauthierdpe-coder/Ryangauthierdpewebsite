@@ -1,5 +1,8 @@
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { FileText, CheckSquare, ClipboardList, Plane, AlertTriangle } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { ENDORSEMENTS_AC } from '../official-references';
 
 const privatePilotOralAdditions = [
   {
@@ -64,6 +67,45 @@ const maneuverAdditions = [
 ];
 
 export function DebriefDigestPage() {
+  const observations = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState('');
+  const [rating, setRating] = useState('');
+  const [jumps, setJumps] = useState<{ id: string; label: string }[]>([]);
+
+  useLayoutEffect(() => {
+    if (!observations.current) return;
+    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const nextJumps: { id: string; label: string }[] = [];
+    for (const section of observations.current.querySelectorAll<HTMLElement>('[data-digest-section]')) {
+      const topic = section.dataset.digestSection!;
+      let sectionMatches = false;
+      for (const group of section.querySelectorAll<HTMLElement>('[data-digest-rating]')) {
+        const groupRating = group.dataset.digestRating!;
+        const ratingMatches = !rating || groupRating === rating || groupRating === 'General';
+        let groupMatches = false;
+        const headings = group.querySelectorAll<HTMLElement>(groupRating === 'General' ? 'h4' : 'h5');
+        for (const heading of headings) {
+          const card = heading.parentElement!;
+          const label = heading.textContent?.trim() ?? '';
+          const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
+          const id = `${slug(topic)}-${slug(groupRating)}-${slug(label)}`;
+          card.id = id;
+          card.classList.add('scroll-mt-20');
+          const searchable = `${topic} ${groupRating} ${card.textContent}`.toLowerCase();
+          card.hidden = !ratingMatches || !terms.every(term => searchable.includes(term));
+          if (!card.hidden) {
+            groupMatches = true;
+            nextJumps.push({ id, label: `${topic} · ${groupRating} · ${label}` });
+          }
+        }
+        group.hidden = !groupMatches;
+        sectionMatches ||= groupMatches;
+      }
+      section.hidden = !sectionMatches;
+    }
+    setJumps(nextJumps);
+  }, [query, rating]);
+
   return (
     <div className="bg-slate-100 min-h-screen">
       {/* Header Section */}
@@ -110,22 +152,48 @@ export function DebriefDigestPage() {
           <p className="text-sm text-center text-gray-600 mt-2">(Updated December 2026)</p>
         </div>
 
+        <div className="mb-8 space-y-4 rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
+          <div className="grid gap-4 md:grid-cols-3">
+            <label className="block text-sm font-semibold">Search observations
+              <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try weather or landings" className="mt-2 block min-h-11 w-full rounded-lg border border-gray-400 px-3 focus-visible:outline-2 focus-visible:outline-emerald-700" />
+            </label>
+            <label className="block text-sm font-semibold">Certificate or rating
+              <select value={rating} onChange={event => setRating(event.target.value)} className="mt-2 block min-h-11 w-full rounded-lg border border-gray-400 bg-white px-3 focus-visible:outline-2 focus-visible:outline-emerald-700">
+                <option value="">All certificates and ratings</option><option>Private Pilot</option><option>Instrument Rating</option><option>Commercial Pilot</option><option>General</option>
+              </select>
+            </label>
+            <label className="block text-sm font-semibold">Jump to a topic
+              <select value="" disabled={!jumps.length} onChange={event => { if (event.target.value) window.location.hash = event.target.value; }} className="mt-2 block min-h-11 w-full rounded-lg border border-gray-400 bg-white px-3 focus-visible:outline-2 focus-visible:outline-emerald-700">
+                <option value="">Select a topic</option>{jumps.map(jump => <option value={jump.id} key={jump.id}>{jump.label}</option>)}
+              </select>
+            </label>
+          </div>
+          <p role="status" className="text-sm text-gray-700">{jumps.length ? `${jumps.length} topics match. General qualification notes are included with each rating.` : 'No topics match these filters.'}</p>
+          <div className="flex flex-wrap gap-x-4 text-sm font-semibold text-emerald-800">
+            <Link className="inline-flex min-h-11 items-center underline" to="/preparation">Preparation Guide</Link>
+            <Link className="inline-flex min-h-11 items-center underline" to="/faq">FAQ</Link>
+            <Link className="inline-flex min-h-11 items-center underline" to="/references">FAA References</Link>
+            <Link className="inline-flex min-h-11 items-center underline" to="/schedule">Schedule</Link>
+          </div>
+        </div>
+
+        <div ref={observations}>
         {/* Section 1: Qualifying the Applicant */}
-        <div className="mb-12">
+        <div className="mb-12" data-digest-section="Qualifying">
           <div className="flex items-center mb-6">
             <CheckSquare className="w-8 h-8 text-emerald-600 mr-3" />
             <h3 className="text-2xl font-bold text-emerald-900">1. Qualifying the Applicant</h3>
           </div>
 
           <div className="bg-white border border-gray-200 rounded-lg p-6 shadow">
-            <div className="space-y-8">
+            <div className="space-y-8" data-digest-rating="General">
               {/* Endorsements */}
               <div className="border-l-4 border-emerald-500 pl-4">
                 <h4 className="text-xl font-bold text-emerald-900 mb-4">Endorsements</h4>
                 <ul className="space-y-3">
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-3 font-bold text-lg">•</span>
-                    <span className="text-gray-800">Following the latest <strong>AC 61-65</strong> for required endorsements.</span>
+                    <span className="text-gray-800">Following the latest <a className="font-bold underline" href={ENDORSEMENTS_AC}>AC 61-65K</a> for required endorsements.</span>
                   </li>
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-3 font-bold text-lg">•</span>
@@ -212,7 +280,7 @@ export function DebriefDigestPage() {
         </div>
 
         {/* Section 2: Oral/Ground Portion */}
-        <div className="mb-12">
+        <div className="mb-12" data-digest-section="Oral and Ground">
           <div className="flex items-center mb-6">
             <ClipboardList className="w-8 h-8 text-blue-600 mr-3" />
             <h3 className="text-2xl font-bold text-blue-900">2. Oral/Ground Portion</h3>
@@ -221,7 +289,7 @@ export function DebriefDigestPage() {
           <div className="bg-white border border-gray-200 rounded-lg p-6 shadow">
             <div className="space-y-8">
               {/* Private Pilot Oral Topics */}
-              <div>
+              <div data-digest-rating="Private Pilot">
                 <h4 className="text-xl font-bold text-emerald-900 mb-4 pb-2 border-b-2 border-emerald-500">Private Pilot</h4>
                 <div className="space-y-6 mt-4">
                   {/* Personal Minimums */}
@@ -286,7 +354,7 @@ export function DebriefDigestPage() {
               </div>
 
               {/* Instrument Rating Oral Topics */}
-              <div>
+              <div data-digest-rating="Instrument Rating">
                 <h4 className="text-xl font-bold text-violet-900 mb-4 pb-2 border-b-2 border-violet-500">Instrument Rating</h4>
                 <div className="space-y-6 mt-4">
                   {/* Alternate Airports */}
@@ -338,7 +406,7 @@ export function DebriefDigestPage() {
               </div>
 
               {/* Commercial Pilot Oral Topics */}
-              <div>
+              <div data-digest-rating="Commercial Pilot">
                 <h4 className="text-xl font-bold text-sky-900 mb-4 pb-2 border-b-2 border-sky-500">Commercial Pilot</h4>
                 <div className="space-y-6 mt-4">
                   {/* Privileges & Limitations */}
@@ -369,7 +437,7 @@ export function DebriefDigestPage() {
         </div>
 
         {/* Section 3: Flight Portion */}
-        <div className="mb-12">
+        <div className="mb-12" data-digest-section="Flight">
           <div className="flex items-center mb-6">
             <Plane className="w-8 h-8 text-orange-600 mr-3" />
             <h3 className="text-2xl font-bold text-orange-900">3. Flight Portion</h3>
@@ -378,7 +446,7 @@ export function DebriefDigestPage() {
           <div className="bg-white border border-gray-200 rounded-lg p-6 shadow">
             <div className="space-y-8">
               {/* Private Pilot Flight Topics */}
-              <div>
+              <div data-digest-rating="Private Pilot">
                 <h4 className="text-xl font-bold text-emerald-900 mb-4 pb-2 border-b-2 border-emerald-500">Private Pilot</h4>
                 <div className="space-y-6 mt-4">
                   {/* Flight Deck & Pre-Takeoff Briefing */}
@@ -556,7 +624,7 @@ export function DebriefDigestPage() {
               </div>
 
               {/* Instrument Rating Flight Topics */}
-              <div>
+              <div data-digest-rating="Instrument Rating">
                 <h4 className="text-xl font-bold text-violet-900 mb-4 pb-2 border-b-2 border-violet-500">Instrument Rating</h4>
                 <div className="space-y-6 mt-4">
                   {/* Navigation & Procedures */}
@@ -589,7 +657,7 @@ export function DebriefDigestPage() {
               </div>
 
               {/* Commercial Pilot Flight Topics */}
-              <div>
+              <div data-digest-rating="Commercial Pilot">
                 <h4 className="text-xl font-bold text-sky-900 mb-4 pb-2 border-b-2 border-sky-500">Commercial Pilot</h4>
                 <div className="space-y-6 mt-4">
                   {/* Emergency Procedures */}
@@ -632,6 +700,7 @@ export function DebriefDigestPage() {
           </div>
         </div>
 
+        </div>
         {/* Footer Note */}
         <div className="bg-emerald-50 border-2 border-emerald-300 rounded-lg p-6 text-center">
           <p className="text-gray-800 font-semibold">

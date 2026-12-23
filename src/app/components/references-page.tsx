@@ -1,4 +1,5 @@
 import { BookOpen, ExternalLink, AlertCircle, Plane, MapPin, Compass, Radio, Gauge } from 'lucide-react';
+import { ENDORSEMENTS_AC, INSTRUMENT_ACS } from '../official-references';
 
 export function ReferencesPage() {
   return (
@@ -108,13 +109,13 @@ export function ReferencesPage() {
               </li>
               <li>
                 <a
-                  href="https://www.faa.gov/training_testing/testing/acs/instrument_rating_acs_change_1.pdf"
+                  href={INSTRUMENT_ACS}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
                 >
                   <ExternalLink className="w-4 h-4 mr-2" />
-                  Instrument Rating - Airplane ACS (FAA-S-ACS-8B)
+                  Instrument Rating - Airplane ACS (FAA-S-ACS-8C)
                 </a>
               </li>
               <li>
@@ -152,13 +153,13 @@ export function ReferencesPage() {
               </li>
               <li>
                 <a
-                  href="https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/instrument_flying_handbook"
+                  href="https://www.faa.gov/regulations_policies/handbooks_manuals/aviation"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
                 >
                   <ExternalLink className="w-4 h-4 mr-2" />
-                  Instrument Flying Handbook (IFH)
+                  Instrument Flying Handbook (FAA aviation handbook directory)
                 </a>
               </li>
               <li>
@@ -174,24 +175,24 @@ export function ReferencesPage() {
               </li>
               <li>
                 <a
-                  href="https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/airplane_handbook/14_afh_ch13.pdf"
+                  href="https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/airplane_handbook"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
                 >
                   <ExternalLink className="w-4 h-4 mr-2" />
-                  Airplane Flying Handbook - Multiengine (Chapter 13 & 14)
+                  Airplane Flying Handbook - Current Multiengine Chapters
                 </a>
               </li>
               <li>
                 <a
-                  href="https://www.faa.gov/regulations_policies/advisory_circulars"
+                  href={ENDORSEMENTS_AC}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
                 >
                   <ExternalLink className="w-4 h-4 mr-2" />
-                  FAA Advisory Circulars (ACs)
+                  AC 61-65K - Certification and Endorsements
                 </a>
               </li>
             </ul>

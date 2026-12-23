@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { isValidElement, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { ENDORSEMENTS_AC } from '../official-references';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { HelpCircle, ChevronDown, BookOpen, ChevronRight, AlertCircle } from 'lucide-react';
 
@@ -11,6 +13,13 @@ interface FAQItem {
 interface FAQSection {
   title: string;
   items: FAQItem[];
+}
+
+function searchableText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(searchableText).join(' ');
+  if (isValidElement<{ children?: ReactNode }>(node)) return searchableText(node.props.children);
+  return '';
 }
 
 // Endorsements Reference Component
@@ -290,6 +299,7 @@ function EndorsementsReference() {
 
 export function FAQPage() {
   const [openItems, setOpenItems] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState('');
 
   const toggleItem = (id: string) => {
     const newOpenItems = new Set(openItems);
@@ -461,7 +471,7 @@ export function FAQPage() {
                   </li>
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-2 font-bold">•</span>
-                    <span><strong>Logbook:</strong> Totaled and preferably tabbed, with all required endorsements (IAW AC 61-65J)</span>
+                    <span><strong>Logbook:</strong> Totaled and preferably tabbed, with all required endorsements (IAW <a className="underline" href={ENDORSEMENTS_AC}>AC 61-65K</a>)</span>
                   </li>
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-2 font-bold">•</span>
@@ -883,21 +893,43 @@ export function FAQPage() {
         </div>
 
         {/* FAQ Sections */}
-        <div className="space-y-8">
-          {faqSections.map((section, sectionIndex) => (
+        <div id="booking-policies" className="space-y-8 scroll-mt-20">
+          <div className="space-y-3 rounded-lg border border-gray-200 bg-white p-5">
+            <label className="block font-semibold">Search FAQs
+              <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search fees, weather, IACRA…" className="mt-2 block min-h-11 w-full rounded-lg border border-gray-400 px-3 focus-visible:outline-2 focus-visible:outline-emerald-700" />
+            </label>
+            <div className="flex flex-wrap gap-x-4 text-sm font-semibold text-emerald-800">
+              <Link className="inline-flex min-h-11 items-center underline" to="/preparation">Preparation Guide</Link>
+              <Link className="inline-flex min-h-11 items-center underline" to="/references">FAA References</Link>
+              <Link className="inline-flex min-h-11 items-center underline" to="/schedule">Schedule</Link>
+            </div>
+          </div>
+          {(() => {
+            const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+            const matches = faqSections.map((section, sectionIndex) => ({
+              ...section, sectionIndex,
+              items: section.items.map((item, itemIndex) => ({ ...item, itemIndex })).filter(item => {
+                const text = `${section.title} ${item.question} ${searchableText(item.answer)} ${searchableText(item.customContent)}`.toLowerCase();
+                return terms.every(term => text.includes(term));
+              }),
+            })).filter(section => section.items.length);
+            if (!matches.length) return <p role="status" className="rounded-lg bg-white p-5 text-gray-800">No FAQs match your search.</p>;
+            return matches.map(({ sectionIndex, ...section }) => (
             <div key={sectionIndex} className="bg-white rounded-lg shadow-md overflow-hidden border border-gray-200">
               <div className="bg-emerald-600 px-6 py-4">
                 <h3 className="text-xl font-bold text-white">{section.title}</h3>
               </div>
               <div className="divide-y divide-gray-200">
-                {section.items.map((item, itemIndex) => {
+                {section.items.map((item) => {
+                  const { itemIndex } = item;
                   const itemId = `${sectionIndex}-${itemIndex}`;
-                  const isOpen = openItems.has(itemId);
+                  const isOpen = terms.length ? !openItems.has(`search-${itemId}`) : openItems.has(itemId);
                   
                   return (
                     <div key={itemIndex} className="transition-colors hover:bg-gray-50">
                       <button
-                        onClick={() => toggleItem(itemId)}
+                        onClick={() => toggleItem(terms.length ? `search-${itemId}` : itemId)}
+                        aria-expanded={isOpen}
                         className="w-full text-left px-6 py-4 flex items-start justify-between gap-4 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-inset"
                       >
                         <span className="font-semibold text-gray-900 flex-1 pr-4">
@@ -937,7 +969,8 @@ export function FAQPage() {
                 })}
               </div>
             </div>
-          ))}
+          ));
+          })()}
         </div>
 
         {/* Bottom CTA */}

@@ -2,6 +2,8 @@ import { ImageWithFallback } from './figma/ImageWithFallback';
 import { ClipboardCheck, FileCheck, AlertCircle, BookOpen, Clock, CheckCircle, MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import airportMapImage from '../../../assets/3d0596824d53551a76219554a0024979bae2da40.png';
+import { PreparationChecklists } from './preparation-checklists';
+import { ENDORSEMENTS_AC } from '../official-references';
 
 export function PreparationPage() {
   const navigate = useNavigate();
@@ -34,6 +36,7 @@ export function PreparationPage() {
 
       {/* Main Content */}
       <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <PreparationChecklists />
         
         {/* Process Overview Section */}
         <div className="bg-gradient-to-br from-emerald-50 to-emerald-100 border-2 border-emerald-400 rounded-lg p-8 mb-12 shadow-lg">
@@ -55,7 +58,7 @@ export function PreparationPage() {
             </li>
             <li className="flex items-start">
               <span className="flex-shrink-0 w-8 h-8 bg-emerald-600 text-white rounded-full flex items-center justify-center font-bold mr-4 mt-1">2</span>
-              <span className="text-lg text-gray-900 font-semibold pt-1">Select the <strong>Service Type</strong> <span className="text-sm font-normal text-gray-600">(Tells the system how much time you will need.)</span></span>
+              <span className="text-lg text-gray-900 font-semibold pt-1">Select the <strong>Service Type</strong> <span className="text-sm font-normal text-gray-600">(Retests and continuations are reviewed before a time is assigned.)</span></span>
             </li>
             <li className="flex items-start">
               <span className="flex-shrink-0 w-8 h-8 bg-emerald-600 text-white rounded-full flex items-center justify-center font-bold mr-4 mt-1">3</span>
@@ -63,7 +66,7 @@ export function PreparationPage() {
             </li>
             <li className="flex items-start">
               <span className="flex-shrink-0 w-8 h-8 bg-emerald-600 text-white rounded-full flex items-center justify-center font-bold mr-4 mt-1">4</span>
-              <span className="text-lg text-gray-900 font-semibold pt-1">Follow the remaining prompts and complete the <strong>Booking Form</strong>, then click <strong>Submit Booking Request</strong>.</span>
+              <span className="text-lg text-gray-900 font-semibold pt-1">Follow the remaining prompts, then click <strong>Submit Appointment Request</strong>.</span>
             </li>
             <li className="flex items-start">
               <span className="flex-shrink-0 w-8 h-8 bg-emerald-600 text-white rounded-full flex items-center justify-center font-bold mr-4 mt-1">5</span>
@@ -236,7 +239,7 @@ export function PreparationPage() {
                 </li>
                 <li className="flex items-start">
                   <span className="inline-block w-2 h-2 bg-emerald-600 rounded-full mr-3 mt-2 flex-shrink-0"></span>
-                  <span><strong>Logbook:</strong> Totaled and preferably tabbed, showing ALL required aeronautical experience, with ALL necessary endorsements signed by a CFI (IAW AC 61-65J)</span>
+                  <span><strong>Logbook:</strong> Totaled and preferably tabbed, showing ALL required aeronautical experience, with ALL necessary endorsements signed by a CFI (IAW <a className="underline" href={ENDORSEMENTS_AC}>AC 61-65K</a>)</span>
                 </li>
                 <li className="flex items-start">
                   <span className="inline-block w-2 h-2 bg-emerald-600 rounded-full mr-3 mt-2 flex-shrink-0"></span>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Calendar, Mail, Phone, Plane, Clock, User, FileText, AlertCircle, Download, Send, ExternalLink, LogOut, Trash2, RotateCcw, Edit, Plus, CheckCircle } from 'lucide-react';
-import { projectId, publicAnonKey } from '../utils/supabase/info';
+import { projectId } from '../utils/supabase/info';
 import { EmailConfirmationModal } from './email-confirmation-modal';
 import { BookingEditForm } from './booking-edit-form';
 import { BaeServiceDetails } from './bae-service-details';
@@ -27,16 +27,26 @@ interface Booking {
   location?: string;
   notes?: string;
   retestCertificationType?: string;
+  originalTestDate?: string;
+  portionsRemaining?: string;
+  appointmentMode?: 'in-person' | 'remote';
   isManualBooking?: boolean;
   examFee?: string;
   history?: HistoryEntry[];
 }
 
 interface AdminPageProps {
+  accessToken: string;
+  onSessionExpired: () => void;
   onLogout?: () => void;
 }
 
-export function AdminPage({ onLogout }: AdminPageProps) {
+export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPageProps) {
+  const adminFetch: typeof fetch = async (input, options) => {
+    const response = await window.fetch(input, options);
+    if (response.status === 401 || response.status === 403) onSessionExpired();
+    return response;
+  };
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>('');
@@ -106,12 +116,12 @@ export function AdminPage({ onLogout }: AdminPageProps) {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(
+      const response = await adminFetch(
         `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings`,
         {
           method: 'GET',
           headers: {
-            'Authorization': `Bearer ${publicAnonKey}`,
+            'Authorization': `Bearer ${accessToken}`,
           },
         }
       );
@@ -133,12 +143,12 @@ export function AdminPage({ onLogout }: AdminPageProps) {
 
   const fetchDeletedBookings = async () => {
     try {
-      const response = await fetch(
+      const response = await adminFetch(
         `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings/deleted/all`,
         {
           method: 'GET',
           headers: {
-            'Authorization': `Bearer ${publicAnonKey}`,
+            'Authorization': `Bearer ${accessToken}`,
           },
         }
       );
@@ -191,6 +201,7 @@ export function AdminPage({ onLogout }: AdminPageProps) {
       'cp-added-class': 'Added Category or Class Rating - §61.63 ($850)',
       'retest-flight-only': 'Retest - Flight Portion Only ($500)',
       'retest-ground-flight': 'Retest - Ground and Flight Portion ($750)',
+      'continuation': 'Continuation After Discontinuance',
       'checkride-ppasel': 'Private Pilot - ASEL ($850)', // Legacy
       'checkride-ppamel': 'Private Pilot - AMEL ($950)', // Legacy
       'checkride-ir': 'Instrument Rating Airplane ($950)', // Legacy
@@ -262,13 +273,13 @@ export function AdminPage({ onLogout }: AdminPageProps) {
   const updateBookingStatus = async (bookingId: string, newStatus: string, location?: string, selectedDate?: string, selectedTime?: string, sendEmail: boolean = true) => {
     setUpdatingStatus(bookingId);
     try {
-      const response = await fetch(
+      const response = await adminFetch(
         `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings/${bookingId}`,
         {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${publicAnonKey}`,
+            'Authorization': `Bearer ${accessToken}`,
           },
           body: JSON.stringify({ status: newStatus, location, selectedDate, selectedTime, sendEmail }),
         }
@@ -299,13 +310,13 @@ export function AdminPage({ onLogout }: AdminPageProps) {
   const updateBooking = async (bookingId: string, updatedData: any, sendEmail: boolean = true) => {
     setSavingBooking(true);
     try {
-      const response = await fetch(
+      const response = await adminFetch(
         `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings/${bookingId}`,
         {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${publicAnonKey}`,
+            'Authorization': `Bearer ${accessToken}`,
           },
           body: JSON.stringify({ ...updatedData, sendEmail }),
         }
@@ -334,12 +345,12 @@ export function AdminPage({ onLogout }: AdminPageProps) {
   const sendEmailReminder = async (bookingId: string) => {
     setSendingReminder(bookingId);
     try {
-      const response = await fetch(
+      const response = await adminFetch(
         `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings/${bookingId}/send-reminder`,
         {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${publicAnonKey}`,
+            'Authorization': `Bearer ${accessToken}`,
           },
         }
       );
@@ -378,12 +389,12 @@ export function AdminPage({ onLogout }: AdminPageProps) {
     openEmailPrompt('cancel', booking.name, async (sendEmail) => {
       setDeletingBooking(bookingId);
       try {
-        const response = await fetch(
+        const response = await adminFetch(
           `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings/${bookingId}?sendEmail=${sendEmail}`,
           {
             method: 'DELETE',
             headers: {
-              'Authorization': `Bearer ${publicAnonKey}`,
+              'Authorization': `Bearer ${accessToken}`,
             },
           }
         );
@@ -427,12 +438,12 @@ export function AdminPage({ onLogout }: AdminPageProps) {
     
     setRestoringBooking(bookingId);
     try {
-      const response = await fetch(
+      const response = await adminFetch(
         `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings/${bookingId}/restore`,
         {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${publicAnonKey}`,
+            'Authorization': `Bearer ${accessToken}`,
           },
         }
       );
@@ -479,12 +490,12 @@ export function AdminPage({ onLogout }: AdminPageProps) {
     
     setPermanentlyDeleting(bookingId);
     try {
-      const response = await fetch(
+      const response = await adminFetch(
         `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings/${bookingId}/permanent`,
         {
           method: 'DELETE',
           headers: {
-            'Authorization': `Bearer ${publicAnonKey}`,
+            'Authorization': `Bearer ${accessToken}`,
           },
         }
       );
@@ -577,13 +588,13 @@ export function AdminPage({ onLogout }: AdminPageProps) {
   const saveNotes = async (bookingId: string) => {
     setSavingNotes(true);
     try {
-      const response = await fetch(
+      const response = await adminFetch(
         `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings/${bookingId}`,
         {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${publicAnonKey}`,
+            'Authorization': `Bearer ${accessToken}`,
           },
           body: JSON.stringify({ 
             status: bookings.find(b => b.bookingId === bookingId)?.status || 'pending',
@@ -627,13 +638,13 @@ export function AdminPage({ onLogout }: AdminPageProps) {
     setBookingCreationSuccess(false);
 
     try {
-      const response = await fetch(
+      const response = await adminFetch(
         `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings/manual`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${publicAnonKey}`,
+            'Authorization': `Bearer ${accessToken}`,
           },
           body: JSON.stringify(manualBookingData),
         }
@@ -1331,6 +1342,15 @@ export function AdminPage({ onLogout }: AdminPageProps) {
                                 <label className="block text-sm font-semibold text-gray-600 mb-1">Service Type</label>
                                 <p className="text-gray-900">{getServiceTypeLabel(booking.serviceType)}</p>
                               </div>
+                              {booking.appointmentMode && (
+                                <p className="text-sm text-gray-800"><strong>Requested format:</strong> {booking.appointmentMode === 'remote' ? 'Remote Technology (verify eligibility and coordinate location)' : 'In Person'}</p>
+                              )}
+                              {booking.originalTestDate && (
+                                <p className="text-sm text-gray-800"><strong>Original practical test:</strong> {formatDate(booking.originalTestDate)}</p>
+                              )}
+                              {booking.portionsRemaining && (
+                                <p className="text-sm text-gray-800 whitespace-pre-wrap"><strong>Portions remaining:</strong> {booking.portionsRemaining}</p>
+                              )}
                               {booking.retestCertificationType && (
                                 <div className="md:col-span-2">
                                   <label className="block text-sm font-semibold text-gray-600 mb-1">Retest For</label>
@@ -1576,6 +1596,15 @@ export function AdminPage({ onLogout }: AdminPageProps) {
                                 <label className="block text-sm font-semibold text-gray-600 mb-1">Service Type</label>
                                 <p className="text-gray-700">{getServiceTypeLabel(booking.serviceType)}</p>
                               </div>
+                              {booking.appointmentMode && (
+                                <p className="text-sm text-gray-800"><strong>Requested format:</strong> {booking.appointmentMode === 'remote' ? 'Remote Technology (verify eligibility and coordinate location)' : 'In Person'}</p>
+                              )}
+                              {booking.originalTestDate && (
+                                <p className="text-sm text-gray-800"><strong>Original practical test:</strong> {formatDate(booking.originalTestDate)}</p>
+                              )}
+                              {booking.portionsRemaining && (
+                                <p className="text-sm text-gray-800 whitespace-pre-wrap"><strong>Portions remaining:</strong> {booking.portionsRemaining}</p>
+                              )}
                               {booking.retestCertificationType && (
                                 <div className="md:col-span-2">
                                   <label className="block text-sm font-semibold text-gray-600 mb-1">Retest For</label>

@@ -1,0 +1,64 @@
+import { getGoogleAccessToken } from './google-auth.tsx';
+import { bookingRange, easternTime, isDate, overlaps, type BusyRange } from './scheduling.ts';
+import * as kv from './kv_store.tsx';
+
+export async function calendarBusy(start: Date, end: Date): Promise<BusyRange[]> {
+  const calendar = Deno.env.get('GOOGLE_CALENDAR_ID');
+  const email = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_EMAIL');
+  const key = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY');
+  if (!calendar || !email || !key) throw new Error('Calendar is not configured');
+  const token = await getGoogleAccessToken(email, key);
+  const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar)}/events`);
+  url.searchParams.set('timeMin', start.toISOString());
+  url.searchParams.set('timeMax', end.toISOString());
+  url.searchParams.set('singleEvents', 'true');
+  const busy: BusyRange[] = [];
+  do {
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new Error('Calendar availability could not be checked');
+    const data = await response.json();
+    if (!Array.isArray(data.items) && data.items !== undefined) throw new Error('Invalid calendar response');
+    for (const event of data.items ?? []) {
+      if (event.status === 'cancelled' || event.transparency === 'transparent') continue;
+      const start = event.start?.dateTime ?? event.start?.date;
+      const end = event.end?.dateTime ?? event.end?.date;
+      if (!start || !end || !Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end))) {
+        throw new Error('Invalid busy interval');
+      }
+      busy.push({ start, end, id: event.id });
+    }
+    if (!data.nextPageToken) break;
+    url.searchParams.set('pageToken', data.nextPageToken);
+  } while (true);
+  return busy;
+}
+
+export async function combinedBusy(start: Date, end: Date, bookingId?: string, calendarEventId?: string) {
+  const [events, bookings] = await Promise.all([calendarBusy(start, end), kv.getByPrefix('booking_')]);
+  const confirmed: BusyRange[] = [];
+  for (const booking of bookings) {
+    if (booking.status !== 'confirmed' || (bookingId && booking.bookingId === bookingId)) continue;
+    const date = booking.selectedDate;
+    const range = bookingRange(date, booking.selectedTime);
+    if (range) confirmed.push(range);
+    else if (isDate(date)) {
+      const day = easternTime(date);
+      confirmed.push({ start: new Date(day).toISOString(), end: new Date(easternTime(date, 24 * 60)).toISOString() });
+    }
+  }
+  return [...events.filter(event => !calendarEventId || event.id !== calendarEventId), ...confirmed];
+}
+
+export async function confirmationProblem(booking: any, ownEvent?: string) {
+  const range = bookingRange(booking.selectedDate, booking.selectedTime);
+  if (!range) return { error: 'Enter an explicit appointment start and end time before confirming.', status: 400 as const };
+  if (Date.parse(range.start) <= Date.now()) return { error: 'Choose an appointment time in the future.', status: 400 as const };
+  try {
+    const busy = await combinedBusy(new Date(range.start), new Date(range.end), booking.bookingId, ownEvent);
+    if (busy.some(interval => overlaps(range, interval))) {
+      return { error: 'That appointment overlaps a confirmed booking or a busy calendar event.', status: 409 as const };
+    }
+  } catch {
+    return { error: 'Live calendar verification is unavailable. Please try again before confirming.', status: 503 as const };
+  }
+}

@@ -66,6 +66,17 @@ export function HomePage() {
         </div>
       </section>
 
+      <section aria-label="Examiner experience" className="border-b border-slate-200 bg-white">
+        <dl className="mx-auto grid max-w-4xl grid-cols-1 gap-4 px-4 py-5 text-center sm:grid-cols-3">
+          {[['20,000+', 'Total flight hours'], ['10,000+', 'Dual instruction hours'], ['23+', 'Years of experience']].map(([figure, label]) => (
+            <div key={label} className="flex flex-col-reverse gap-1">
+              <dt className="text-sm font-medium text-slate-700">{label}</dt>
+              <dd className="text-2xl font-bold text-emerald-800">{figure}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
       {/* About Section */}
       <section className="bg-gray-50 py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -98,7 +109,7 @@ export function HomePage() {
       </section>
 
       {/* Services Section */}
-      <section id="services-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <section id="services-section" className="scroll-mt-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
         <h2 className="text-3xl font-bold text-center mb-12">SERVICES OFFERED</h2>
         
         <div className="max-w-3xl mx-auto space-y-8">

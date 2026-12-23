@@ -4,6 +4,9 @@ import { logger } from "npm:hono/logger";
 import * as kv from "./kv_store.tsx";
 import { getGoogleAccessToken } from "./google-auth.tsx";
 import { BAE_SERVICES, getBaeService, type BaeService } from "./bae-services.ts";
+import { availableSlots, bookingDays, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, isDate } from "./scheduling.ts";
+import { combinedBusy, confirmationProblem } from "./live-availability.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const BOOKING_REPLY_TO = 'RyanGauthierDPE@gmail.com';
 
@@ -27,6 +30,7 @@ const SERVICE_TYPE_LABELS: { [key: string]: string } = {
   'cp-added-class': 'Added Category or Class Rating',
   'retest-flight-only': 'Retest - Flight Portion Only',
   'retest-ground-flight': 'Retest - Ground and Flight Portion',
+  'continuation': 'Continuation After Discontinuance',
   'foreign': 'Foreign Pilot',
   'military': 'Military Competency',
   'cfi-renewal': 'Flight Instructor Recent Experience / Renewal',
@@ -49,6 +53,37 @@ const ADMINISTRATIVE_SERVICE_TYPES = new Set([
 const isAdministrativeService = (serviceType: string) => ADMINISTRATIVE_SERVICE_TYPES.has(serviceType);
 
 const app = new Hono();
+const API = '/make-server-e4d9f7d7';
+const authClient = () => createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_ANON_KEY') ?? '');
+
+function isBookingAdmin(user: { email?: string; app_metadata?: Record<string, unknown> }) {
+  const emails = (Deno.env.get('DPE_ADMIN_EMAILS') ?? '').split(',').map(email => email.trim().toLowerCase()).filter(Boolean);
+  return user.app_metadata?.role === 'admin' || Boolean(user.email && emails.includes(user.email.toLowerCase()));
+}
+
+function activeResponseNotice() {
+  const message = Deno.env.get('BOOKING_RESPONSE_NOTICE')?.trim();
+  const until = Deno.env.get('BOOKING_RESPONSE_NOTICE_UNTIL')?.trim();
+  if (!message || (until && (!Number.isFinite(Date.parse(until)) || Date.parse(until) <= Date.now()))) return null;
+  return message;
+}
+
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char);
+
+async function saveAdminBooking(c: any, id: string, booking: any, check: boolean, ownEvent?: string) {
+  if (check) {
+    const problem = await confirmationProblem({ ...booking, bookingId: id }, ownEvent);
+    if (problem) return c.json({ error: problem.error }, problem.status);
+  }
+  try {
+    await kv.set(id, booking);
+  } catch (error) {
+    if (String(error).includes('DPE_BOOKING_OVERLAP')) return c.json({ error: 'Another booking has already been confirmed for that time.' }, 409);
+    if (String(error).includes('DPE_BOOKING_INVALID_TIME')) return c.json({ error: 'Enter an explicit appointment start and end time.' }, 400);
+    throw error;
+  }
+}
 
 // Helper function to safely parse JSON
 async function safeJsonParse(c: any) {
@@ -171,6 +206,28 @@ app.use(
   }),
 );
 
+app.use('*', async (c, next) => {
+  const path = c.req.path.replace(/\/+$/, '');
+  const bookings = `${API}/bookings`;
+  const protectedRoute = ((path === bookings || path.startsWith(`${bookings}/`)) &&
+    !(path === bookings && c.req.method === 'POST')) ||
+    path === `${API}/create-admin` || path === `${API}/calendar/create-event`;
+  if (!protectedRoute) return next();
+
+  c.header('Cache-Control', 'private, no-store');
+  c.header('X-Robots-Tag', 'noindex, nofollow');
+  const token = /^Bearer (\S+)$/i.exec(c.req.header('Authorization') ?? '')?.[1];
+  if (!token || token === Deno.env.get('SUPABASE_ANON_KEY')) return c.json({ error: 'Admin sign-in required.' }, 401);
+  try {
+    const { data, error } = await authClient().auth.getUser(token);
+    if (error || !data.user) return c.json({ error: 'Admin sign-in required.' }, 401);
+    if (!isBookingAdmin(data.user)) return c.json({ error: 'This account is not authorized to manage bookings.' }, 403);
+  } catch {
+    return c.json({ error: 'Could not verify the admin session.' }, 503);
+  }
+  return next();
+});
+
 // Health check endpoint
 app.get("/make-server-e4d9f7d7/health", (c) => {
   return c.json({ status: "ok" });
@@ -250,9 +307,7 @@ app.post("/make-server-e4d9f7d7/admin-login", async (c) => {
     return c.json({ error: 'Invalid email or password' }, 401);
   }
 
-  if (!data.session) {
-    return c.json({ error: 'Login failed - no session created' }, 401);
-  }
+  if (!data.session || !data.user || !isBookingAdmin(data.user)) return c.json({ error: 'This account is not authorized to manage bookings.' }, 403);
 
   console.log('Admin user logged in successfully:', email);
 
@@ -270,11 +325,66 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
     return c.json({ error: parseResult.error }, parseResult.status);
   }
   
-  const bookingData = parseResult.data;
-  if (bookingData?.serviceType === 'atp') {
-    return c.json({ error: 'ATP Limitation Removal is not available for new bookings.' }, 400);
+  const input = parseResult.data;
+  const service = getService(input?.serviceType);
+  if (!service) return c.json({ error: 'This service is not available for new bookings.' }, 400);
+  const text = (key: string, limit = 180) => typeof input[key] === 'string' ? input[key].trim().slice(0, limit) : '';
+  const admin = isAdministrative(service.id);
+  const selectedDate = text('selectedDate');
+  const appointmentMode = text('appointmentMode') || 'in-person';
+  if (appointmentMode !== 'in-person' && !(appointmentMode === 'remote' && service.remote)) {
+    return c.json({ error: 'Remote Technology is not available for this service.' }, 400);
   }
-  
+  const followUp = service.hours === undefined;
+  const originalTestDate = text('originalTestDate');
+  const retestCertificationType = text('retestCertificationType');
+  const portionsRemaining = text('portionsRemaining', 600);
+  const name = text('name');
+  const email = getApplicantReplyTo(input.email);
+  const phone = text('phone');
+  const iacraFtn = text('iacraFtn');
+  const aircraftMakeModel = admin ? '' : text('aircraftMakeModel');
+  if (!name || !email || !phone || ((!admin || appointmentMode === 'remote') && !iacraFtn) || (!admin && !aircraftMakeModel)) {
+    return c.json({ error: 'Please complete the contact and service-specific required fields.' }, 400);
+  }
+  if (appointmentMode === 'remote' && input.remoteIacraAcknowledged !== true) {
+    return c.json({ error: 'Please acknowledge the IACRA and FAA requirements for Remote Technology.' }, 400);
+  }
+  if (followUp && (!isDate(originalTestDate) || originalTestDate > easternDate() ||
+    !getService(retestCertificationType)?.hours || isAdministrative(retestCertificationType) || !portionsRemaining)) {
+    return c.json({ error: 'Enter the original test date, certificate or rating, and portions remaining.' }, 400);
+  }
+  if (!bookingDays().includes(selectedDate)) return c.json({ error: 'Choose a date within the displayed booking window.' }, 400);
+  try {
+    const now = new Date();
+    const busy = await combinedBusy(now, new Date(now.getTime() + 90 * 86400000));
+    // A follow-up requests a preferred day only; its duration and exact time are reviewed by Ryan.
+    const available = service.hours === undefined ? hasOpenTime(selectedDate, busy, now) :
+      availableSlots(selectedDate, service.hours, busy, now).some(slot => slot.label === input.selectedTime);
+    if (!available) {
+      return c.json({ error: 'That appointment is no longer available. Refresh availability and choose again.' }, 409);
+    }
+  } catch {
+    return c.json({ error: 'Live availability could not be verified. Please try again.' }, 503);
+  }
+  const bookingData = {
+    serviceType: service.id, name, email, phone, iacraFtn, aircraftMakeModel, selectedDate,
+    selectedTime: followUp ? FOLLOW_UP_TIME : text('selectedTime'), appointmentMode,
+    ...(appointmentMode === 'remote' && { remoteIacraAcknowledged: true }),
+    ...(service.fee !== undefined && { examFee: String(service.fee) }),
+    ...(followUp && { originalTestDate, retestCertificationType, portionsRemaining }),
+    notes: text('notes', 2000),
+  };
+  const requestDetails = [
+    `Requested format: ${appointmentMode === 'remote' ? 'Remote Technology (pending eligibility review)' : 'In Person'}`,
+    ...(followUp ? [
+      `Original practical test: ${originalTestDate}`,
+      `Certificate or rating: ${getService(retestCertificationType)?.name ?? ''}`,
+      `Portions remaining: ${portionsRemaining}`,
+      'Duration and fee will be confirmed after review.',
+    ] : []),
+  ].map(escapeHtml).join('<br>');
+
   // Generate unique booking ID
   const bookingId = `booking_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
   
@@ -310,7 +420,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
       
       const dpeEmailHtml = `
         <h2>🔔 New Appointment Request</h2>
-        <p>You have received a new appointment request from <strong>${booking.name}</strong>.</p>
+        <p>You have received a new appointment request from <strong>${escapeHtml(booking.name)}</strong>.</p>
         
         <h3>Appointment Details:</h3>
         <ul>
@@ -318,14 +428,15 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
           <li><strong>Time:</strong> ${booking.selectedTime}</li>
           <li><strong>Service:</strong> ${serviceTypeLabel}</li>
         </ul>
+        <p>${requestDetails}</p>
         
         <h3>Customer Information:</h3>
         <ul>
-          <li><strong>Name:</strong> ${booking.name}</li>
+          <li><strong>Name:</strong> ${escapeHtml(booking.name)}</li>
           <li><strong>Email:</strong> ${booking.email}</li>
-          <li><strong>Phone:</strong> ${booking.phone}</li>
-          <li><strong>IACRA FTN:</strong> ${booking.iacraFtn}</li>
-          <li><strong>Aircraft:</strong> ${booking.aircraftMakeModel}</li>
+          <li><strong>Phone:</strong> ${escapeHtml(booking.phone)}</li>
+          ${booking.iacraFtn ? `<li><strong>IACRA FTN:</strong> ${escapeHtml(booking.iacraFtn)}</li>` : ''}
+          ${booking.aircraftMakeModel ? `<li><strong>Aircraft:</strong> ${escapeHtml(booking.aircraftMakeModel)}</li>` : ''}
         </ul>
         
         <p><strong>Booking ID:</strong> ${bookingId}</p>
@@ -412,24 +523,25 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
       const serviceTypeLabel = SERVICE_TYPE_LABELS[booking.serviceType] || booking.serviceType;
 
       const applicantEmailHtml = `
-        <p>Dear ${booking.name},</p>
-        <p>Thank you for submitting your ${baeService ? 'administrative service' : 'practical test appointment'} request. This email confirms that we have received your request.</p>
+        <p>Dear ${escapeHtml(booking.name)},</p>
+        <p>Thank you for submitting your ${admin ? 'administrative service' : 'practical test appointment'} request. This email confirms receipt only; your appointment is not confirmed.</p>
 
         <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
 
         <h3>YOUR SUBMITTED REQUEST:</h3>
         <p>
-          <strong>Name:</strong> ${booking.name}<br>
+          <strong>Name:</strong> ${escapeHtml(booking.name)}<br>
           <strong>Email:</strong> ${booking.email}<br>
-          <strong>Phone:</strong> ${booking.phone}<br>
-          <strong>IACRA FTN:</strong> ${booking.iacraFtn}<br>
-          <strong>Aircraft Make/Model:</strong> ${booking.aircraftMakeModel}<br>
+          <strong>Phone:</strong> ${escapeHtml(booking.phone)}<br>
+          ${booking.iacraFtn ? `<strong>IACRA FTN:</strong> ${escapeHtml(booking.iacraFtn)}<br>` : ''}
+          ${booking.aircraftMakeModel ? `<strong>Aircraft Make/Model:</strong> ${escapeHtml(booking.aircraftMakeModel)}<br>` : ''}
           <strong>Service Type:</strong> ${serviceTypeLabel}<br>
           ${baeService ? `${formatBaeEmailDetails(baeService)}<br>` : ''}
           <strong>Requested Date:</strong> ${formattedDate}<br>
           <strong>Requested Time:</strong> ${booking.selectedTime}
         </p>
-        ${booking.notes ? `<p><strong>Notes:</strong><br>${booking.notes.replace(/\n/g, '<br>')}</p>` : ''}
+        <p>${requestDetails}</p>
+        ${booking.notes ? `<p><strong>Notes:</strong><br>${escapeHtml(booking.notes).replace(/\n/g, '<br>')}</p>` : ''}
 
         <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
 
@@ -438,7 +550,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
 
         <p>There are several scheduling factors to consider before final confirmation is provided. <strong>Please do not make any travel or logistical arrangements until you have received written confirmation via email that your ${baeService ? 'appointment' : 'practical test'} has been officially scheduled.</strong></p>
 
-        <p>If you do not receive a confirmation email within 24 hours, please email Ryan directly at <a href="mailto:RyanGauthierDPE@gmail.com">RyanGauthierDPE@gmail.com</a> to confirm receipt of your request.</p>
+        <p>${activeResponseNotice() ? escapeHtml(activeResponseNotice()!) : 'If you do not receive a confirmation email within 24 hours, please email Ryan directly at <a href="mailto:RyanGauthierDPE@gmail.com">RyanGauthierDPE@gmail.com</a> to confirm receipt of your request.'}</p>
 
         <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
 
@@ -649,7 +761,9 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
     updatedAt: new Date().toISOString()
   };
 
-  await kv.set(bookingId, updatedBooking);
+  const conflict = await saveAdminBooking(c, bookingId, updatedBooking,
+    updatedBooking.status === 'confirmed' && Boolean(isChangingToConfirmed || dateChanged || timeChanged), existingBooking.calendarEventId);
+  if (conflict) return conflict;
 
   console.log(`Booking ${bookingId} updated: ${changes.join(', ') || 'no changes'}`);
 
@@ -2056,7 +2170,8 @@ app.post("/make-server-e4d9f7d7/bookings/:id/restore", async (c) => {
     restoredBooking.restoredAt = new Date().toISOString();
     
     // Save back to active bookings
-    await kv.set(bookingId, restoredBooking);
+    const conflict = await saveAdminBooking(c, bookingId, restoredBooking, restoredBooking.status === 'confirmed', restoredBooking.calendarEventId);
+    if (conflict) return conflict;
     
     // Remove from deleted storage
     await kv.del(`deleted_${bookingId}`);
@@ -2101,68 +2216,13 @@ app.delete("/make-server-e4d9f7d7/bookings/:id/permanent", async (c) => {
 
 // Get busy times from Google Calendar
 app.get("/make-server-e4d9f7d7/calendar/busy-times", async (c) => {
+  c.header('Cache-Control', 'no-store');
   try {
-    const calendarId = Deno.env.get('GOOGLE_CALENDAR_ID');
-    const serviceAccountEmail = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_EMAIL');
-    const serviceAccountKey = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY');
-
-    if (!calendarId) {
-      console.warn('GOOGLE_CALENDAR_ID not set — returning empty busy times');
-      return c.json({ busyTimes: [] });
-    }
-
-    if (!serviceAccountEmail || !serviceAccountKey) {
-      console.warn('Google service account credentials not set — returning empty busy times');
-      return c.json({ busyTimes: [] });
-    }
-
-    // Use OAuth token (calendar.events scope) so private calendar events are visible
-    const accessToken = await getGoogleAccessToken(serviceAccountEmail, serviceAccountKey);
-
-    // Get start and end dates for the query (next 90 days)
     const now = new Date();
-    const endDate = new Date();
-    endDate.setDate(endDate.getDate() + 90);
-
-    const timeMin = now.toISOString();
-    const timeMax = endDate.toISOString();
-
-    // Use events list endpoint — works with calendar.events scope (no FreeBusy scope needed)
-    const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`);
-    url.searchParams.set('timeMin', timeMin);
-    url.searchParams.set('timeMax', timeMax);
-    url.searchParams.set('singleEvents', 'true');
-    url.searchParams.set('orderBy', 'startTime');
-
-    const response = await fetch(url.toString(), {
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-      },
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      console.error('Google Calendar events API error:', data);
-      return c.json({
-        error: 'Failed to fetch calendar data',
-        details: data.error?.message || 'Unknown error'
-      }, 500);
-    }
-
-    const busyTimes = (data.items || []).map((event: any) => ({
-      start: event.start.dateTime || event.start.date,
-      end: event.end.dateTime || event.end.date,
-      summary: event.summary || 'Busy',
-    }));
-
-    console.log(`Fetched ${busyTimes.length} events from Google Calendar`);
-
-    return c.json({ busyTimes });
-  } catch (error) {
-    console.error('Error fetching Google Calendar busy times:', error);
-    // Return empty busy times so the calendar page still loads
-    return c.json({ busyTimes: [] });
+    const busyTimes = await combinedBusy(now, new Date(now.getTime() + 90 * 86400000));
+    return c.json({ busyTimes: busyTimes.map(({ start, end }) => ({ start, end, summary: 'Busy' })), responseNotice: activeResponseNotice() });
+  } catch {
+    return c.json({ error: 'Live availability is temporarily unavailable.', responseNotice: activeResponseNotice() }, 503);
   }
 });
 
@@ -2433,9 +2493,9 @@ app.put("/make-server-e4d9f7d7/bookings/:id/update-full", async (c) => {
   }
 
   // Check what changed
-  const dateChanged = existingBooking.selectedDate !== updatedData.selectedDate;
-  const timeChanged = existingBooking.selectedTime !== updatedData.selectedTime;
-  const locationChanged = existingBooking.location !== updatedData.location;
+  const dateChanged = updatedData.selectedDate !== undefined && existingBooking.selectedDate !== updatedData.selectedDate;
+  const timeChanged = updatedData.selectedTime !== undefined && existingBooking.selectedTime !== updatedData.selectedTime;
+  const locationChanged = updatedData.location !== undefined && existingBooking.location !== updatedData.location;
   
   // Merge the updated data with existing booking
   const updatedBooking = {
@@ -2444,8 +2504,10 @@ app.put("/make-server-e4d9f7d7/bookings/:id/update-full", async (c) => {
     updatedAt: new Date().toISOString()
   };
   
-  await kv.set(bookingId, updatedBooking);
-  
+  const conflict = await saveAdminBooking(c, bookingId, updatedBooking,
+    updatedBooking.status === 'confirmed' && (existingBooking.status !== 'confirmed' || dateChanged || timeChanged), existingBooking.calendarEventId);
+  if (conflict) return conflict;
+
   console.log(`Booking ${bookingId} fully updated`);
   
   // Send update email if date, time, or location changed (only for confirmed bookings, and only if requested)

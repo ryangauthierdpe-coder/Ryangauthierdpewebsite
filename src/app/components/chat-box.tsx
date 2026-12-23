@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MessageCircle, X, Send } from 'lucide-react';
 import { projectId, publicAnonKey } from '../utils/supabase/info';
+import { PrivacyNotice } from './privacy-notice';
 
 export function ChatBox() {
   const [isOpen, setIsOpen] = useState(false);
@@ -65,7 +66,7 @@ export function ChatBox() {
 
       {/* Chat Box */}
       {isOpen && (
-        <div className="fixed bottom-6 right-6 w-96 bg-white rounded-lg shadow-2xl border border-gray-200 z-50 flex flex-col">
+        <div className="fixed bottom-4 right-4 w-[calc(100%-2rem)] max-w-96 max-h-[calc(100dvh-2rem)] bg-white rounded-lg shadow-2xl border border-gray-200 z-50 flex flex-col sm:bottom-6 sm:right-6">
           {/* Header */}
           <div className="bg-emerald-600 text-white p-4 rounded-t-lg flex justify-between items-center flex-shrink-0">
             <div>
@@ -85,7 +86,7 @@ export function ChatBox() {
           </div>
 
           {/* Contact Form */}
-          <form onSubmit={handleContactSubmit} className="p-4 space-y-4">
+          <form onSubmit={handleContactSubmit} className="min-h-0 space-y-4 overflow-y-auto p-4">
             <div>
               <label htmlFor="chat-name" className="block text-sm font-medium text-gray-700 mb-1">
                 Your Name
@@ -114,7 +115,7 @@ export function ChatBox() {
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 placeholder="john@example.com"
               />
-              <p className="text-xs text-gray-500 mt-1">So Ryan can reply to you</p>
+              <p className="text-sm text-gray-600 mt-1">So Ryan can reply to you</p>
             </div>
 
             <div>
@@ -145,6 +146,7 @@ export function ChatBox() {
               </div>
             )}
 
+            <PrivacyNotice context="chat" />
             {/* Submit Button */}
             <button
               type="submit"

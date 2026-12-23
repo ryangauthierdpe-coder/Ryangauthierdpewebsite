@@ -26,6 +26,7 @@ export const router = createBrowserRouter([
       { path: "references", Component: ReferencesPage },
       { path: "faq", Component: FAQPage },
       { path: "debrief-digest", Component: DebriefDigestPage },
+      { path: "admin", element: null },
     ],
   },
 ]);

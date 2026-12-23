@@ -6,6 +6,14 @@ import { getPublicPage, publicPaths } from '../src/app/site-metadata';
 const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 function withPageMetadata(html: string, pathname: string) {
+  if (pathname === '/admin' || pathname === '/admin/') {
+    return html
+      .replace(/<title>[^<]*<\/title>/, '<title>Admin Dashboard | Ryan Gauthier, DPE</title>')
+      .replace(/<meta name="robots"[^>]*>/g, '')
+      .replace(/<\/head>/, '<meta name="robots" content="noindex, nofollow" data-admin-robots />\n</head>')
+      .replace(/<link rel="canonical"[^>]*>/, '')
+      .replace(/<meta (?:property="og:[^"]*"|name="description")[^>]*>/g, '');
+  }
   const page = getPublicPage(pathname);
   if (!page) return html;
 
@@ -38,7 +46,7 @@ export function publicPageHtml(): Plugin {
       if (!output.dir) return;
       const directory = resolve(output.dir);
       const html = await readFile(resolve(directory, 'index.html'), 'utf8');
-      await Promise.all(publicPaths.filter((path) => path !== '/').map((path) =>
+      await Promise.all([...publicPaths.filter((path) => path !== '/'), '/admin'].map((path) =>
         writeFile(resolve(directory, `${path.slice(1)}.html`), withPageMetadata(html, path)),
       ));
     },
