@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Calendar, Clock, CheckCircle, AlertCircle, ArrowDown } from 'lucide-react';
 import { projectId, publicAnonKey } from '../utils/supabase/info';
 import { useSearchParams } from 'react-router';
+import { BaeServiceDetails } from './bae-service-details';
+import { BAE_SERVICES, getBaeService } from '../supabase/functions/server/bae-services';
 
 interface BookingFormData {
   name: string;
@@ -58,10 +60,7 @@ const SERVICE_TYPE_LABELS: { [key: string]: string } = {
   'military': 'Military Competency',
   'cfi-renewal': 'Flight Instructor Recent Experience / Renewal',
   'ground-instructor': 'Ground Instructor',
-  'sic': 'SIC Type Ratings',
-  'soe': 'SOE Limitation Removals',
-  'remote': 'Remote Pilot Certificate',
-  'night': 'Night Flight Limitation Removals',
+  ...Object.fromEntries(BAE_SERVICES.map(({ id, name }) => [id, name])),
   'checkride': 'Private Pilot ASEL Checkride', // Legacy support
 };
 
@@ -86,6 +85,7 @@ export function SchedulePage() {
   const [error, setError] = useState<string>('');
   const [busyTimes, setBusyTimes] = useState<BusyTime[]>([]);
   const [loadingCalendar, setLoadingCalendar] = useState(true);
+  const baeService = getBaeService(formData.serviceType);
 
   // Refs for auto-scrolling
   const dateSelectionRef = useRef<HTMLDivElement>(null);
@@ -505,10 +505,7 @@ export function SchedulePage() {
                 <option value="military">Military Competency</option>
                 <option value="cfi-renewal">{SERVICE_TYPE_LABELS['cfi-renewal']}</option>
                 <option value="ground-instructor">Ground Instructor</option>
-                <option value="sic">SIC Type Ratings</option>
-                <option value="soe">SOE Limitation Removals</option>
-                <option value="remote">Remote Pilot Certificate</option>
-                <option value="night">Night Flight Limitation Removals</option>
+                {BAE_SERVICES.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
               </optgroup>
             </select>
             {formData.serviceType && (
@@ -516,6 +513,11 @@ export function SchedulePage() {
                 <p className="text-emerald-800 font-semibold">
                   ✓ Service selected: {SERVICE_DURATIONS[formData.serviceType]} hour appointment
                 </p>
+                {baeService && (
+                  <div className="mt-2">
+                    <BaeServiceDetails service={baeService} />
+                  </div>
+                )}
               </div>
             )}
           </div>

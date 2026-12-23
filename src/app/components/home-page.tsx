@@ -1,6 +1,8 @@
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { Plane, CheckCircle, FileText, MapPin, Phone, Mail, ChevronDown } from 'lucide-react';
 import { ContactModal } from './contact-modal';
+import { BaeServiceDetails } from './bae-service-details';
+import { BAE_SERVICES } from '../supabase/functions/server/bae-services';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import heroImage from '../../../assets/3162b93294b2a2cca948042b0f884a1e0f88b4ad.png';
@@ -443,30 +445,17 @@ export function HomePage() {
                       Basic Administrative Functions
                     </summary>
                     <div className="text-gray-700 pt-2 pl-4 pb-4 px-4">
-                      <p className="mb-3">Includes the following services:</p>
-                      <ul className="space-y-3 mb-3">
-                        <li className="flex items-start">
-                          <Plane className="w-4 h-4 text-emerald-600 mr-2 mt-0.5 flex-shrink-0" />
-                          <span>SIC Type Ratings ($250)</span>
-                        </li>
-                        <li className="flex items-start">
-                          <Plane className="w-4 h-4 text-emerald-600 mr-2 mt-0.5 flex-shrink-0" />
-                          <span>SOE Limitation Removals ($250)</span>
-                        </li>
-                        <li className="flex items-start ml-6">
-                          <Plane className="w-3 h-3 text-blue-600 mr-2 mt-0.5 flex-shrink-0" />
-                          <span>May be processed utilizing Remote Technology if the application is submitted through IACRA.</span>
-                        </li>
-                        <li className="flex items-start">
-                          <Plane className="w-4 h-4 text-emerald-600 mr-2 mt-0.5 flex-shrink-0" />
-                          <span>Remote Pilot Certificate (per § 107.61 and 107.63)</span>
-                        </li>
-                        <li className="flex items-start">
-                          <Plane className="w-4 h-4 text-emerald-600 mr-2 mt-0.5 flex-shrink-0" />
-                          <span>Night flight limitation removal (per § 61.110)</span>
-                        </li>
+                      <ul className="divide-y divide-gray-200">
+                        {BAE_SERVICES.map((service) => (
+                          <li key={service.id} className="flex items-start gap-2 py-3">
+                            <Plane aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-emerald-700" />
+                            <div className="min-w-0">
+                              <p className="mb-1 font-semibold text-gray-900">{service.name}</p>
+                              <BaeServiceDetails service={service} />
+                            </div>
+                          </li>
+                        ))}
                       </ul>
-                      <p className="text-sm mt-4 mb-3"><strong>Processing Fee: $150</strong></p>
                       <p className="text-sm mt-4">
                         Contact Ryan to begin the process.
                       </p>

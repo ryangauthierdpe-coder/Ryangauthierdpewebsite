@@ -34,11 +34,11 @@ Professional website for Ryan Gauthier, Designated Pilot Examiner (DPE) at Weste
 - Military Competency: **$250**
 - Flight Instructor Recent Experience / Renewal: **$150**
 - Ground Instructor: **$150**
-- Basic Administrative Functions: **$150**
-  - SIC Type Ratings
-  - SOE Limitation Removals
-  - Remote Pilot Certificate
-  - Night Flight Limitation Removal
+- Basic Administrative Functions:
+  - Second-in-Command (SIC) Type Rating — **$250**, In Person
+  - Supervised Operating Experience (SOE) Limitation Removal — **$250**, In Person / Remote Available. Remote appointments may be accommodated when the application is processed through IACRA and all applicable FAA requirements for the use of Remote Technology are satisfied.
+  - Remote Pilot Certificate (per §§ 107.61 and 107.63) — **$150**, In Person
+  - Night Flight Limitation Removal (per § 61.110) — **$150**, In Person
 
 ## Contact Information
 

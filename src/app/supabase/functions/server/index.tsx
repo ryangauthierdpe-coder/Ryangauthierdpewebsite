@@ -3,6 +3,7 @@ import { cors } from "npm:hono/cors";
 import { logger } from "npm:hono/logger";
 import * as kv from "./kv_store.tsx";
 import { getGoogleAccessToken } from "./google-auth.tsx";
+import { BAE_SERVICES, getBaeService, type BaeService } from "./bae-services.ts";
 
 const BOOKING_REPLY_TO = 'RyanGauthierDPE@gmail.com';
 
@@ -30,12 +31,14 @@ const SERVICE_TYPE_LABELS: { [key: string]: string } = {
   'military': 'Military Competency',
   'cfi-renewal': 'Flight Instructor Recent Experience / Renewal',
   'ground-instructor': 'Ground Instructor',
-  'sic': 'SIC Type Ratings',
-  'soe': 'SOE Limitation Removals',
+  ...Object.fromEntries(BAE_SERVICES.map(({ id, name }) => [id, name])),
   'atp': 'ATP Limitation Removals',
-  'remote': 'Remote Pilot Certificate',
-  'night': 'Night Flight Limitation Removals',
 };
+
+function formatBaeEmailDetails(service: BaeService) {
+  return `<strong>Processing Fee:</strong> $${service.fee}<br>
+    <strong>Appointment Options:</strong> ${service.appointment}${service.note ? `<br>${service.note}` : ''}`;
+}
 
 // Administrative service types — no flight, so no arrival/prepare/weather in confirmation emails
 const ADMINISTRATIVE_SERVICE_TYPES = new Set([
@@ -276,8 +279,10 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
   const bookingId = `booking_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
   
   // Create booking object with timestamp and status
+  const baeService = getBaeService(bookingData?.serviceType);
   const booking = {
     ...bookingData,
+    ...(baeService && { examFee: String(baeService.fee) }),
     bookingId,
     createdAt: new Date().toISOString(),
     status: 'pending'
@@ -408,7 +413,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
 
       const applicantEmailHtml = `
         <p>Dear ${booking.name},</p>
-        <p>Thank you for submitting your practical test appointment request. This email confirms that we have received your request.</p>
+        <p>Thank you for submitting your ${baeService ? 'administrative service' : 'practical test appointment'} request. This email confirms that we have received your request.</p>
 
         <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
 
@@ -420,6 +425,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
           <strong>IACRA FTN:</strong> ${booking.iacraFtn}<br>
           <strong>Aircraft Make/Model:</strong> ${booking.aircraftMakeModel}<br>
           <strong>Service Type:</strong> ${serviceTypeLabel}<br>
+          ${baeService ? `${formatBaeEmailDetails(baeService)}<br>` : ''}
           <strong>Requested Date:</strong> ${formattedDate}<br>
           <strong>Requested Time:</strong> ${booking.selectedTime}
         </p>
@@ -430,7 +436,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
         <h3>⚠️ IMPORTANT - NEXT STEPS:</h3>
         <p><strong>Please watch for a confirmation email from Ryan Gauthier, DPE.</strong></p>
 
-        <p>There are several scheduling factors to consider before final confirmation is provided. <strong>Please do not make any travel or logistical arrangements until you have received written confirmation via email that your practical test has been officially scheduled.</strong></p>
+        <p>There are several scheduling factors to consider before final confirmation is provided. <strong>Please do not make any travel or logistical arrangements until you have received written confirmation via email that your ${baeService ? 'appointment' : 'practical test'} has been officially scheduled.</strong></p>
 
         <p>If you do not receive a confirmation email within 24 hours, please email Ryan directly at <a href="mailto:RyanGauthierDPE@gmail.com">RyanGauthierDPE@gmail.com</a> to confirm receipt of your request.</p>
 
@@ -548,8 +554,10 @@ app.post("/make-server-e4d9f7d7/bookings/manual", async (c) => {
   const bookingId = `booking_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
   
   // Create booking object with timestamp and status
+  const baeService = getBaeService(bookingData?.serviceType);
   const booking = {
     ...bookingData,
+    ...(baeService && { examFee: String(baeService.fee) }),
     bookingId,
     createdAt: new Date().toISOString(),
     status: 'pending', // Manual bookings start as pending, admin confirms them
@@ -881,6 +889,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
 
         // Generate Google Calendar URL
         const calendarUrl = generateGoogleCalendarUrlForEmail(updatedBooking, formattedDate, serviceTypeLabel);
+        const baeService = getBaeService(updatedBooking.serviceType);
 
         const confirmationEmailHtml = `
           <p>Dear ${updatedBooking.name},</p>
@@ -894,7 +903,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
             <strong>Time:</strong> ${updatedBooking.selectedTime}<br>
             <strong>Location:</strong> ${locationForEmail}<br>
             <strong>Service Type:</strong> ${serviceTypeLabel}${updatedBooking.retestCertType ? `<br><strong>Retest For:</strong> ${updatedBooking.retestCertType}` : ''}<br>
-            <strong>Exam Fee:</strong> $${updatedBooking.examFee || 'TBD'}
+            ${baeService ? formatBaeEmailDetails(baeService) : `<strong>Exam Fee:</strong> $${updatedBooking.examFee || 'TBD'}`}
           </p>
 
           <div style=\"text-align: center; margin: 20px 0;\">

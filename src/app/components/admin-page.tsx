@@ -3,6 +3,8 @@ import { Calendar, Mail, Phone, Plane, Clock, User, FileText, AlertCircle, Downl
 import { projectId, publicAnonKey } from '../utils/supabase/info';
 import { EmailConfirmationModal } from './email-confirmation-modal';
 import { BookingEditForm } from './booking-edit-form';
+import { BaeServiceDetails } from './bae-service-details';
+import { BAE_SERVICES, getBaeService } from '../supabase/functions/server/bae-services';
 
 interface HistoryEntry {
   timestamp: string;
@@ -87,6 +89,7 @@ export function AdminPage({ onLogout }: AdminPageProps) {
     location: 'Westerly State Airport (WST) - 56 Airport Road, Westerly, RI 02891'
   });
   const [creatingBooking, setCreatingBooking] = useState(false);
+  const manualBaeService = getBaeService(manualBookingData.serviceType);
   const [bookingCreationSuccess, setBookingCreationSuccess] = useState(false);
   const [editingNotes, setEditingNotes] = useState<string>('');
   const [notesValue, setNotesValue] = useState<string>('');
@@ -175,6 +178,9 @@ export function AdminPage({ onLogout }: AdminPageProps) {
   };
 
   const getServiceTypeLabel = (serviceType: string) => {
+    const baeService = getBaeService(serviceType);
+    if (baeService) return `${baeService.name} ($${baeService.fee})`;
+
     const labels: { [key: string]: string } = {
       'pp-initial-asel': 'Private Pilot - Airplane Single Engine Land (ASEL) - §61.109(a) ($950)',
       'pp-initial-amel': 'Private Pilot - Airplane Multiengine Land (AMEL) - §61.109(b) ($1,000)',
@@ -195,11 +201,7 @@ export function AdminPage({ onLogout }: AdminPageProps) {
       'military': 'Military Competency ($250)',
       'cfi-renewal': 'Flight Instructor Recent Experience / Renewal ($150)',
       'ground-instructor': 'Ground Instructor ($150)',
-      'remote': 'Remote Pilot Certificate ($150)',
-      'sic': 'SIC Type Ratings ($250)',
-      'soe': 'SOE Limitation Removals ($250)',
       'atp': 'ATP Limitation Removals ($150)',
-      'night': 'Night Flight Limitation Removals ($150)'
     };
     return labels[serviceType] || serviceType;
   };
@@ -805,7 +807,7 @@ export function AdminPage({ onLogout }: AdminPageProps) {
                   />
                 </div>
 
-                <div>
+                {!manualBaeService && <div>
                   <label htmlFor="booking-exam-fee" className="block font-semibold mb-2 text-gray-700">
                     Exam Fee (Optional)
                   </label>
@@ -817,7 +819,7 @@ export function AdminPage({ onLogout }: AdminPageProps) {
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     placeholder="e.g., $950"
                   />
-                </div>
+                </div>}
 
                 <div className="md:col-span-2">
                   <label htmlFor="booking-service-type" className="block font-semibold mb-2 text-gray-700">
@@ -852,12 +854,14 @@ export function AdminPage({ onLogout }: AdminPageProps) {
                       <option value="military">Military Competency</option>
                       <option value="cfi-renewal">Flight Instructor Recent Experience / Renewal</option>
                       <option value="ground-instructor">Ground Instructor</option>
-                      <option value="sic">SIC Type Ratings</option>
-                      <option value="soe">SOE Limitation Removals</option>
-                      <option value="remote">Remote Pilot Certificate</option>
-                      <option value="night">Night Flight Limitation Removals</option>
+                      {BAE_SERVICES.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                     </optgroup>
                   </select>
+                  {manualBaeService && (
+                    <div className="mt-3">
+                      <BaeServiceDetails service={manualBaeService} />
+                    </div>
+                  )}
                 </div>
 
                 {/* Conditional dropdown for retest certification type */}
