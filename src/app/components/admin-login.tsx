@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Lock, Mail } from 'lucide-react';
-import { projectId, publicAnonKey } from '../utils/supabase/info';
+import { projectId, publicAnonKey } from '../utils/supabase/config';
 
 interface AdminLoginProps {
   onLoginSuccess: () => void;

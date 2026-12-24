@@ -1,7 +1,8 @@
+import { PageHeading } from './site-ui';
 import { isValidElement, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ENDORSEMENTS_AC } from '../official-references';
-import { ImageWithFallback } from './figma/ImageWithFallback';
+import { RETEST_POLICY } from '../retest-policy';
 import { HelpCircle, ChevronDown, BookOpen, ChevronRight, AlertCircle } from 'lucide-react';
 
 interface FAQItem {
@@ -317,7 +318,7 @@ export function FAQPage() {
       items: [
         {
           question: "What is the retest fee?",
-          answer: "50% of the original examination fee."
+          answer: [...RETEST_POLICY]
         },
         {
           question: "What is the test cancellation fee?",
@@ -853,45 +854,11 @@ export function FAQPage() {
   ];
 
   return (
-    <div className="bg-slate-100 min-h-screen">
-      {/* Header Section */}
-      <section className="relative h-[300px] flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0">
-          <ImageWithFallback
-            src="https://images.unsplash.com/photo-1436491865332-7a61a109cc05?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080"
-            alt="Aviation question and answer"
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-slate-900/70"></div>
-        </div>
-        <div className="relative z-10 text-center text-white px-4">
-          <HelpCircle className="w-12 h-12 mx-auto mb-4" />
-          <h1 className="text-4xl font-bold">Frequently Asked Questions</h1>
-          <p className="text-xl text-gray-200 mt-2">
-            Private Pilot Practical Test - Applicant FAQs
-          </p>
-        </div>
-      </section>
+    <div className="bg-[#faf9f5] min-h-screen">
+      <PageHeading eyebrow="Applicant resources" title="Frequently Asked Questions" description="Find answers about fees, scheduling, documentation, and the Private Pilot practical test." />
 
       {/* Main Content */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        {/* Introduction */}
-        <div className="bg-gradient-to-br from-emerald-50 to-emerald-100 border-2 border-emerald-400 rounded-lg p-8 mb-12 shadow-lg">
-          <div className="flex items-start gap-4">
-            <BookOpen className="w-8 h-8 text-emerald-700 flex-shrink-0 mt-1" />
-            <div>
-              <h2 className="text-2xl font-bold text-emerald-900 mb-3">About This Guide</h2>
-              <p className="text-lg text-emerald-800 leading-relaxed">
-                This comprehensive FAQ guide is designed to help Private Pilot applicants understand what to expect during the practical test. 
-                Click on any question below to view the answer.
-              </p>
-              <p className="text-sm text-emerald-700 leading-relaxed mt-3">
-                These questions and answers are based on FAA Airman Certification Standards (ACS), applicable regulations under 14 CFR Part 61, and Ryan Gauthier, DPE's practical test policies and procedures.
-              </p>
-            </div>
-          </div>
-        </div>
-
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12">
         {/* FAQ Sections */}
         <div id="booking-policies" className="space-y-8 scroll-mt-20">
           <div className="space-y-3 rounded-lg border border-gray-200 bg-white p-5">

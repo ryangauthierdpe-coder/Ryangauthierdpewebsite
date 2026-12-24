@@ -1,3 +1,4 @@
+import { PageHeading, ResourceLinks } from './site-ui';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { ClipboardCheck, FileCheck, AlertCircle, BookOpen, Clock, CheckCircle, MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router';
@@ -14,33 +15,19 @@ export function PreparationPage() {
   };
 
   return (
-    <div className="bg-slate-100 min-h-screen">
-      {/* Header Section */}
-      <section className="relative h-[300px] flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0">
-          <ImageWithFallback
-            src="https://images.unsplash.com/photo-1547717015-67560f10d0a0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxwaWxvdCUyMGNoZWNrbGlzdCUyMHByZXBhcmF0aW9ufGVufDF8fHx8MTc3MDgyMzk1OHww&ixlib=rb-4.1.0&q=80&w=1080&utm_source=figma&utm_medium=referral"
-            alt="Pilot preparation"
-            className="w-full h-full object-cover transition-opacity duration-700"
-          />
-          <div className="absolute inset-0 bg-slate-900/70"></div>
-        </div>
-        <div className="relative z-10 text-center text-white px-4">
-          <ClipboardCheck className="w-12 h-12 mx-auto mb-4" />
-          <h1 className="text-4xl font-bold">Preparation Guide</h1>
-          <p className="text-xl text-gray-200 mt-2">
-            Everything you need to know before your checkride
-          </p>
-        </div>
-      </section>
+    <div className="bg-[#faf9f5] min-h-screen">
+      <PageHeading eyebrow="Applicant resources" title="Preparation Guide" description="Plan your practical test with a rating checklist, preparation timeline, and day-of-test guidance." />
 
       {/* Main Content */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <PreparationChecklists />
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12">
+        <nav aria-label="Preparation sections" className="z-20 mb-7 flex flex-wrap gap-x-5 rounded-md border border-stone-200 bg-[#faf9f5] px-4 py-1 lg:sticky lg:top-16">
+          {[['Rating checklists','#rating-checklists'],['Preparation timeline','#preparation-timeline'],['Day of test','#day-of-test'],['Required documents','#required-documents'],['Meeting location','#meeting-location']].map(([label,href]) => <a key={href} href={href} className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-900 underline underline-offset-4">{label}</a>)}
+        </nav>
+        <div id="rating-checklists" className="scroll-mt-36"><PreparationChecklists /></div>
         
         {/* Process Overview Section */}
         <div className="bg-gradient-to-br from-emerald-50 to-emerald-100 border-2 border-emerald-400 rounded-lg p-8 mb-12 shadow-lg">
-          <h2 className="text-3xl font-bold mb-4 text-emerald-900">Process Overview</h2>
+          <h2 id="preparation-timeline" className="text-3xl font-bold mb-4 text-emerald-900 scroll-mt-36">Process Overview</h2>
           <p className="text-lg text-emerald-800 mb-6 font-semibold">You're ready to schedule a checkride. Now what?</p>
           
           <ol className="space-y-4">
@@ -131,7 +118,7 @@ export function PreparationPage() {
         <div className="mb-12">
           <div className="flex items-center mb-6">
             <ClipboardCheck className="w-8 h-8 text-blue-600 mr-3" />
-            <h2 className="text-3xl font-bold">Day of Checkride</h2>
+            <h2 id="day-of-test" className="text-3xl font-bold scroll-mt-36">Day of Checkride</h2>
           </div>
 
           <div className="bg-yellow-50 border-l-4 border-yellow-500 p-6 mb-6">
@@ -213,7 +200,7 @@ export function PreparationPage() {
         <div className="mb-12">
           <div className="flex items-center mb-6">
             <FileCheck className="w-8 h-8 text-emerald-600 mr-3" />
-            <h2 className="text-3xl font-bold">Required Documents</h2>
+            <h2 id="required-documents" className="text-3xl font-bold scroll-mt-36">Required Documents</h2>
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
@@ -441,7 +428,7 @@ export function PreparationPage() {
         <div className="mb-12">
           <div className="flex items-center mb-6">
             <MapPin className="w-8 h-8 text-emerald-600 mr-3" />
-            <h2 className="text-3xl font-bold">Where to Meet on Test Day</h2>
+            <h2 id="meeting-location" className="text-3xl font-bold scroll-mt-36">Where to Meet on Test Day</h2>
           </div>
 
           <div className="bg-blue-50 border-l-4 border-blue-500 p-4 mb-6">
@@ -502,6 +489,7 @@ export function PreparationPage() {
           </p>
         </div>
 
+        <ResourceLinks />
       </section>
     </div>
   );

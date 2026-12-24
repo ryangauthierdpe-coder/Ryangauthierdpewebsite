@@ -1,12 +1,15 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { ChatBox } from './chat-box';
-import { Menu, X, CalendarCheck } from 'lucide-react';
-import { AdminPage } from './admin-page';
-import { AdminLogin } from './admin-login';
-import { PrivacyNotice } from './privacy-notice';
+import { ArrowRight, CalendarCheck, ChevronDown, Menu, X } from 'lucide-react';
+import { primaryLink, siteWidth } from './site-ui';
 import { AnalyticsTracker } from './AnalyticsTracker';
 import { getPublicPage, SITE_NAME } from '../site-metadata';
+
+const resourceLinks = [['FAQ','/faq'], ['FAA References','/references'], ['Debrief Digest','/debrief-digest']];
+const navLink = 'flex min-h-11 items-center gap-1 rounded-md px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-emerald-300';
+const AdminPage = lazy(async () => ({ default: (await import('./admin-page')).AdminPage }));
+const AdminLogin = lazy(async () => ({ default: (await import('./admin-login')).AdminLogin }));
 
 function readAdminToken() {
   try {
@@ -17,14 +20,13 @@ function readAdminToken() {
 
 export function Root() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [resourcesOpen, setResourcesOpen] = useState(false);
   const [showAdminPage, setShowAdminPage] = useState(false);
   const [adminToken, setAdminToken] = useState(readAdminToken);
   const location = useLocation();
   const navigate = useNavigate();
   const adminRoute = /^\/admin\/?$/i.test(location.pathname);
   const adminView = adminRoute || showAdminPage;
-
-  const currentPath = location.pathname.replace(/^\/|\/$/g, '') || 'home';
 
   useEffect(() => {
     const page = getPublicPage(location.pathname);
@@ -77,6 +79,7 @@ export function Root() {
 
   const handleNavigation = () => {
     setIsMenuOpen(false);
+    setResourcesOpen(false);
     setShowAdminPage(false);
     window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   };
@@ -95,165 +98,58 @@ export function Root() {
   return (
     <div className="min-h-screen bg-white">
       <AnalyticsTracker />
-      <nav className="bg-slate-900 text-white shadow-lg sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center gap-3 h-16">
-            <Link
-              to="/"
-              onClick={handleNavigation}
-              className="flex-shrink-0 hover:opacity-80 transition-opacity cursor-pointer flex items-center gap-3"
-            >
-              <h1 className="text-lg sm:text-2xl font-bold tracking-wider font-sans">Ryan Gauthier, DPE</h1>
-            </Link>
-
-            <div className="hidden items-center gap-1 lg:flex">
-              {[['Schedule', '/schedule'], ['Services', '/#services-section'], ['Preparation', '/preparation'], ['FAQ', '/faq']].map(([title, path]) => (
-                <Link key={path} to={path} onClick={title === 'Services' ? () => setIsMenuOpen(false) : handleNavigation}
-                  className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-slate-100 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-emerald-300">
-                  {title}
-                </Link>
-              ))}
+      <a href="#main-content" className="sr-only z-[60] rounded bg-white px-4 py-3 text-slate-950 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
+      <nav aria-label="Main navigation" className="sticky top-0 z-40 border-b border-white/10 bg-[#0f2034] text-white" onKeyDown={event => {
+        if (event.key === 'Escape' && (resourcesOpen || isMenuOpen)) {
+          document.getElementById(resourcesOpen ? 'resources-trigger' : 'mobile-menu-trigger')?.focus();
+          setResourcesOpen(false); setIsMenuOpen(false);
+        }
+      }}>
+        <div className={`${siteWidth} flex min-h-16 items-center justify-between gap-3`}>
+          <Link to="/" onClick={handleNavigation} className="flex min-h-11 flex-col justify-center leading-tight"><span className="font-display text-[1.06rem] sm:text-xl">Ryan Gauthier</span><span className="text-sm text-slate-300">Designated Pilot Examiner</span></Link>
+          <div className="hidden items-center gap-2 lg:flex">
+            <Link className={navLink} to="/#services-section" onClick={handleNavigation}>Services</Link>
+            <Link className={navLink} to="/preparation" onClick={handleNavigation}>Preparation</Link>
+            <div className="relative" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setResourcesOpen(false); }}>
+              <button type="button" id="resources-trigger" className={navLink} aria-expanded={resourcesOpen} aria-controls="resource-links" onClick={() => setResourcesOpen(!resourcesOpen)}>Resources <ChevronDown size={16} aria-hidden="true" /></button>
+              {resourcesOpen && <div id="resource-links" className="absolute left-0 top-full min-w-48 rounded-md border border-slate-200 bg-white p-1 text-slate-950 shadow-md">
+                {resourceLinks.map(([label,path]) => <Link className="flex min-h-11 items-center rounded px-3 text-sm font-semibold hover:bg-stone-100" key={path} to={path} onClick={handleNavigation}>{label}</Link>)}
+              </div>}
             </div>
-            <div className="flex items-center gap-1 sm:gap-4">
-              <Link
-                to="/schedule"
-                onClick={handleNavigation}
-                className="grid h-11 w-11 place-items-center bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-emerald-300"
-                aria-label="Schedule Appointment"
-              >
-                <CalendarCheck className="w-5 h-5" />
-              </Link>
-
-              <button
-                onClick={() => setIsMenuOpen(!isMenuOpen)}
-                className="grid h-11 w-11 place-items-center rounded-md hover:bg-slate-800 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-300"
-                aria-label="Toggle menu"
-                aria-expanded={isMenuOpen}
-              >
-                {isMenuOpen ? (
-                  <X className="h-6 w-6" />
-                ) : (
-                  <Menu className="h-6 w-6" />
-                )}
-              </button>
-            </div>
+            <Link className={navLink} to="/about" onClick={handleNavigation}>About</Link>
+            <Link className={`${primaryLink} ml-2`} to="/schedule" onClick={handleNavigation}>Check Availability <ArrowRight size={17} aria-hidden="true" /></Link>
           </div>
-
-          {/* Dropdown Menu */}
-          {isMenuOpen && (
-            <div className="absolute top-16 right-0 w-64 bg-slate-800 shadow-lg rounded-bl-lg border-t-2 border-emerald-400 overflow-hidden">
-              <div className="py-2">
-                <Link
-                  to="/"
-                  onClick={handleNavigation}
-                  className={`block w-full text-left px-4 py-3 transition-colors ${
-                    currentPath === 'home'
-                      ? 'bg-emerald-400/20 text-emerald-300 border-l-4 border-emerald-400'
-                      : 'text-gray-300 hover:bg-emerald-400/10 hover:text-emerald-300'
-                  }`}
-                >
-                  Home
-                </Link>
-                <Link
-                  to="/about"
-                  onClick={handleNavigation}
-                  className={`block w-full text-left px-4 py-3 transition-colors ${
-                    currentPath === 'about'
-                      ? 'bg-emerald-400/20 text-emerald-300 border-l-4 border-emerald-400'
-                      : 'text-gray-300 hover:bg-emerald-400/10 hover:text-emerald-300'
-                  }`}
-                >
-                  About
-                </Link>
-                <Link
-                  to="/schedule"
-                  onClick={handleNavigation}
-                  className={`block w-full text-left px-4 py-3 transition-colors ${
-                    currentPath === 'schedule'
-                      ? 'bg-emerald-400/20 text-emerald-300 border-l-4 border-emerald-400'
-                      : 'text-gray-300 hover:bg-emerald-400/10 hover:text-emerald-300'
-                  }`}
-                >
-                  Schedule
-                </Link>
-                <Link
-                  to="/#services-section"
-                  onClick={() => { setIsMenuOpen(false); setShowAdminPage(false); }}
-                  className="block w-full text-left px-4 py-3 transition-colors text-gray-300 hover:bg-emerald-400/10 hover:text-emerald-300"
-                >
-                  Services
-                </Link>
-                <Link
-                  to="/preparation"
-                  onClick={handleNavigation}
-                  className={`block w-full text-left px-4 py-3 transition-colors ${
-                    currentPath === 'preparation'
-                      ? 'bg-emerald-400/20 text-emerald-300 border-l-4 border-emerald-400'
-                      : 'text-gray-300 hover:bg-emerald-400/10 hover:text-emerald-300'
-                  }`}
-                >
-                  Preparation
-                </Link>
-                <Link
-                  to="/references"
-                  onClick={handleNavigation}
-                  className={`block w-full text-left px-4 py-3 transition-colors ${
-                    currentPath === 'references'
-                      ? 'bg-emerald-400/20 text-emerald-300 border-l-4 border-emerald-400'
-                      : 'text-gray-300 hover:bg-emerald-400/10 hover:text-emerald-300'
-                  }`}
-                >
-                  References
-                </Link>
-                <Link
-                  to="/faq"
-                  onClick={handleNavigation}
-                  className={`block w-full text-left px-4 py-3 transition-colors ${
-                    currentPath === 'faq'
-                      ? 'bg-emerald-400/20 text-emerald-300 border-l-4 border-emerald-400'
-                      : 'text-gray-300 hover:bg-emerald-400/10 hover:text-emerald-300'
-                  }`}
-                >
-                  FAQ
-                </Link>
-                <Link
-                  to="/debrief-digest"
-                  onClick={handleNavigation}
-                  className={`block w-full text-left px-4 py-3 transition-colors ${
-                    currentPath === 'debrief-digest'
-                      ? 'bg-emerald-400 text-emerald-900 font-semibold'
-                      : 'text-gray-300 hover:bg-emerald-400/10 hover:text-emerald-300'
-                  }`}
-                >
-                  Debrief Digest
-                </Link>
-              </div>
-            </div>
-          )}
+          <div className="flex shrink-0 gap-1 lg:hidden">
+            <Link className="grid size-11 place-items-center rounded-md bg-emerald-800 hover:bg-emerald-950" to="/schedule" onClick={handleNavigation} aria-label="Check Availability"><CalendarCheck size={21} aria-hidden="true" /></Link>
+            <button id="mobile-menu-trigger" type="button" aria-expanded={isMenuOpen} aria-controls="mobile-navigation" aria-label={isMenuOpen ? 'Close menu' : 'Open menu'} onClick={() => setIsMenuOpen(!isMenuOpen)} className="grid size-11 place-items-center rounded-md hover:bg-white/10">{isMenuOpen ? <X size={22} /> : <Menu size={22} />}</button>
+          </div>
         </div>
+        {isMenuOpen && <div id="mobile-navigation" className={`${siteWidth} max-h-[calc(100dvh-4rem)] space-y-1 overflow-y-auto border-t border-white/15 py-3 lg:hidden`}>
+          {[['Services','/#services-section'], ['Preparation','/preparation'], ...resourceLinks, ['About','/about'], ['Check Availability','/schedule']].map(([label,path]) => <Link to={path} key={path} onClick={handleNavigation} className={`${navLink} w-full`}>{label}</Link>)}
+        </div>}
       </nav>
 
-      <main>
-        {adminView ? (
+      <main id="main-content" tabIndex={-1} className="scroll-mt-16">
+        {adminView ? <Suspense fallback={<p className={`${siteWidth} py-10`} role="status">Loading admin access…</p>}>
           adminToken ? <AdminPage accessToken={adminToken} onSessionExpired={clearAdminSession} onLogout={() => {
             clearAdminSession();
             setShowAdminPage(false);
             if (adminRoute) void navigate('/');
           }} /> : <AdminLogin onLoginSuccess={() => setAdminToken(readAdminToken())} />
-        ) : (
+        </Suspense> : (
           <Outlet />
         )}
       </main>
 
       <ChatBox />
 
-      <footer className="bg-slate-900 text-white mt-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="mx-auto max-w-2xl space-y-3 text-center">
-            <PrivacyNotice context="footer" />
-            <p className="text-gray-400">© 2026 Ryan Gauthier, DPE. All rights reserved.</p>
-          </div>
+      <footer className="border-t border-white/10 bg-[#0f2034] text-slate-200">
+        <div className={`${siteWidth} grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]`}>
+          <div><p className="font-display text-xl text-white">Ryan Gauthier, DPE</p><p className="mt-3 text-sm leading-relaxed">FAA Designated Pilot Examiner · Boston FSDO: EA-61<br />Westerly State Airport (WST)<br />58 Airport Road, Westerly, RI 02891</p></div>
+          <div><p className="font-semibold text-white">Contact</p><a href="tel:+18609123283" className="flex min-h-11 items-center text-sm underline">860-912-3283</a><a href="mailto:RyanGauthierDPE@gmail.com" className="flex min-h-11 items-center break-all text-sm underline">RyanGauthierDPE@gmail.com</a></div>
+          <nav aria-label="Footer navigation"><p className="font-semibold text-white">Plan your appointment</p><div className="grid grid-cols-2 gap-x-3">{[['Schedule','/schedule'],['Services','/#services-section'],['Preparation','/preparation'],...resourceLinks].map(([label,path]) => <Link to={path} onClick={handleNavigation} key={path} className="flex min-h-11 items-center text-sm underline">{label}</Link>)}</div></nav>
         </div>
+        <p className={`${siteWidth} border-t border-white/15 py-4 text-sm text-slate-300`}>© 2026 Ryan Gauthier, DPE. All rights reserved.</p>
       </footer>
     </div>
   );

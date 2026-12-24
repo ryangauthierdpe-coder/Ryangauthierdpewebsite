@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { MessageCircle, X, Send } from 'lucide-react';
-import { projectId, publicAnonKey } from '../utils/supabase/info';
-import { PrivacyNotice } from './privacy-notice';
+import { projectId, publicAnonKey } from '../utils/supabase/config';
 
 export function ChatBox() {
   const [isOpen, setIsOpen] = useState(false);
@@ -146,7 +145,6 @@ export function ChatBox() {
               </div>
             )}
 
-            <PrivacyNotice context="chat" />
             {/* Submit Button */}
             <button
               type="submit"

@@ -4,7 +4,7 @@ import { logger } from "npm:hono/logger";
 import * as kv from "./kv_store.tsx";
 import { getGoogleAccessToken } from "./google-auth.tsx";
 import { BAE_SERVICES, getBaeService, type BaeService } from "./bae-services.ts";
-import { availableSlots, bookingDays, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, isDate } from "./scheduling.ts";
+import { availableSlots, bookingDays, bookingRange, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, isDate } from "./scheduling.ts";
 import { combinedBusy, confirmationProblem } from "./live-availability.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -85,96 +85,37 @@ async function saveAdminBooking(c: any, id: string, booking: any, check: boolean
   }
 }
 
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+
 // Helper function to safely parse JSON
 async function safeJsonParse(c: any) {
   try {
     const contentType = c.req.header('Content-Type') || '';
     if (!contentType.includes('application/json')) {
-      return { error: 'Content-Type must be application/json', status: 400 };
+      return { error: 'Content-Type must be application/json', status: 400 as const };
     }
     
     const text = await c.req.text();
     if (!text || text.trim() === '') {
-      return { error: 'Request body is empty', status: 400 };
+      return { error: 'Request body is empty', status: 400 as const };
     }
     
     const data = JSON.parse(text);
     return { data };
   } catch (error) {
     console.error('JSON parsing error:', error);
-    return { error: 'Invalid JSON in request body', status: 400 };
+    return { error: 'Invalid JSON in request body', status: 400 as const };
   }
 }
 
 // Helper function to generate Google Calendar URL for email
 function generateGoogleCalendarUrlForEmail(booking: any, formattedDate: string, serviceTypeLabel: string): string {
-  // Parse the time to extract start hour
-  const timeMatch = booking.selectedTime.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-  if (!timeMatch) {
-    console.error('Failed to parse time:', booking.selectedTime);
-    return '';
-  }
-  
-  let startHour = parseInt(timeMatch[1]);
-  const startMinutes = parseInt(timeMatch[2]);
-  const period = timeMatch[3].toUpperCase();
-  
-  // Convert to 24-hour format
-  if (period === 'PM' && startHour !== 12) {
-    startHour += 12;
-  } else if (period === 'AM' && startHour === 12) {
-    startHour = 0;
-  }
-  
-  // Parse duration from service type (default 6 hours)
-  const SERVICE_DURATIONS: { [key: string]: number } = {
-    'pp-initial-asel': 6,
-    'pp-initial-amel': 6,
-    'pp-added-class': 4,
-    'ir-airplane': 6,
-    'cp-initial-asel': 6,
-    'cp-initial-amel': 6,
-    'cp-added-class': 4,
-    'retest-flight-only': 3,
-    'retest-ground-flight': 5,
-    'foreign': 1,
-    'military': 1,
-    'cfi-renewal': 1,
-    'ground-instructor': 1,
-    'sic': 1,
-    'soe': 1,
-    'atp': 1,
-    'remote': 1,
-    'night': 1,
-  };
-  
-  const duration = SERVICE_DURATIONS[booking.serviceType] || 6;
-  
-  // Create datetime strings for Google Calendar
-  // Google Calendar URLs expect UTC time, so we need to convert from Eastern Time
-  const [year, month, day] = booking.selectedDate.split('-');
-  
-  // Create a Date object for the start time in Eastern Time
-  // Note: month is 0-indexed in JavaScript Date
-  const startDate = new Date(parseInt(year), parseInt(month) - 1, parseInt(day), startHour, startMinutes, 0);
-  
-  // Create end date by adding duration hours
-  const endDate = new Date(startDate.getTime() + (duration * 60 * 60 * 1000));
-  
-  // Format as Google Calendar datetime strings (YYYYMMDDTHHmmssZ in UTC)
-  const formatGoogleDateTime = (date: Date) => {
-    const y = date.getUTCFullYear();
-    const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-    const d = String(date.getUTCDate()).padStart(2, '0');
-    const h = String(date.getUTCHours()).padStart(2, '0');
-    const min = String(date.getUTCMinutes()).padStart(2, '0');
-    const s = String(date.getUTCSeconds()).padStart(2, '0');
-    return `${y}${m}${d}T${h}${min}${s}Z`;
-  };
-  
-  const startDateTime = formatGoogleDateTime(startDate);
-  const endDateTime = formatGoogleDateTime(endDate);
-  
+  const range = bookingRange(booking.selectedDate, booking.selectedTime);
+  if (!range) return '';
+  const formatGoogleDateTime = (value: string) => value.replace(/[-:]|\.\d{3}/g, '');
+  const startDateTime = formatGoogleDateTime(range.start);
+  const endDateTime = formatGoogleDateTime(range.end);
+
   const title = encodeURIComponent(`${serviceTypeLabel} - Checkride`);
   const details = encodeURIComponent(
     `Practical Test Appointment with Ryan Gauthier, DPE\\n\\n` +
@@ -394,6 +335,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
     ...bookingData,
     ...(baeService && { examFee: String(baeService.fee) }),
     bookingId,
+    history: [] as { timestamp: string; action: string; details: string }[],
     createdAt: new Date().toISOString(),
     status: 'pending'
   };
@@ -629,7 +571,7 @@ app.get("/make-server-e4d9f7d7/bookings", async (c) => {
     return c.json({ bookings: sortedBookings });
   } catch (error) {
     console.error('Error fetching bookings:', error);
-    return c.json({ error: 'Failed to fetch bookings', details: error.message }, 500);
+    return c.json({ error: 'Failed to fetch bookings', details: errorMessage(error) }, 500);
   }
 });
 
@@ -646,7 +588,7 @@ app.get("/make-server-e4d9f7d7/bookings/:id", async (c) => {
     return c.json({ booking });
   } catch (error) {
     console.error('Error fetching booking:', error);
-    return c.json({ error: 'Failed to fetch booking', details: error.message }, 500);
+    return c.json({ error: 'Failed to fetch booking', details: errorMessage(error) }, 500);
   }
 });
 
@@ -1946,7 +1888,7 @@ app.post("/make-server-e4d9f7d7/bookings/:id/send-reminder", async (c) => {
     });
   } catch (error) {
     console.error('Error sending email reminder:', error);
-    return c.json({ error: 'Failed to send email reminder', details: error.message }, 500);
+    return c.json({ error: 'Failed to send email reminder', details: errorMessage(error) }, 500);
   }
 });
 
@@ -2132,7 +2074,7 @@ app.delete("/make-server-e4d9f7d7/bookings/:id", async (c) => {
     });
   } catch (error) {
     console.error('Error deleting booking:', error);
-    return c.json({ error: 'Failed to delete booking', details: error.message }, 500);
+    return c.json({ error: 'Failed to delete booking', details: errorMessage(error) }, 500);
   }
 });
 
@@ -2151,7 +2093,7 @@ app.get("/make-server-e4d9f7d7/bookings/deleted/all", async (c) => {
     return c.json({ bookings: sortedBookings });
   } catch (error) {
     console.error('Error fetching deleted bookings:', error);
-    return c.json({ error: 'Failed to fetch deleted bookings', details: error.message }, 500);
+    return c.json({ error: 'Failed to fetch deleted bookings', details: errorMessage(error) }, 500);
   }
 });
 
@@ -2185,7 +2127,7 @@ app.post("/make-server-e4d9f7d7/bookings/:id/restore", async (c) => {
     });
   } catch (error) {
     console.error('Error restoring booking:', error);
-    return c.json({ error: 'Failed to restore booking', details: error.message }, 500);
+    return c.json({ error: 'Failed to restore booking', details: errorMessage(error) }, 500);
   }
 });
 
@@ -2210,7 +2152,7 @@ app.delete("/make-server-e4d9f7d7/bookings/:id/permanent", async (c) => {
     });
   } catch (error) {
     console.error('Error permanently deleting booking:', error);
-    return c.json({ error: 'Failed to permanently delete booking', details: error.message }, 500);
+    return c.json({ error: 'Failed to permanently delete booking', details: errorMessage(error) }, 500);
   }
 });
 
@@ -2313,7 +2255,7 @@ app.post("/make-server-e4d9f7d7/calendar/create-event", async (c) => {
     });
   } catch (error) {
     console.error('Error creating calendar event:', error);
-    return c.json({ error: 'Failed to create calendar event', details: error.message }, 500);
+    return c.json({ error: 'Failed to create calendar event', details: errorMessage(error) }, 500);
   }
 });
 

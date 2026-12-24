@@ -1,5 +1,16 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Libre+Baskerville:wght@400;700&display=swap');
 @import 'tailwindcss' source(none);
 @source '../../**/*.{js,ts,jsx,tsx}';
 @import 'tw-animate-css';
 @import './default_theme.css';
 @import './globals.css';
+
+@theme {
+  --font-display: 'Libre Baskerville', Georgia, serif;
+  --font-sans: 'DM Sans', system-ui, sans-serif;
+}
+
+@layer base {
+  :focus-visible { outline: 2px solid #047857; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+}

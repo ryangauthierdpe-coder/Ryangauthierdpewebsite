@@ -1,7 +1,6 @@
 import { X } from 'lucide-react';
 import { useState } from 'react';
-import { projectId, publicAnonKey } from '../utils/supabase/info';
-import { PrivacyNotice } from './privacy-notice';
+import { projectId, publicAnonKey } from '../utils/supabase/config';
 
 interface ContactModalProps {
   isOpen: boolean;
@@ -157,7 +156,6 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry' }: C
             </div>
           )}
 
-          <PrivacyNotice context="contact" />
           {/* Submit Button */}
           <button
             type="submit"

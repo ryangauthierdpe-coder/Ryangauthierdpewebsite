@@ -1,4 +1,4 @@
-import { ImageWithFallback } from './figma/ImageWithFallback';
+import { PageHeading } from './site-ui';
 import { FileText, CheckSquare, ClipboardList, Plane, AlertTriangle } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -70,6 +70,7 @@ export function DebriefDigestPage() {
   const observations = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [rating, setRating] = useState('');
+  const [topicFilter, setTopicFilter] = useState('');
   const [jumps, setJumps] = useState<{ id: string; label: string }[]>([]);
 
   useLayoutEffect(() => {
@@ -85,14 +86,14 @@ export function DebriefDigestPage() {
         let groupMatches = false;
         const headings = group.querySelectorAll<HTMLElement>(groupRating === 'General' ? 'h4' : 'h5');
         for (const heading of headings) {
-          const card = heading.parentElement!;
+          const card = heading.closest<HTMLElement>('details') ?? heading.parentElement!;
           const label = heading.textContent?.trim() ?? '';
           const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
           const id = `${slug(topic)}-${slug(groupRating)}-${slug(label)}`;
           card.id = id;
           card.classList.add('scroll-mt-20');
           const searchable = `${topic} ${groupRating} ${card.textContent}`.toLowerCase();
-          card.hidden = !ratingMatches || !terms.every(term => searchable.includes(term));
+          card.hidden = Boolean(topicFilter && topic !== topicFilter) || !ratingMatches || !terms.every(term => searchable.includes(term));
           if (!card.hidden) {
             groupMatches = true;
             nextJumps.push({ id, label: `${topic} · ${groupRating} · ${label}` });
@@ -104,56 +105,18 @@ export function DebriefDigestPage() {
       section.hidden = !sectionMatches;
     }
     setJumps(nextJumps);
-  }, [query, rating]);
+  }, [query, rating, topicFilter]);
 
   return (
-    <div className="bg-slate-100 min-h-screen">
-      {/* Header Section */}
-      <section className="relative h-[300px] flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0">
-          <ImageWithFallback
-            src="https://images.unsplash.com/photo-1436491865332-7a61a109cc05?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxhdmlhdGlvbiUyMGRlYnJpZWZ8ZW58MXx8fHwxNzM5NDA3NTg1fDA&ixlib=rb-4.1.0&q=80&w=1080&utm_source=figma&utm_medium=referral"
-            alt="Aviation debrief"
-            className="w-full h-full object-cover transition-opacity duration-700"
-          />
-          <div className="absolute inset-0 bg-slate-900/70"></div>
-        </div>
-        <div className="relative z-10 text-center text-white px-4">
-          <FileText className="w-12 h-12 mx-auto mb-4" />
-          <h1 className="text-4xl font-bold">Debrief Digest</h1>
-          <p className="text-xl text-gray-200 mt-2">
-            Observations and feedback from recent practical tests
-          </p>
-        </div>
-      </section>
+    <div className="bg-[#faf9f5] min-h-screen">
+      <PageHeading eyebrow="Applicant resources" title="Debrief Digest" description="Anonymous observations from practical tests. Use this resource alongside the applicable FAA references." />
 
       {/* Main Content */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12">
         
-        {/* Introduction */}
-        <div className="bg-gradient-to-br from-blue-50 to-blue-100 border-2 border-blue-400 rounded-lg p-8 mb-12 shadow-lg">
-          <div className="flex items-start gap-4">
-            <AlertTriangle className="w-8 h-8 text-blue-600 flex-shrink-0 mt-1" />
-            <div>
-              <h2 className="text-2xl font-bold mb-3 text-blue-900">Purpose of This Page</h2>
-              <p className="text-lg text-blue-800 mb-3">
-                Here is a summary of observations and feedback from recent practical tests. This list is updated regularly to highlight trends and recurring areas of focus observed during practical tests.
-              </p>
-              <p className="text-base text-blue-800 font-semibold">
-                These are intended as focused points only; please consult the relevant references to gain a complete understanding of the expectations.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Main Title */}
-        <div className="mb-8">
-          <h2 className="text-3xl font-bold text-center text-gray-900">Debrief Digest</h2>
-          <p className="text-sm text-center text-gray-600 mt-2">(Updated December 2026)</p>
-        </div>
-
+        <p className="mb-4 text-sm font-semibold text-slate-600">Updated December 2026</p>
         <div className="mb-8 space-y-4 rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <label className="block text-sm font-semibold">Search observations
               <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try weather or landings" className="mt-2 block min-h-11 w-full rounded-lg border border-gray-400 px-3 focus-visible:outline-2 focus-visible:outline-emerald-700" />
             </label>
@@ -162,8 +125,11 @@ export function DebriefDigestPage() {
                 <option value="">All certificates and ratings</option><option>Private Pilot</option><option>Instrument Rating</option><option>Commercial Pilot</option><option>General</option>
               </select>
             </label>
+            <label className="block text-sm font-semibold">Topic section
+              <select value={topicFilter} onChange={event => setTopicFilter(event.target.value)} className="mt-2 block min-h-11 w-full rounded-md border border-slate-300 bg-white px-3"><option value="">All sections</option><option>Qualifying</option><option>Oral and Ground</option><option>Flight</option></select>
+            </label>
             <label className="block text-sm font-semibold">Jump to a topic
-              <select value="" disabled={!jumps.length} onChange={event => { if (event.target.value) window.location.hash = event.target.value; }} className="mt-2 block min-h-11 w-full rounded-lg border border-gray-400 bg-white px-3 focus-visible:outline-2 focus-visible:outline-emerald-700">
+              <select value="" disabled={!jumps.length} onChange={event => { if (event.target.value) { const card = document.getElementById(event.target.value); if (card instanceof HTMLDetailsElement) card.open = true; window.location.hash = event.target.value; card?.querySelector('summary')?.focus({ preventScroll: true }); } }} className="mt-2 block min-h-11 w-full rounded-lg border border-gray-400 bg-white px-3 focus-visible:outline-2 focus-visible:outline-emerald-700">
                 <option value="">Select a topic</option>{jumps.map(jump => <option value={jump.id} key={jump.id}>{jump.label}</option>)}
               </select>
             </label>
@@ -188,8 +154,8 @@ export function DebriefDigestPage() {
           <div className="bg-white border border-gray-200 rounded-lg p-6 shadow">
             <div className="space-y-8" data-digest-rating="General">
               {/* Endorsements */}
-              <div className="border-l-4 border-emerald-500 pl-4">
-                <h4 className="text-xl font-bold text-emerald-900 mb-4">Endorsements</h4>
+              <details className="rounded-md border border-stone-200 bg-white px-4">
+                <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h4 className="inline text-base font-semibold text-slate-900">Endorsements</h4></summary><div className="pb-4">
                 <ul className="space-y-3">
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-3 font-bold text-lg">•</span>
@@ -217,11 +183,11 @@ export function DebriefDigestPage() {
                     </div>
                   </li>
                 </ul>
-              </div>
+              </div></details>
 
               {/* Night Takeoffs and Landings */}
-              <div className="border-l-4 border-indigo-500 pl-4">
-                <h4 className="text-xl font-bold text-indigo-900 mb-4">Night Takeoffs and Landings</h4>
+              <details className="rounded-md border border-stone-200 bg-white px-4">
+                <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h4 className="inline text-base font-semibold text-slate-900">Night Takeoffs and Landings</h4></summary><div className="pb-4">
                 <ul className="space-y-3">
                   <li className="flex items-start">
                     <span className="text-indigo-600 mr-3 font-bold text-lg">•</span>
@@ -234,11 +200,11 @@ export function DebriefDigestPage() {
                     <span className="text-gray-800">Checking logbooks carefully; watch for flights starting during the day and ending at night (could leave TAKEOFF count short).</span>
                   </li>
                 </ul>
-              </div>
+              </div></details>
 
               {/* Supplemental Type Certificate (STC) */}
-              <div className="border-l-4 border-amber-500 pl-4">
-                <h4 className="text-xl font-bold text-amber-900 mb-4">Supplemental Type Certificate (STC)</h4>
+              <details className="rounded-md border border-stone-200 bg-white px-4">
+                <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h4 className="inline text-base font-semibold text-slate-900">Supplemental Type Certificate (STC)</h4></summary><div className="pb-4">
                 <p className="text-gray-800 mb-4">
                   If the aircraft has any STC's, it may affect aircraft operation, performance, or limitations, the AFM/POH must contain the Flight Manual Supplement (FMS).
                 </p>
@@ -274,7 +240,7 @@ export function DebriefDigestPage() {
                     If a modification changes how the aircraft is operated, the AFM supplement must be in the POH and the applicant should know it.
                   </p>
                 </div>
-              </div>
+              </div></details>
             </div>
           </div>
         </div>
@@ -293,62 +259,62 @@ export function DebriefDigestPage() {
                 <h4 className="text-xl font-bold text-emerald-900 mb-4 pb-2 border-b-2 border-emerald-500">Private Pilot</h4>
                 <div className="space-y-6 mt-4">
                   {/* Personal Minimums */}
-                  <div className="border-l-4 border-blue-500 pl-4">
-                    <h5 className="text-lg font-bold text-blue-900 mb-2">Personal Minimums</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Personal Minimums</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Documenting in writing to support go/no-go decisions.</p>
                     <div className="mt-2 ml-3 pl-3 border-l-2 border-blue-200 space-y-2 text-sm text-gray-600 leading-relaxed">
                       <p><strong>Personal Minimums Are Limits, Not Suggestions</strong> – If you establish a personal minimum of 20 knots, but are willing to fly at 22 knots simply because the conditions "seem okay," then 20 knots was never truly your minimum. Personal minimums are intended to establish objective decision-making boundaries before external pressures or circumstances influence the decision. Conditions may justify making your minimums more conservative, but routinely rationalizing exceeding them defeats their purpose.</p>
                     </div>
-                  </div>
+                  </div></details>
 
                   {/* Inoperative Equipment */}
-                  <div className="border-l-4 border-blue-500 pl-4">
-                    <h5 className="text-lg font-bold text-blue-900 mb-2">Inoperative Equipment</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Inoperative Equipment</h5></summary><div className="pb-4">
                     <p className="text-gray-800 font-bold">Appropriate procedures for operating with inoperative equipment and the requirements of <strong>§ 91.213</strong>.</p>
                     <p className="text-gray-800 font-bold mt-2">Pilot-performed preventive maintenance.</p>
                     <div className="mt-2 ml-3 pl-3 border-l-2 border-blue-200 space-y-2 text-sm text-gray-600 leading-relaxed">
                       <p>Understand the relationship between § 91.213 and Part 43, particularly when inoperative equipment must be removed or deactivated, placarded, and maintenance documented as applicable.</p>
                     </div>
-                  </div>
+                  </div></details>
 
                   {/* Navigation */}
-                  <div className="border-l-4 border-blue-500 pl-4">
-                    <h5 className="text-lg font-bold text-blue-900 mb-2">Navigation</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Navigation</h5></summary><div className="pb-4">
                     <p className="text-gray-800">If using ForeFlight, be prepared to explain how times, speeds, headings, and other calculations are determined, supported by the appropriate POH charts.</p>
-                  </div>
+                  </div></details>
 
                   {/* VFR Flight Plans */}
-                  <div className="border-l-4 border-blue-500 pl-4">
-                    <h5 className="text-lg font-bold text-blue-900 mb-2">VFR Flight Plans</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">VFR Flight Plans</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Knowing how to file, open, close, and amend.</p>
                     <div className="mt-2 ml-3 pl-3 border-l-2 border-blue-200 space-y-2 text-sm text-gray-600 leading-relaxed">
                       <p><strong>Know How to File, Open, Amend, and Close a VFR Flight Plan</strong> – "I've never actually filed one" continues to be a common response during practical tests. Why not? Filing a VFR flight plan should not be something you experience for the first time while preparing for a checkride. Use them throughout your training. Actually filing, opening, amending, and closing flight plans develops familiarity with the process and, more importantly, helps you understand their purpose and the search-and-rescue benefits they provide.</p>
                       <p>Understand that filing a VFR flight plan does not activate it. The pilot must ensure it is activated for the associated search-and-rescue protection to be initiated, and closed upon completion.</p>
                     </div>
-                  </div>
+                  </div></details>
 
                   {/* Pilot-Controlled Lighting */}
-                  <div className="border-l-4 border-blue-500 pl-4">
-                    <h5 className="text-lg font-bold text-blue-900 mb-2">Pilot-Controlled Lighting (PCL)</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Pilot-Controlled Lighting (PCL)</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Checking chart & Chart Supplement; frequencies may vary.</p>
                     <div className="mt-2 ml-3 pl-3 border-l-2 border-blue-200 space-y-2 text-sm text-gray-600 leading-relaxed">
                       <p>Recognize the *L designation on a sectional chart as indicating lighting limitations exist. Consult the Chart Supplement to determine the applicable limitations and operating procedures.</p>
                     </div>
-                  </div>
+                  </div></details>
 
                   {/* Performance Charts */}
-                  <div className="border-l-4 border-blue-500 pl-4">
-                    <h5 className="text-lg font-bold text-blue-900 mb-2">Performance Charts</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Performance Charts</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Understanding how to properly use the charts in the aircraft POH, (TAS, Fuel Burn, Engine Performance, etc.) to include what assumptions are made (flaps, runway, conditions). <strong>Do not extrapolate beyond provided data.</strong></p>
-                  </div>
+                  </div></details>
 
                   {privatePilotOralAdditions.map(({ title, text }) => (
-                    <div key={title} className="border-l-4 border-blue-500 pl-4">
-                      <h5 className="text-lg font-bold text-blue-900 mb-2">{title}</h5>
+                    <details key={title} className="rounded-md border border-stone-200 bg-white px-4">
+                      <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">{title}</h5></summary><div className="pb-4">
                       <ul className="list-disc pl-5 text-gray-800 marker:text-blue-600">
                         <li>{text}</li>
                       </ul>
-                    </div>
+                    </div></details>
                   ))}
                 </div>
               </div>
@@ -358,50 +324,50 @@ export function DebriefDigestPage() {
                 <h4 className="text-xl font-bold text-violet-900 mb-4 pb-2 border-b-2 border-violet-500">Instrument Rating</h4>
                 <div className="space-y-6 mt-4">
                   {/* Alternate Airports */}
-                  <div className="border-l-4 border-violet-500 pl-4">
-                    <h5 className="text-lg font-bold text-violet-900 mb-2">Alternate Airports</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Alternate Airports</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Weather required at alternate (when non-standard?), GPS approaches and alternates.</p>
                     <p className="text-gray-800 mt-2">Can you use an airport without an IAP for an alternate?</p>
-                  </div>
+                  </div></details>
 
                   {/* GPS & Navigation Systems */}
-                  <div className="border-l-4 border-violet-500 pl-4">
-                    <h5 className="text-lg font-bold text-violet-900 mb-2">GPS & Navigation Systems</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">GPS & Navigation Systems</h5></summary><div className="pb-4">
                     <p className="text-gray-800">How to know if GPS is legal for IFR in an airplane?</p>
                     <p className="text-gray-800 mt-2">Can GPS database be updated by pilot?</p>
                     <p className="text-gray-800 mt-2">VOR range below 14,500'</p>
                     <p className="text-gray-800 mt-2"><strong>Marker beacons:</strong> Locations and relevance</p>
-                  </div>
+                  </div></details>
 
                   {/* Approaches */}
-                  <div className="border-l-4 border-violet-500 pl-4">
-                    <h5 className="text-lg font-bold text-violet-900 mb-2">Approaches</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Approaches</h5></summary><div className="pb-4">
                     <p className="text-gray-800"><strong>Circling approaches:</strong> Maximum speed for category, protected area, expanded circling area</p>
                     <p className="text-gray-800 mt-2">Knowing when an aircraft is "established" on a course (when the CDI is at half scale)</p>
                     <p className="text-gray-800 mt-2">The symbol for declared distances on approach chart</p>
                     <p className="text-gray-800 mt-2"><strong>VDPs (Visual Descent Points):</strong> Understanding VDPs and when they apply; how to build a VDP if not present on approach chart</p>
                     <p className="text-gray-800 mt-2">Stabilized approach criteria</p>
-                  </div>
+                  </div></details>
 
                   {/* Airport Lighting & Equipment */}
-                  <div className="border-l-4 border-violet-500 pl-4">
-                    <h5 className="text-lg font-bold text-violet-900 mb-2">Airport Lighting & Equipment</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Airport Lighting & Equipment</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Knowing what lights (e.g., centerline, runway edge, "rabbit") will be present for a given runway</p>
                     <p className="text-gray-800 mt-2">Transponder required where?</p>
-                  </div>
+                  </div></details>
 
                   {/* Weather */}
-                  <div className="border-l-4 border-violet-500 pl-4">
-                    <h5 className="text-lg font-bold text-violet-900 mb-2">Weather</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Weather</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Reading freezing level chart, CIP chart, general icing forecasting, what is SLD (Supercooled Large Droplets)</p>
                     <p className="text-gray-800 mt-2">Unable to interpret RVR report on METAR</p>
-                  </div>
+                  </div></details>
 
                   {/* Emergency Procedures */}
-                  <div className="border-l-4 border-violet-500 pl-4">
-                    <h5 className="text-lg font-bold text-violet-900 mb-2">Emergency Procedures</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Emergency Procedures</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Lost communication procedures</p>
-                  </div>
+                  </div></details>
                 </div>
               </div>
 
@@ -410,26 +376,26 @@ export function DebriefDigestPage() {
                 <h4 className="text-xl font-bold text-sky-900 mb-4 pb-2 border-b-2 border-sky-500">Commercial Pilot</h4>
                 <div className="space-y-6 mt-4">
                   {/* Privileges & Limitations */}
-                  <div className="border-l-4 border-sky-500 pl-4">
-                    <h5 className="text-lg font-bold text-sky-900 mb-2">Privileges & Limitations</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Privileges & Limitations</h5></summary><div className="pb-4">
                     <p className="text-gray-800"><strong>Holding out:</strong> What constitutes holding out, what a commercial pilot can/cannot do</p>
-                  </div>
+                  </div></details>
 
                   {/* Aircraft Systems */}
-                  <div className="border-l-4 border-sky-500 pl-4">
-                    <h5 className="text-lg font-bold text-sky-900 mb-2">Aircraft Systems</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Aircraft Systems</h5></summary><div className="pb-4">
                     <p className="text-gray-800"><strong>Throttle operation:</strong> What does the throttle do?</p>
                     <p className="text-gray-800 mt-2"><strong>Declining oil pressure:</strong> Effect on propeller operation</p>
-                  </div>
+                  </div></details>
 
                   {/* High-Altitude Operations */}
-                  <div className="border-l-4 border-sky-500 pl-4">
-                    <h5 className="text-lg font-bold text-sky-900 mb-2">High-Altitude Operations</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">High-Altitude Operations</h5></summary><div className="pb-4">
                     <p className="text-gray-800"><strong>Oxygen requirements:</strong> FARs for unpressurized flight</p>
                     <p className="text-gray-800 mt-2"><strong>Oxygen requirements:</strong> FARs for pressurized flight</p>
                     <p className="text-gray-800 mt-2"><strong>Oxygen systems:</strong> Continuous flow vs. demand vs. pressure-demand</p>
                     <p className="text-gray-800 mt-2"><strong>Pressurization:</strong> Basics of pressurization systems and associated hazards</p>
-                  </div>
+                  </div></details>
                 </div>
               </div>
             </div>
@@ -450,8 +416,8 @@ export function DebriefDigestPage() {
                 <h4 className="text-xl font-bold text-emerald-900 mb-4 pb-2 border-b-2 border-emerald-500">Private Pilot</h4>
                 <div className="space-y-6 mt-4">
                   {/* Flight Deck & Pre-Takeoff Briefing */}
-                  <div className="border-l-4 border-orange-500 pl-4">
-                    <h5 className="text-lg font-bold text-orange-900 mb-3">Flight Deck & Pre-Takeoff Briefing <span className="text-base font-normal">(ACS-required)</span></h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Flight Deck & Pre-Takeoff Briefing <span className="text-base font-normal">(ACS-required)</span></h5></summary><div className="pb-4">
                     <p className="text-gray-800 mb-3 font-semibold">The applicant must brief on:</p>
                     <ul className="space-y-2 mb-4">
                       <li className="flex items-start">
@@ -493,11 +459,11 @@ export function DebriefDigestPage() {
                         </li>
                       </ul>
                     </div>
-                  </div>
+                  </div></details>
 
                   {/* Taxiing & Clearing */}
-                  <div className="border-l-4 border-purple-500 pl-4">
-                    <h5 className="text-lg font-bold text-purple-900 mb-3">Taxiing & Clearing</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Taxiing & Clearing</h5></summary><div className="pb-4">
                     <ul className="space-y-2">
                       <li className="flex items-start">
                         <span className="text-purple-600 mr-3 font-bold">•</span>
@@ -512,11 +478,11 @@ export function DebriefDigestPage() {
                         <span className="text-gray-800">Performing clearing turns before maneuvers</span>
                       </li>
                     </ul>
-                  </div>
+                  </div></details>
 
                   {/* Landings & Pattern Entry */}
-                  <div className="border-l-4 border-teal-500 pl-4">
-                    <h5 className="text-lg font-bold text-teal-900 mb-3">Landings & Pattern Entry</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Landings & Pattern Entry</h5></summary><div className="pb-4">
                     <ul className="space-y-2 mb-4">
                       <li className="flex items-start">
                         <span className="text-teal-600 mr-3 font-bold">•</span>
@@ -549,11 +515,11 @@ export function DebriefDigestPage() {
                         </li>
                       ))}
                     </ul>
-                  </div>
+                  </div></details>
 
                   {/* Maneuvers & Flight Skills */}
-                  <div className="border-l-4 border-rose-500 pl-4">
-                    <h5 className="text-lg font-bold text-rose-900 mb-3">Maneuvers & Flight Skills</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Maneuvers & Flight Skills</h5></summary><div className="pb-4">
                     <ul className="space-y-3">
                       <li className="flex items-start">
                         <span className="text-rose-600 mr-3 font-bold">•</span>
@@ -610,15 +576,15 @@ export function DebriefDigestPage() {
                         </li>
                       ))}
                     </ul>
-                  </div>
+                  </div></details>
 
                   {privatePilotFlightAdditions.map(({ title, text }) => (
-                    <div key={title} className="border-l-4 border-orange-500 pl-4">
-                      <h5 className="text-lg font-bold text-orange-900 mb-3">{title}</h5>
+                    <details key={title} className="rounded-md border border-stone-200 bg-white px-4">
+                      <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">{title}</h5></summary><div className="pb-4">
                       <ul className="list-disc pl-5 text-gray-800 marker:text-orange-600">
                         <li>{text}</li>
                       </ul>
-                    </div>
+                    </div></details>
                   ))}
                 </div>
               </div>
@@ -628,31 +594,31 @@ export function DebriefDigestPage() {
                 <h4 className="text-xl font-bold text-violet-900 mb-4 pb-2 border-b-2 border-violet-500">Instrument Rating</h4>
                 <div className="space-y-6 mt-4">
                   {/* Navigation & Procedures */}
-                  <div className="border-l-4 border-violet-500 pl-4">
-                    <h5 className="text-lg font-bold text-violet-900 mb-2">Navigation & Procedures</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Navigation & Procedures</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Tuning wrong frequency on VOR when trying to intercept</p>
                     <p className="text-gray-800 mt-2">Not activating "vectors to final" appropriately</p>
                     <p className="text-gray-800 mt-2">Having wrong leg active in GPS; not activating missed approach properly via GPS</p>
-                  </div>
+                  </div></details>
 
                   {/* Panel Management */}
-                  <div className="border-l-4 border-violet-500 pl-4">
-                    <h5 className="text-lg font-bold text-violet-900 mb-2">Panel Management</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Panel Management</h5></summary><div className="pb-4">
                     <p className="text-gray-800"><strong>Partial panel IAPs:</strong> Both glass and/or no vacuum systems</p>
                     <p className="text-gray-800 mt-2">Forgetting that DG and compass "look" backwards; misreading compass when setting DG/flying compass heading</p>
-                  </div>
+                  </div></details>
 
                   {/* Flight Techniques */}
-                  <div className="border-l-4 border-violet-500 pl-4">
-                    <h5 className="text-lg font-bold text-violet-900 mb-2">Flight Techniques</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Flight Techniques</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Not using ground track information to control aircraft when hand-flying</p>
-                  </div>
+                  </div></details>
 
                   {/* Communication */}
-                  <div className="border-l-4 border-violet-500 pl-4">
-                    <h5 className="text-lg font-bold text-violet-900 mb-2">Communication</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Communication</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Not monitoring 121.5 on second radio while flying</p>
-                  </div>
+                  </div></details>
                 </div>
               </div>
 
@@ -661,39 +627,39 @@ export function DebriefDigestPage() {
                 <h4 className="text-xl font-bold text-sky-900 mb-4 pb-2 border-b-2 border-sky-500">Commercial Pilot</h4>
                 <div className="space-y-6 mt-4">
                   {/* Emergency Procedures */}
-                  <div className="border-l-4 border-sky-500 pl-4">
-                    <h5 className="text-lg font-bold text-sky-900 mb-2">Emergency Procedures</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Emergency Procedures</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Not using POH for non-time critical emergency procedures, relying on memory alone</p>
                     <p className="text-gray-800 mt-2">Conversely, not memorizing time-sensitive procedures (engine failure on takeoff, engine fire during start, etc.)</p>
                     <p className="text-gray-800 mt-2">When to execute emergency descent, executing improperly (e.g., without power at idle)</p>
-                  </div>
+                  </div></details>
 
                   {/* Communication & Navigation */}
-                  <div className="border-l-4 border-sky-500 pl-4">
-                    <h5 className="text-lg font-bold text-sky-900 mb-2">Communication & Navigation</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Communication & Navigation</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Listening to ATIS on a VOR frequency</p>
                     <p className="text-gray-800 mt-2"><strong>VOR tracking errors:</strong> Not putting frequency in active (leave in standby), confusing NAV 1 vs NAV 2, not identifying VOR</p>
-                  </div>
+                  </div></details>
 
                   {/* Flight Techniques */}
-                  <div className="border-l-4 border-sky-500 pl-4">
-                    <h5 className="text-lg font-bold text-sky-900 mb-2">Flight Techniques</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Flight Techniques</h5></summary><div className="pb-4">
                     <p className="text-gray-800"><strong>Pitch and power in slow flight:</strong> Understanding proper relationship</p>
                     <p className="text-gray-800 mt-2">Inadequate right rudder in slow flight and stalls</p>
                     <p className="text-gray-800 mt-2">Crosswind correction; landing with crab remaining</p>
-                  </div>
+                  </div></details>
 
                   {/* Instrument Management */}
-                  <div className="border-l-4 border-sky-500 pl-4">
-                    <h5 className="text-lg font-bold text-sky-900 mb-2">Instrument Management</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Instrument Management</h5></summary><div className="pb-4">
                     <p className="text-gray-800">Forgetting that DG and compass "look" backwards; misreading compass when setting DG/flying compass heading; not resetting DG enough or at all</p>
-                  </div>
+                  </div></details>
 
                   {/* Engine Management */}
-                  <div className="border-l-4 border-sky-500 pl-4">
-                    <h5 className="text-lg font-bold text-sky-900 mb-2">Engine Management</h5>
+                  <details className="rounded-md border border-stone-200 bg-white px-4">
+                    <summary className="min-h-12 cursor-pointer py-3 text-emerald-900"><h5 className="inline text-base font-semibold text-slate-900">Engine Management</h5></summary><div className="pb-4">
                     <p className="text-gray-800"><strong>Leaning procedures:</strong> Proper leaning on the ground and airborne</p>
-                  </div>
+                  </div></details>
                 </div>
               </div>
             </div>

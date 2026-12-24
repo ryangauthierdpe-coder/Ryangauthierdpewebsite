@@ -7,6 +7,8 @@ const root = 'supabase/functions/server/';
 
 const records = new Map();
 const sent = [];
+const calendarWrites = [];
+const linkedEvents = new Map();
 let calendarEvents = [];
 let calendarAvailable = true;
 let handler;
@@ -24,11 +26,33 @@ const mockFetch = async (input, options) => {
   }
   if (url.hostname !== 'www.googleapis.com') throw new Error('Unexpected request to ' + url.hostname);
   if (!calendarAvailable) return Response.json({}, { status: 503 });
-  if (options.method === 'POST') return Response.json({ id: 'synthetic-calendar-event' });
-  if (url.searchParams.get('pageToken')) return Response.json({ items: calendarEvents });
+  const method = options.method ?? 'GET';
+  if (method !== 'GET') {
+    const id = method === 'POST' ? `synthetic-calendar-event-${calendarWrites.length}` : url.pathname.split('/').at(-1);
+    const body = options.body ? JSON.parse(options.body) : undefined;
+    calendarWrites.push({ method, id, body });
+    if (method === 'DELETE') {
+      linkedEvents.delete(id);
+      return new Response(null, { status: 204 });
+    }
+    linkedEvents.set(id, body);
+    return Response.json({ id });
+  }
+  if (url.searchParams.get('pageToken')) return Response.json({ items: [
+    ...calendarEvents, ...[...linkedEvents].map(([id, event]) => {
+      const normalize = (entry) => {
+        assert.equal(entry.timeZone, 'America/New_York');
+        const [day, time] = entry.dateTime.split('T');
+        if (entry.dateTime.endsWith('Z')) return entry;
+        const [hour, minute] = time.split(':').map(Number);
+        return { dateTime: new Date(easternTime(day, hour * 60 + minute)).toISOString() };
+      };
+      return { ...event, id, start: normalize(event.start), end: normalize(event.end) };
+    }),
+  ] });
   return Response.json({ items: [{ status: 'cancelled' }, { transparency: 'transparent' }], nextPageToken: 'second-page' });
 };
-const mockUsers = { admin: { email: 'admin@example.test' }, ordinary: { email: 'ordinary@example.test', user_metadata: { role: 'admin' } } };
+const mockUsers = { admin: { email: 'admin@example.test' }, roleAdmin: { email: 'role@example.test', app_metadata: { role: 'admin' } }, ordinary: { email: 'ordinary@example.test', user_metadata: { role: 'admin' } } };
 const cache = new Map();
 function load(file) {
   if (cache.has(file)) return cache.get(file);
@@ -56,7 +80,7 @@ function load(file) {
   return exports;
 }
 
-const { availableSlots, bookingDays, bookingRange, easternDate, hasOpenTime, overlaps, getService } = load('scheduling.ts');
+const { availableSlots, bookingDays, bookingRange, easternDate, easternTime, hasOpenTime, overlaps, getService } = load('scheduling.ts');
 assert.equal(easternDate(new Date('2026-08-04T03:30:00Z')), '2026-08-03');
 assert.equal(bookingRange('2026-07-06', '9:00 AM - 3:00 PM').start, '2026-07-06T13:00:00.000Z');
 assert.equal(bookingRange('2026-12-07', '9:00 AM - 3:00 PM').start, '2026-12-07T14:00:00.000Z');
@@ -85,10 +109,12 @@ const last = () => [...records.entries()].at(-1);
   assert.equal(inaccessible.status, 401);
   assert.match(inaccessible.headers.get('x-robots-tag'), /noindex/);
   assert.equal((await request('GET', '/bookings', undefined, 'ordinary')).status, 403);
+  assert.equal((await request('GET', '/bookings', undefined, 'expired-or-invalid')).status, 401);
   assert.equal((await request('POST', '/bookings/manual', fixture)).status, 401);
   assert.equal((await request('POST', '/admin-login', { email: 'ordinary@example.test', password: 'mock' })).status, 403);
   assert.equal((await request('POST', '/admin-login', { email: 'admin@example.test', password: 'mock' })).status, 200);
   assert.equal((await request('GET', '/bookings', undefined, 'admin')).status, 200);
+  assert.equal((await request('GET', '/bookings', undefined, 'roleAdmin')).status, 200);
 
   calendarEvents = [{ id: 'private-event', summary: 'Private Event Text', start: { date: day1 }, end: { date: day2 } }];
   env.BOOKING_RESPONSE_NOTICE = 'Synthetic office notice';
@@ -105,11 +131,21 @@ const last = () => [...records.entries()].at(-1);
   assert.equal(remote.status, 'pending');
   assert.equal(remote.examFee, '250');
   assert.equal(remote.aircraftMakeModel, '');
+  assert.ok(remote.history.some(entry => entry.action === 'Auto-Reply Email Sent'));
+  assert.equal((await request('GET', `/bookings/${remoteId}`)).status, 401);
+  assert.equal((await request('GET', `/bookings/${remoteId}`, undefined, 'admin')).status, 200);
   assert.ok(sent.find(mail => mail.reply_to === 'RyanGauthierDPE@gmail.com' && mail.html.includes('Synthetic office notice')));
   assert.equal((await request('POST', '/bookings', fixture)).status, 200);
   const [secondId] = last();
   assert.equal((await request('PUT', `/bookings/${remoteId}`, { status: 'confirmed', sendEmail: false })).status, 401);
   assert.equal((await request('PUT', `/bookings/${remoteId}`, { status: 'confirmed', sendEmail: false }, 'admin')).status, 200);
+  const remoteEvent = records.get(remoteId).calendarEventId;
+  assert.ok(linkedEvents.has(remoteEvent), 'Confirmation should create a linked Google Calendar event even when email is skipped.');
+  assert.equal(linkedEvents.get(remoteEvent).start.dateTime, `${day2}T09:00:00`);
+  assert.equal(linkedEvents.get(remoteEvent).end.dateTime, `${day2}T10:00:00`);
+  const afterConfirmation = await (await request('GET', '/calendar/busy-times')).json();
+  for (const slot of afterConfirmation.busyTimes) assert.deepEqual(Object.keys(slot).sort(), ['end', 'start', 'summary']);
+  assert.ok(!JSON.stringify(afterConfirmation).match(/applicant@example\.test|Synthetic Applicant|legacy@example\.test|Private Event Text|synthetic-calendar-event/));
   assert.equal((await request('PUT', `/bookings/${secondId}`, { status: 'confirmed', sendEmail: false }, 'admin')).status, 409);
   assert.equal((await request('POST', '/bookings', fixture)).status, 409);
   assert.equal(records.get(secondId).status, 'pending');
@@ -121,10 +157,19 @@ const last = () => [...records.entries()].at(-1);
   assert.equal(follow.selectedTime, 'Time to be arranged');
   assert.equal(follow.examFee, undefined);
   assert.equal((await request('PUT', `/bookings/${followId}`, { status: 'confirmed', sendEmail: false }, 'admin')).status, 400);
-  assert.equal((await request('PUT', `/bookings/${followId}`, { status: 'confirmed', selectedTime: '10:00 AM - 11:15 AM', sendEmail: false }, 'admin')).status, 200);
+  assert.equal((await request('PUT', `/bookings/${followId}`, { status: 'confirmed', selectedTime: '10:00 AM - 11:15 AM' }, 'admin')).status, 200);
+  const exact = bookingRange(day3, '10:00 AM - 11:15 AM');
+  const fmt = value => value.replace(/[-:]|\.\d{3}/g, '');
+  assert.ok(sent.some(mail => mail.subject.startsWith('Appointment Confirmed') && mail.html.includes(`dates=${fmt(exact.start)}/${fmt(exact.end)}`)));
+  assert.equal((await request('PUT', `/bookings/${remoteId}`, { selectedTime: '9:15 AM - 10:15 AM', sendEmail: false }, 'admin')).status, 200);
+  assert.equal(records.get(remoteId).calendarEventId, remoteEvent);
+  assert.equal(linkedEvents.get(remoteEvent).start.dateTime, `${day2}T09:15:00`);
+  assert.equal((await request('PUT', `/bookings/${remoteId}`, { status: 'cancelled', sendEmail: false }, 'admin')).status, 200);
+  assert.ok(!linkedEvents.has(remoteEvent));
+  assert.equal((await request('POST', '/bookings', fixture)).status, 200);
   calendarAvailable = false;
   assert.equal((await request('GET', '/calendar/busy-times')).status, 503);
   assert.equal((await request('POST', '/bookings', { ...fixture, selectedDate: day4 })).status, 503);
   assert.equal((await request('PUT', `/bookings/${secondId}`, { status: 'confirmed', selectedDate: day4, sendEmail: false }, 'admin')).status, 503);
-  console.log('Booking regressions passed: Eastern Time, all-day and paginated calendar events, private data, admin auth, RT, pending requests, conflict handling, continuations, and fail-closed availability. No real requests or email sent.');
+  console.log('Booking API regressions passed: admin access and rejection, public privacy, pending requests, conflicts, RT, continuations, Google Calendar event create/update/delete and exact Eastern Time links, and fail-closed availability. All provider traffic was mocked.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

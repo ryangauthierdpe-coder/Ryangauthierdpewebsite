@@ -1,3 +1,4 @@
+import { PageHeading, ResourceLinks } from './site-ui';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { Award, Plane, GraduationCap, Users, Clock, TrendingUp } from 'lucide-react';
 import headshotImage from '../../../assets/869c67142a44c408f4af5b566e66e752ffe63578.png';
@@ -5,28 +6,11 @@ import cockpitImage from '../../../assets/10281e2ca80c3218bc10a843f71652a69564f8
 
 export function AboutPage() {
   return (
-    <div className="bg-slate-100 min-h-screen">
-      {/* Hero Section */}
-      <section className="relative h-[400px] flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0">
-          <ImageWithFallback
-            src={cockpitImage}
-            alt="Aviation"
-            className="w-full h-full object-cover transition-opacity duration-700"
-          />
-          <div className="absolute inset-0 bg-slate-900/70"></div>
-        </div>
-        <div className="relative z-10 text-center text-white px-4">
-          <Award className="w-12 h-12 mx-auto mb-4" />
-          <h1 className="text-5xl font-bold mb-4">About Ryan Gauthier</h1>
-          <p className="text-xl text-gray-200">
-            Designated Pilot Examiner | ATP | CFI, CFII, MEI | Aviation Business Owner
-          </p>
-        </div>
-      </section>
+    <div className="bg-[#faf9f5] min-h-screen">
+      <PageHeading eyebrow="Your examiner" title="About Ryan Gauthier" description="FAA Designated Pilot Examiner, ATP, CFI, CFII, MEI, and aviation business owner." />
 
       {/* Main Content */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12">
         
         {/* Bio Section */}
         <div className="bg-white border border-gray-200 rounded-lg p-8 mb-12">
@@ -178,6 +162,7 @@ export function AboutPage() {
           <h3 className="text-xl font-semibold mb-2">Based at Westerly State Airport (WST)</h3>
         </div>
 
+        <ResourceLinks />
       </section>
     </div>
   );

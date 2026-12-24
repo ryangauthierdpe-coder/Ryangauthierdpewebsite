@@ -31,5 +31,10 @@
     "src",
     "vite.config.ts",
     "vite.figma.config.ts"
+  ],
+  "exclude": [
+    "src/app/public",
+    "src/app/imports/pasted_text",
+    "src/app/supabase/functions/server"
   ]
 }

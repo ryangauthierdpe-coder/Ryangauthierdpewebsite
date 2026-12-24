@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Calendar, Mail, Phone, Plane, Clock, User, FileText, AlertCircle, Download, Send, ExternalLink, LogOut, Trash2, RotateCcw, Edit, Plus, CheckCircle } from 'lucide-react';
-import { projectId } from '../utils/supabase/info';
+import { projectId } from '../utils/supabase/config';
 import { EmailConfirmationModal } from './email-confirmation-modal';
 import { BookingEditForm } from './booking-edit-form';
 import { BaeServiceDetails } from './bae-service-details';

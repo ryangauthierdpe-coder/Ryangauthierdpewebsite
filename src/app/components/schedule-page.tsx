@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Calendar, CheckCircle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { CheckCircle } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
-import { projectId, publicAnonKey } from '../utils/supabase/info';
+import { projectId, publicAnonKey } from '../utils/supabase/config';
 import { getBaeService } from '../supabase/functions/server/bae-services';
 import { availableSlots, bookingDays, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, SERVICE_GROUPS, type BusyRange } from '../supabase/functions/server/scheduling';
-import { PrivacyNotice } from './privacy-notice';
+import { RETEST_POLICY } from '../retest-policy';
+import { PageHeading, primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 
 const api = `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7`;
 const field = 'w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-emerald-700';
@@ -35,6 +36,10 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
+  const [review, setReview] = useState(false);
+  const [applicantSummary, setApplicantSummary] = useState({ name: '', email: '' });
+  const formRef = useRef<HTMLFormElement>(null);
+  const reviewRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -58,12 +63,22 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   const first = days.find(item => item.hasAvailability);
   const current = days.find(item => item.day === date);
   const validSelection = availability === 'ready' && Boolean(current?.hasAvailability && (followUp || current.slots.some(slot => slot.label === time)));
-  const selectDate = (day: string) => { setDate(day); setTime(''); setError(''); };
+  const selectDate = (day: string) => { setDate(day); setTime(''); setError(''); setReview(false); };
   const reload = () => { setAvailability('loading'); setRefresh(value => value + 1); };
+
+  function showReview() {
+    const form = formRef.current;
+    if (!form?.reportValidity() || !validSelection) return;
+    const fields = new FormData(form);
+    setApplicantSummary({ name: String(fields.get('name')), email: String(fields.get('email')) });
+    setReview(true);
+    requestAnimationFrame(() => reviewRef.current?.focus());
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!validSelection || submitting) return;
+    if (!review) { showReview(); return; }
     const intake = new FormData(event.currentTarget);
     setSubmitting(true);
     setError('');
@@ -76,7 +91,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
       });
       const result = await response.json();
       if (!response.ok) {
-        if (response.status === 409 || response.status === 503) reload();
+        if (response.status === 409 || response.status === 503) { setReview(false); reload(); }
         throw new Error(result.error || 'The request could not be submitted. Please try again.');
       }
       setSubmitted(true);
@@ -93,8 +108,30 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   </section></div>;
   if (!service) return delay || null;
 
-  return <div className="space-y-6">
+  const activeStep = !validSelection ? 2 : review ? 4 : 3;
+  const summary = <aside className="self-start rounded-lg border border-stone-200 bg-[#f3f1e9] p-5 lg:sticky lg:top-20" aria-label="Appointment summary">
+    <h2 className="font-display text-xl">Appointment summary</h2>
+    <dl className="mt-3 space-y-3 text-sm">
+      <div><dt className="font-semibold">Service</dt><dd className="break-words text-slate-700">{service.name}</dd></div>
+      <div><dt className="font-semibold">{admin ? 'Processing fee' : 'Practical test fee'}</dt><dd>{service.fee === undefined ? 'Confirmed after review' : `$${service.fee.toLocaleString('en-US')}`}</dd></div>
+      <div><dt className="font-semibold">Duration</dt><dd>{service.hours === undefined ? 'Confirmed after review' : `${service.hours} ${service.hours === 1 ? 'hour' : 'hours'}`}</dd></div>
+      <div><dt className="font-semibold">Date & time (Eastern Time)</dt><dd>{date ? `${labelDate(date)}${time ? ` · ${time}` : followUp ? ' · preferred date only' : ''}` : 'Not selected'}</dd></div>
+      <div><dt className="font-semibold">Appointment format</dt><dd>{remote ? 'Remote Technology · eligibility pending' : 'In person'}</dd></div>
+    </dl>
+    <div className="mt-3 flex flex-wrap gap-x-3 border-t border-stone-300 pt-2"><Link className={textLink} to="/faq#booking-policies">Fee & cancellation policies</Link><Link className={textLink} to="/preparation">Preparation guidance</Link></div>
+  </aside>;
+
+  return <div className="space-y-5">
     {delay}
+    <BookingSteps active={activeStep} />
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+    <div className="min-w-0 space-y-5">
+    <div className="lg:hidden">{summary}</div>
+    {followUp && <details className={panel}>
+      <summary className="min-h-11 cursor-pointer py-2 font-semibold">Retest fees and continuations</summary>
+      <ul className="list-disc space-y-2 pl-5 text-sm">{RETEST_POLICY.map(rule => <li key={rule}>{rule}</li>)}</ul>
+      <p className="mt-3 text-sm">Ryan will confirm the applicable fee and duration for your request.</p>
+    </details>}
     <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 sm:p-6 text-emerald-950" aria-live="polite">
       <h2 className="text-xl font-bold">{followUp ? 'Earliest preferred date for review' : 'Earliest available appointment'}</h2>
       {availability === 'loading' ? <p className="mt-2">Checking live availability…</p> : availability === 'error' ? <p className="mt-2">Live availability is temporarily unavailable. No dates or times can be selected until it is verified.</p> : first ? <>
@@ -106,7 +143,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
       <button type="button" className={`${button} block pl-0 underline disabled:opacity-60`} disabled={availability === 'loading'} onClick={reload}>Refresh availability</button>
     </section>
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-900">{error}</p>}
-    {availability === 'ready' && <div className="grid gap-6 lg:grid-cols-2">
+    {availability === 'ready' && <div className="grid gap-4 md:grid-cols-2">
       <section className={panel}>
         <h2 className="text-2xl font-semibold">{followUp ? 'Select a Preferred Date' : 'Select a Date'}</h2>
         <label className="flex min-h-11 items-center gap-2 text-sm text-gray-800"><input type="checkbox" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} /> Show unavailable dates</label>
@@ -120,20 +157,14 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
         <h2 className="mb-3 text-2xl font-semibold">{followUp ? 'Time and Fee Review' : 'Select a Time'}</h2>
         {followUp ? <p>Ryan will review the remaining portions and confirm the time, duration, and applicable fee. A preferred date does not reserve a time.</p> : !current?.slots.length ? <p>Choose an available date first.</p> : <div className="grid gap-2">
           <p className="text-sm text-gray-700">All times are Eastern Time.</p>
-          {current.slots.map(slot => <button key={slot.label} type="button" aria-pressed={time === slot.label} className={`${button} border text-left ${time === slot.label ? selected : 'border-gray-300 hover:bg-emerald-50'}`} onClick={() => setTime(slot.label)}>{slot.label}</button>)}
+          {current.slots.map(slot => <button key={slot.label} type="button" aria-pressed={time === slot.label} className={`${button} border text-left ${time === slot.label ? selected : 'border-gray-300 hover:bg-emerald-50'}`} onClick={() => { setTime(slot.label); setReview(false); }}>{slot.label}</button>)}
         </div>}
       </section>
     </div>}
-    {validSelection && <section className={panel}>
-      <h2 className="text-2xl font-semibold">Request Your Appointment</h2>
-      <p className="mt-2 font-semibold">Submitting a request does not confirm your appointment.</p>
-      <div className="my-4 rounded-lg border border-blue-200 bg-blue-50 p-4 text-blue-950">
-        <p className="font-bold">{service.name}</p>
-        <p>{labelDate(date)} · {followUp ? 'Time and duration to be arranged (Eastern Time)' : `${time} Eastern Time · ${service.hours} ${service.hours === 1 ? 'hour' : 'hours'}`}</p>
-        <p>{service.fee === undefined ? 'Fee to be confirmed after review' : `${admin ? 'Processing fee' : 'Practical test fee'}: $${service.fee.toLocaleString('en-US')}`}</p>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm"><Link className="underline" to="/faq#booking-policies">Fee and cancellation policies</Link><Link className="underline" to="/preparation">Preparation and appointment policies</Link></div>
-      </div>
-      <form onSubmit={submit} className="space-y-4">
+    <section className={panel} hidden={!validSelection}>
+      <form ref={formRef} onSubmit={submit} className="space-y-4">
+        <div hidden={review} className="space-y-4">
+        <h2 className="text-2xl font-semibold">Applicant details</h2>
         {admin && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-950">
           {service.remote ? <label className="block max-w-lg space-y-2 font-semibold">Requested appointment format
             <select className={field} value={remote ? 'remote' : 'in-person'} onChange={event => setRemote(event.target.value === 'remote')}><option value="in-person">In Person</option><option value="remote">Remote Technology (RT)</option></select>
@@ -154,23 +185,35 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
           </>}
           <label className="block space-y-2 font-semibold md:col-span-2">Notes for Ryan (optional)<textarea className={field} name="notes" rows={3} maxLength={2000} /></label>
         </div>
-        <PrivacyNotice context="booking" />
-        <button className={`${button} w-full bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-60`} type="submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit Appointment Request'}</button>
+        <button className={primaryLink} type="button" onClick={showReview}>Review appointment request</button>
+        </div>
+        {review && <div className="space-y-4">
+          <h2 className="text-2xl font-semibold" ref={reviewRef} tabIndex={-1}>Review & request</h2>
+          <p className="break-words text-slate-700">{applicantSummary.name} · {applicantSummary.email}</p>
+          <p>Your request is pending until Ryan approves it. Wait for written confirmation before making travel or other arrangements.</p>
+          <div className="flex flex-wrap gap-3"><button type="button" className={secondaryLink} onClick={() => setReview(false)}>Edit applicant details</button><button className={`${primaryLink} disabled:opacity-60`} type="submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Request Your Appointment'}</button></div>
+        </div>}
       </form>
-    </section>}
+    </section>
+    </div>
+    <div className="hidden lg:sticky lg:top-20 lg:block lg:self-start">{summary}</div>
+    </div>
   </div>;
+}
+
+function BookingSteps({ active }: { active: number }) {
+  return <ol aria-label="Booking progress" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{['Service', 'Date & time', 'Applicant details', 'Review & request'].map((label,index) =>
+    <li key={label} aria-current={index+1 === active ? 'step' : undefined} className={`flex min-h-11 items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold ${index+1 === active ? 'border-emerald-700 bg-emerald-50 text-emerald-900' : 'border-stone-200 text-slate-700'}`}><span aria-hidden="true">{index+1}.</span>{label}</li>
+  )}</ol>;
 }
 
 export function SchedulePage() {
   const [params, setParams] = useSearchParams();
   const serviceId = getService(params.get('service'))?.id ?? '';
-  return <div className="bg-slate-100">
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6 sm:py-16 lg:px-8">
-      <header className="mb-8 text-center">
-        <Calendar aria-hidden="true" className="mx-auto mb-4 h-12 w-12 text-emerald-700" />
-        <h1 className="mb-4 text-4xl font-bold">Schedule Your Appointment</h1>
-        <p className="text-gray-700">Select a service, review live availability, and submit a request for Ryan to review.</p>
-      </header>
+  return <div className="min-h-screen bg-[#faf9f5]">
+    <PageHeading eyebrow="Appointments" title="Check Availability" description="Select a service and see live availability. Sending a request does not confirm your appointment." />
+    <div className={`${siteWidth} space-y-5 py-8 sm:py-10`}>
+      {!serviceId && <BookingSteps active={1} />}
       <section className={panel}>
         <label className="block max-w-2xl space-y-2 font-semibold"><span className="block text-2xl">Select Service Type</span>
           <select id="serviceType-main" className={field} value={serviceId} onChange={event => {

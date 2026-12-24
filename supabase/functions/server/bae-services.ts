@@ -1,4 +1,4 @@
-// Keep this catalog in sync with src/app/supabase/functions/server/bae-services.ts.
+// Keep the browser and deployed Edge Function catalogs in sync.
 export interface BaeService {
   id: string;
   name: string;

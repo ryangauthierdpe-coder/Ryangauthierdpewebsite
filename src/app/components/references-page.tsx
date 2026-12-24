@@ -1,42 +1,13 @@
-import { BookOpen, ExternalLink, AlertCircle, Plane, MapPin, Compass, Radio, Gauge } from 'lucide-react';
-import { ENDORSEMENTS_AC, INSTRUMENT_ACS } from '../official-references';
+import { PageHeading, ResourceLinks, textLink } from './site-ui';
+import { ExternalLink, AlertCircle } from 'lucide-react';
+import { ACS_DIRECTORY, COMMERCIAL_ACS, ENDORSEMENTS_AC, INSTRUMENT_ACS, PART_61, PRIVATE_ACS } from '../official-references';
 
 export function ReferencesPage() {
   return (
-    <div className="bg-slate-100 min-h-screen py-16 relative overflow-hidden">
-      {/* Left Side Aviation Graphics */}
-      <div className="hidden lg:block fixed left-0 top-1/2 -translate-y-1/2 text-emerald-200 opacity-20 pointer-events-none">
-        <div className="space-y-12 p-8">
-          <Plane className="w-24 h-24 transform -rotate-45" />
-          <Compass className="w-20 h-20" />
-          <Gauge className="w-20 h-20" />
-          <MapPin className="w-16 h-16" />
-          <Radio className="w-20 h-20" />
-          <Plane className="w-24 h-24 transform rotate-12" />
-        </div>
-      </div>
-
-      {/* Right Side Aviation Graphics */}
-      <div className="hidden lg:block fixed right-0 top-1/2 -translate-y-1/2 text-emerald-200 opacity-20 pointer-events-none">
-        <div className="space-y-12 p-8">
-          <Radio className="w-20 h-20" />
-          <Plane className="w-24 h-24 transform rotate-45" />
-          <MapPin className="w-16 h-16" />
-          <Gauge className="w-20 h-20" />
-          <Compass className="w-20 h-20" />
-          <Plane className="w-24 h-24 transform -rotate-12" />
-        </div>
-      </div>
-
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="text-center mb-12">
-          <BookOpen className="w-16 h-16 mx-auto mb-4 text-emerald-600" />
-          <h1 className="text-4xl font-bold mb-4">REFERENCES</h1>
-          <p className="text-gray-600 text-lg">
-            Resources and References to assist with your checkride preparation
-          </p>
-        </div>
-
+    <div className="bg-[#faf9f5] min-h-screen">
+      <PageHeading eyebrow="Applicant resources" title="FAA References" description="Official standards, handbooks, regulations, and tools for practical test preparation." />
+      <div className="mx-auto max-w-5xl px-5 py-9 sm:px-8 sm:py-12">
+        <div className="mb-5"><ResourceLinks /></div>
         <div className="space-y-6">
           {/* FAA Resources */}
           <section className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
@@ -55,7 +26,7 @@ export function ReferencesPage() {
               </li>
               <li>
                 <a
-                  href="https://www.faa.gov/training_testing/testing/acs"
+                  href={ACS_DIRECTORY}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
@@ -91,14 +62,15 @@ export function ReferencesPage() {
 
           {/* Required Documents */}
           <section className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
-            <h2 className="text-2xl font-semibold mb-4 text-emerald-700">Required Documents</h2>
+            <h2 className="text-2xl font-semibold mb-4 text-emerald-700">Certification standards and regulations</h2>
             <p className="text-gray-700 mb-4">
               Review the following documents before your checkride:
             </p>
             <ul className="space-y-3">
+              <li><a className={textLink} href={PART_61} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} aria-hidden="true" />14 CFR Part 61 — Certification</a></li>
               <li>
                 <a
-                  href="https://www.faa.gov/training_testing/testing/acs/private_airplane_acs_6.pdf"
+                  href={PRIVATE_ACS}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
@@ -120,7 +92,7 @@ export function ReferencesPage() {
               </li>
               <li>
                 <a
-                  href="https://www.faa.gov/training_testing/testing/acs/commercial_airplane_acs_7.pdf"
+                  href={COMMERCIAL_ACS}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
