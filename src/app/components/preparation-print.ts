@@ -1,17 +1,18 @@
 import { downloadFile, REVISION } from './preparation-progress';
 
-export type PrintMode = 'blank' | 'completed' | 'day' | 'all';
+export type PrintMode = 'blank' | 'completed' | 'day' | 'all' | 'quick';
 export const printModes: Record<PrintMode, string> = {
   blank: 'Complete Preparation Guide — Blank',
   completed: 'Complete Preparation Guide — Completed',
   day: 'Day-of-Test Checklist',
   all: 'All Certification Pathways',
+  quick: 'Private Pilot Quick Review',
 };
 
 export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: string) {
   const content = source.cloneNode(true) as HTMLElement;
   const originalInputs = source.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
-  const completed = mode === 'completed';
+  const completed = mode === 'completed' || mode === 'quick';
   content.querySelectorAll('input, textarea, select').forEach((element, index) => {
     const original = originalInputs[index];
     const output = document.createElement('span');
@@ -35,7 +36,11 @@ export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: s
     if (completed && node.parentElement?.querySelector('[data-repeat-value]')) node.remove();
     else node.hidden = false;
   });
-  if (mode !== 'all') content.querySelectorAll('[data-inactive]').forEach(node => node.remove());
+  if (mode !== 'all') content.querySelectorAll('[data-inactive], [data-print-all]').forEach(node => node.remove());
+  else {
+    content.querySelectorAll('[data-print-not-all]').forEach(node => node.remove());
+    content.querySelectorAll<HTMLElement>('[data-print-all]').forEach(node => { node.hidden = false; });
+  }
   [...content.querySelectorAll<HTMLElement>('[data-print-if-filled]')].reverse().forEach(node => {
     if (!node.querySelector('[data-entered]')) { node.remove(); return; }
     node.querySelectorAll('.pp-field').forEach(field => { if (!field.querySelector('[data-entered]')) field.remove(); });
@@ -48,6 +53,7 @@ export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: s
     });
     content.querySelectorAll('[data-long-intro]').forEach(node => node.remove());
   }
+  if (mode === 'quick') content.classList.add('print-quick-review');
   content.querySelectorAll<HTMLElement>('[data-section-number]').forEach((node, i) => { node.textContent = mode === 'day' ? '' : `${i + 1}. `; });
   content.querySelectorAll('a').forEach(link => {
     const href = link.getAttribute('href');
@@ -81,6 +87,9 @@ const styles = `
   .print-field-value { display: block; white-space: pre-wrap; font-size: 10pt; }
   .print-status { font-weight: bold; margin-right: .07in; }
   .pp-checks .print-status { display: inline-block; }
+  .print-quick-review [data-section] { margin-top: .1in; }
+  .print-quick-review .pp-checks { margin: .045in 0; }
+  .print-quick-review .pp-checks li { margin-bottom: .04in; }
   .pp-table { border-collapse: collapse; width: 100%; margin: .08in 0; }
   .pp-table-head { display: table-header-group; }
   .pp-table tr { break-inside: avoid; }

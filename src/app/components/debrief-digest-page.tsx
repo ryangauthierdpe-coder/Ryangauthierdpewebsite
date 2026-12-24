@@ -7,7 +7,7 @@ const indexedThemes = digestThemes.map(([id, title]) => ({ id, title, observatio
   .filter(item => item.theme === id)
   .map(item => ({ ...item, searchable: [
     title, item.title, ...item.ratings, item.id.replace(/-/g, ' '), item.notes.observation,
-    item.notes.focus, ...item.notes.references.map(reference => reference.label), ...item.notes.sources.map(source => source.name),
+    item.notes.focus, ...item.notes.references.map(reference => reference.label),
   ].join(' ').toLowerCase() })) }));
 const choices = ['All', ...ratings] as const;
 const referenceLink = `${textLink} min-w-0 break-words py-2`;
@@ -53,7 +53,7 @@ export function DebriefDigestPage() {
       <PageHeading eyebrow="Examiner’s notebook" title="Debrief Digest" description="An examiner's perspective on recurring checkride challenges." />
       <div className={`${readingWidth} py-7 sm:py-10`}>
         <p className="max-w-[68ch] text-base leading-relaxed text-slate-700">
-          These anonymous observations and shared examiner insights are meant to supplement your preparation and start a conversation with your instructor. They don’t replace the current <Link to="/references" className="font-semibold text-emerald-800 underline underline-offset-4">Airman Certification Standards</Link>, establish new requirements, or provide a comprehensive study guide.
+          These anonymous observations are meant to supplement your preparation and start a conversation with your instructor. They don’t replace the current <Link to="/references" className="font-semibold text-emerald-800 underline underline-offset-4">Airman Certification Standards</Link>, establish new requirements, or provide a comprehensive study guide.
         </p>
         <div className="mt-6 space-y-4 border-y border-stone-200 py-4">
           <fieldset>
@@ -95,12 +95,6 @@ export function DebriefDigestPage() {
                       <dt className="text-sm font-semibold text-slate-950">References</dt>
                       <dd><ul className="flex flex-wrap gap-x-4">{item.notes.references.map(reference => <li key={reference.href} className="min-w-0"><a className={referenceLink} href={reference.href}>{reference.label}</a></li>)}</ul></dd>
                     </div>
-                    {item.notes.sources.length > 0 && <div className="text-sm">
-                      <dt className="inline font-semibold text-slate-950">Shared examiner insight:</dt>{' '}
-                      <dd className="inline">{item.notes.sources.map((source, index) => <span key={source.name}>
-                        {index > 0 && '; '}{source.href ? <a className={referenceLink} href={source.href}>{source.name}</a> : <>{source.name} (source link pending)</>}
-                      </span>)}</dd>
-                    </div>}
                   </dl>
                 </article>;
               })}

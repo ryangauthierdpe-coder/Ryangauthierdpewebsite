@@ -14,7 +14,7 @@ export function canSkip(subject: string, description = '', conditional = false) 
   return conditional || /when required|when applicable|if applicable|as applicable|if required|Part 141 graduation|Retest or continuation|Special documentation|Completed checklist|view-limiting|special airworthiness certificates/i.test(`${subject} ${description}`);
 }
 export const inspectionRefs = ['91.409(a)', '91.409(b)', '91.403', '91.207(d)', '91.207(c)', '91.413', '91.411', '91.171', '91.403', '91.417', '91.213', '61.45', '91.215 / § 91.225', '91.9'];
-export const optionalInspection = (index: number) => ![9, 11].includes(index);
+export const optionalInspection = (index: number) => ![2, 9, 11].includes(index);
 
 export function Field({ id, label, type = 'text', note = false, suffix, compact = false, context }: { id: string; label: string; type?: string; note?: boolean; suffix?: string; compact?: boolean; context?: string }) {
   const { data, setData } = useWorkspace();
@@ -33,7 +33,7 @@ export function Field({ id, label, type = 'text', note = false, suffix, compact 
   </label>;
 }
 
-export function StatusControl({ id, label, optional = false, separateOption = false, children }: { id: string; label: string; optional?: boolean; separateOption?: boolean; children?: React.ReactNode }) {
+export function StatusControl({ id, label, optional = false, separateOption = false, inputPrefix = 'review', children }: { id: string; label: string; optional?: boolean; separateOption?: boolean; inputPrefix?: string; children?: React.ReactNode }) {
   const { data, setData } = useWorkspace();
   const status = data.statuses[id] === 'na' && !optional ? '' : data.statuses[id] ?? '';
   const change = (value?: Status) => setData(previous => {
@@ -44,7 +44,7 @@ export function StatusControl({ id, label, optional = false, separateOption = fa
   });
   return <div className={`min-w-0 ${optional && !separateOption ? 'sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-x-2' : ''}`}>
     <label className={`pp-check-label flex min-h-11 cursor-pointer items-start gap-3 py-2.5 ${children ? '' : 'w-11 justify-center'}`}>
-      <input id={`review-${id}`} type="checkbox" data-review={id} data-na={status === 'na' ? '' : undefined}
+      <input id={`${inputPrefix}-${id}`} type="checkbox" data-review={id} data-na={status === 'na' ? '' : undefined}
         aria-label={label} checked={status === 'reviewed'} onChange={e => change(e.target.checked ? 'reviewed' : undefined)}
         className="mt-0.5 size-5 shrink-0 accent-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800" />
       {children && <span>{children}</span>}
