@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Calendar, Mail, Phone, Plane, Clock, User, FileText, AlertCircle, Download, Send, ExternalLink, LogOut, Trash2, RotateCcw, Edit, Plus, CheckCircle } from 'lucide-react';
 import { projectId } from '../utils/supabase/config';
 import { EmailConfirmationModal } from './email-confirmation-modal';
@@ -42,9 +42,19 @@ interface AdminPageProps {
 }
 
 export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPageProps) {
+  const bookingsLoaded = useRef(false);
   const adminFetch: typeof fetch = async (input, options) => {
+    if (options?.method && options.method !== 'GET' && !bookingsLoaded.current) {
+      throw new Error('Load bookings before making changes.');
+    }
     const response = await window.fetch(input, options);
-    if (response.status === 401 || response.status === 403) onSessionExpired();
+    if (response.status === 401) {
+      bookingsLoaded.current = false;
+      onSessionExpired();
+    } else if (response.status === 403) {
+      bookingsLoaded.current = false;
+      setError('This account is not authorized to manage bookings (HTTP 403).');
+    }
     return response;
   };
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -113,6 +123,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
   }, []);
 
   const fetchBookings = async () => {
+    bookingsLoaded.current = false;
     setLoading(true);
     setError('');
     try {
@@ -120,22 +131,29 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
         `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings`,
         {
           method: 'GET',
+          cache: 'no-store',
           headers: {
             'Authorization': `Bearer ${accessToken}`,
           },
         }
       );
 
-      const data = await response.json();
-
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to fetch bookings');
+        setError(response.status === 403
+          ? 'This account is not authorized to manage bookings (HTTP 403).'
+          : `The booking service returned HTTP ${response.status}.`);
+        return;
       }
 
-      setBookings(data.bookings || []);
-    } catch (err) {
-      console.error('Error fetching bookings:', err);
-      setError(err instanceof Error ? err.message : 'Failed to load bookings');
+      const data = await response.json().catch(() => null);
+      if (!Array.isArray(data?.bookings)) {
+        setError('The booking service returned an unexpected response.');
+        return;
+      }
+      setBookings(data.bookings);
+      bookingsLoaded.current = true;
+    } catch {
+      setError('The booking service could not be reached.');
     } finally {
       setLoading(false);
     }
@@ -706,6 +724,24 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
     );
   }
 
+  if (error) {
+    return (
+      <div className="min-h-screen bg-slate-100 px-4 py-12">
+        <div className="mx-auto max-w-2xl">
+          <h1 className="mb-4 text-4xl font-bold">Admin Dashboard</h1>
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-900">
+            <h2 className="text-xl font-semibold">Unable to load bookings</h2>
+            <p className="mt-2">{error} Booking actions are unavailable until the list loads.</p>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button type="button" onClick={() => void fetchBookings()} className="min-h-11 rounded-lg bg-emerald-800 px-4 font-semibold text-white">Retry loading bookings</button>
+            <button type="button" onClick={onSessionExpired} className="min-h-11 rounded-lg border border-slate-400 bg-white px-4 font-semibold text-slate-900">Sign in again</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-slate-100 min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -714,14 +750,6 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
           <h1 className="text-4xl font-bold mb-2">Admin Dashboard</h1>
           <p className="text-gray-600">Manage your appointment bookings</p>
         </div>
-
-        {/* Error Message */}
-        {error && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6 flex items-center">
-            <AlertCircle className="w-5 h-5 text-red-600 mr-3" />
-            <p className="text-red-800">{error}</p>
-          </div>
-        )}
 
         {/* Manual Booking Creation Section */}
         <div className="mb-8">

@@ -131,11 +131,11 @@ export function Root() {
 
       <main id="main-content" tabIndex={-1} className="scroll-mt-16">
         {adminView ? <Suspense fallback={<p className={`${siteWidth} py-10`} role="status">Loading admin access…</p>}>
-          adminToken ? <AdminPage accessToken={adminToken} onSessionExpired={clearAdminSession} onLogout={() => {
+          {adminToken ? <AdminPage accessToken={adminToken} onSessionExpired={clearAdminSession} onLogout={() => {
             clearAdminSession();
             setShowAdminPage(false);
             if (adminRoute) void navigate('/');
-          }} /> : <AdminLogin onLoginSuccess={() => setAdminToken(readAdminToken())} />
+          }} /> : <AdminLogin onLoginSuccess={() => setAdminToken(readAdminToken())} />}
         </Suspense> : (
           <Outlet />
         )}
