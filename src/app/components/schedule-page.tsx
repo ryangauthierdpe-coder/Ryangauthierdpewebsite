@@ -211,7 +211,7 @@ export function SchedulePage() {
   const [params, setParams] = useSearchParams();
   const serviceId = getService(params.get('service'))?.id ?? '';
   return <div className="min-h-screen bg-[#faf9f5]">
-    <PageHeading eyebrow="Appointments" title="Check Availability" description="Select a service and see live availability. Sending a request does not confirm your appointment." />
+    <PageHeading eyebrow="Appointments" title="Check Availability" description="Select a service and see live availability. Sending a request does not confirm your appointment. Practical tests at locations other than Westerly State Airport (WST) are available by arrangement." editorial={false} />
     <div className={`${siteWidth} space-y-5 py-8 sm:py-10`}>
       {!serviceId && <BookingSteps active={1} />}
       <section className={panel}>

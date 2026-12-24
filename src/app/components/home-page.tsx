@@ -7,6 +7,7 @@ import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 import { BAE_SERVICES } from '../supabase/functions/server/bae-services';
 import { SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
 import { RETEST_POLICY } from '../retest-policy';
+import { EXAMINER_LOCATION } from '../site-metadata';
 import heroImage from '../../../assets/dpe-hero.webp';
 import examinerImage from '../../../assets/dpe-examiner.webp';
 import logo from '../../../assets/d0ddd2463241120a30a55bfb7d41b4a075838de5.png';
@@ -49,40 +50,40 @@ export function HomePage() {
   return <div className="bg-[#faf9f5] text-slate-900">
     <ContactModal isOpen={Boolean(contactSubject)} onClose={() => setContactSubject('')} subject={contactSubject} />
     <section className="border-b border-slate-800 bg-[#0f2034] text-white">
-      <div className={`${siteWidth} grid gap-9 py-10 sm:py-12 lg:grid-cols-[1.04fr_1fr] lg:items-center lg:py-14`}>
-        <div>
-          <ImageWithFallback src={logo} alt="Ryan Gauthier DPE winged emblem" className="-ml-2 h-16 w-24 object-contain" width="96" height="64" />
+      <div className={`${siteWidth} grid items-center gap-6 py-7 sm:gap-8 sm:py-10 md:grid-cols-[1.1fr_1fr] lg:gap-10 lg:py-14`}>
+        <div className="min-w-0">
+          <ImageWithFallback src={logo} alt="Ryan Gauthier DPE winged emblem" className="-ml-2 h-auto w-[7.25rem] object-contain lg:w-32" width="128" height="85" />
           <p className="mt-2 text-sm font-semibold text-emerald-200">Boston FSDO: EA-61</p>
-          <h1 className="mt-3 max-w-xl font-display text-4xl leading-tight tracking-tight sm:text-5xl lg:text-[3.35rem]">FAA Practical Tests and Administrative Services</h1>
-          <p className="mt-5 text-lg font-semibold text-white">Ryan Gauthier · FAA Designated Pilot Examiner</p>
-          <p className="mt-2 max-w-lg leading-relaxed text-slate-200">Based at Westerly State Airport, serving pilots in Rhode Island and Connecticut.</p>
-          <div className="mt-7 flex flex-wrap gap-3">
+          <h1 className="mt-2 max-w-xl text-balance font-display text-[clamp(1.85rem,4.2vw,3.35rem)] leading-[1.14] tracking-tight">FAA Practical Tests and Administrative Services</h1>
+          <p className="mt-4 font-semibold text-white sm:text-lg">Ryan Gauthier · FAA Designated Pilot Examiner</p>
+          <p className="mt-2 max-w-lg text-sm leading-relaxed text-slate-200 sm:text-base">{EXAMINER_LOCATION}</p>
+          <div className="mt-5 flex flex-wrap gap-2.5 sm:mt-6">
             <Link to="/schedule" className={primaryLink}>Check Availability <ArrowRight aria-hidden="true" size={18} /></Link>
-            <Link to="/preparation" className="inline-flex min-h-11 items-center rounded-md border border-slate-400 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Prepare for Your Checkride</Link>
+            <Link to="/preparation" className="inline-flex min-h-11 items-center rounded-md px-2 py-2.5 text-sm font-semibold text-white underline decoration-slate-400 underline-offset-4 hover:decoration-white">Prepare for Your Checkride</Link>
           </div>
         </div>
-        <figure className="relative aspect-[4/3] overflow-hidden rounded-lg border border-white/20 bg-slate-800 lg:aspect-[6/5]">
-          <ImageWithFallback src={heroImage} alt="Flight instruments in an aircraft cockpit" fetchPriority="high" className="h-full w-full object-cover" />
+        <figure className="relative aspect-[16/9] min-w-0 overflow-hidden rounded-lg bg-slate-800 md:aspect-[5/6] lg:aspect-[6/5]">
+          <ImageWithFallback src={heroImage} alt="Flight instruments in an aircraft cockpit" fetchPriority="high" className="h-full w-full object-cover object-[50%_48%]" />
         </figure>
       </div>
     </section>
     <section aria-label="Examiner experience" className="border-b border-stone-200 bg-white">
-      <dl className={`${siteWidth} grid grid-cols-1 divide-y divide-stone-200 py-3 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:py-5`}>
-        {stats.map(([value,label]) => <div key={label} className="flex flex-col-reverse gap-1 px-3 py-3 text-center"><dt className="text-sm text-slate-700">{label}</dt><dd className="font-display text-2xl text-emerald-900">{value}</dd></div>)}
+      <dl className={`${siteWidth} grid grid-cols-3 divide-x divide-stone-200 py-3 sm:py-5`}>
+        {stats.map(([value,label]) => <div key={label} className="grid content-start gap-1 px-1 py-2 text-center sm:px-3"><dt className="row-start-2 text-sm leading-snug text-slate-700">{label}</dt><dd className="row-start-1 font-display text-[clamp(1rem,3vw,1.5rem)] text-emerald-900">{value}</dd></div>)}
       </dl>
     </section>
     <section className={`${siteWidth} py-12 sm:py-16`}>
       <p className="text-sm font-semibold text-emerald-800">From scheduling to test day</p>
       <h2 className="mt-2 font-display text-3xl text-slate-950">How it works</h2>
-      <ol className="mt-6 grid gap-4 md:grid-cols-3">
-        {steps.map(({title,description,icon:Icon,href},i) => <li key={title} className="rounded-lg border border-stone-200 bg-white p-5">
+      <ol className="mt-5 grid gap-x-6 gap-y-2 md:grid-cols-3">
+        {steps.map(({title,description,icon:Icon,href},i) => <li key={title} className="border-t border-stone-200 pt-4">
           <div className="flex items-center justify-between text-emerald-800"><Icon aria-hidden="true" size={23}/><span className="text-sm font-semibold">0{i+1}</span></div><h3 className="mt-4 text-lg font-semibold">{title}</h3><p className="mt-2 leading-relaxed text-slate-700">{description}</p><Link className={textLink} to={href}>{title}<ArrowRight aria-hidden="true" size={15}/></Link>
         </li>)}
       </ol>
     </section>
     <section id="services-section" className="scroll-mt-20 border-y border-stone-200 bg-[#f2f0e9]">
       <div className={`${siteWidth} space-y-9 py-12 sm:py-16`}>
-        <div><p className="text-sm font-semibold text-emerald-800">Services & fees</p><h2 className="mt-2 font-display text-3xl text-slate-950">Practical tests</h2><p className="mt-3 max-w-2xl text-slate-700">Choose the certificate or rating you are seeking to see available appointments.</p></div>
+        <div><p className="text-sm font-semibold text-emerald-800">Services & fees</p><h2 className="mt-2 font-display text-3xl text-slate-950">Practical tests</h2><p className="mt-3 max-w-2xl text-slate-700">Choose your certificate or rating to see available appointments. For a practical test away from WST, contact Ryan to discuss arrangements.</p></div>
         <div className="grid items-stretch gap-4 md:grid-cols-3">{SERVICE_GROUPS.slice(0,3).map(({label,items}) => <article key={label} className="rounded-lg border border-stone-200 bg-white p-5">
           <h3 className="font-display text-xl">{label.replace(' Certificate','')}</h3><ul className="mt-4 divide-y divide-stone-200">{items.map(service => <li key={service.id}>
             <Link to={`/schedule?service=${service.id}`} className="flex min-h-14 items-center justify-between gap-3 py-3 text-sm font-semibold text-slate-800 hover:text-emerald-900 hover:underline"><span>{shortName(service.name)}<span className="block font-normal text-slate-600">{practicalReferences[service.id]}</span></span><span className="flex shrink-0 items-center gap-2 text-emerald-800">{'fee' in service ? currency(service.fee) : 'On review'}<ArrowRight size={15} aria-hidden="true"/></span></Link>

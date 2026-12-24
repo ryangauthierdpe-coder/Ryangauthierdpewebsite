@@ -1,10 +1,19 @@
-import { PageHeading, ResourceLinks } from './site-ui';
+import { PageHeading, readingWidth, ResourceLinks, textLink } from './site-ui';
 import { ImageWithFallback } from './figma/ImageWithFallback';
-import { ClipboardCheck, FileCheck, AlertCircle, BookOpen, Clock, CheckCircle, MapPin } from 'lucide-react';
+import { ClipboardCheck, FileCheck, AlertCircle, BookOpen, MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import airportMapImage from '../../../assets/3d0596824d53551a76219554a0024979bae2da40.png';
 import { PreparationChecklists } from './preparation-checklists';
 import { ENDORSEMENTS_AC } from '../official-references';
+import { EXAMINER_LOCATION } from '../site-metadata';
+
+const preparationTimeline = [
+  ['10 days prior', 'Confirm you have received the Practical Test Briefing from Ryan (email if not).'],
+  ['7 days prior', 'Submit your IACRA application and ensure your instructor has signed it.'],
+  ['48 hours prior', 'Verify all documents, endorsements, and maintenance records are complete and current.'],
+  ['24 hours prior', 'Check the weather, review key procedures/regulations, and get adequate rest.'],
+  ['Day of', 'Complete preflight preparations, recheck weather, and arrive early.'],
+];
 
 export function PreparationPage() {
   const navigate = useNavigate();
@@ -19,15 +28,22 @@ export function PreparationPage() {
       <PageHeading eyebrow="Applicant resources" title="Preparation Guide" description="Plan your practical test with a rating checklist, preparation timeline, and day-of-test guidance." />
 
       {/* Main Content */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12">
-        <nav aria-label="Preparation sections" className="z-20 mb-7 flex flex-wrap gap-x-5 rounded-md border border-stone-200 bg-[#faf9f5] px-4 py-1 lg:sticky lg:top-16">
-          {[['Rating checklists','#rating-checklists'],['Preparation timeline','#preparation-timeline'],['Day of test','#day-of-test'],['Required documents','#required-documents'],['Meeting location','#meeting-location']].map(([label,href]) => <a key={href} href={href} className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-900 underline underline-offset-4">{label}</a>)}
+      <section className={`${readingWidth} py-7 sm:py-10 [&_h2]:font-display [&_h2]:leading-snug`}>
+        <nav aria-label="Preparation sections" className="z-20 mb-6 flex flex-wrap gap-x-5 border-y border-stone-200 bg-[#faf9f5] lg:sticky lg:top-16">
+          {[['Timeline','#preparation-timeline'],['Rating checklists','#rating-checklists'],['Day of test','#day-of-test'],['Documents','#required-documents'],['Flight planning','#flight-planning'],['Meeting location','#meeting-location']].map(([label,href]) => <a key={href} href={href} className={textLink}>{label}</a>)}
         </nav>
+        <section id="preparation-timeline" aria-labelledby="timeline-heading" className="mb-8 scroll-mt-36 sm:mb-10">
+          <h2 id="timeline-heading" className="text-2xl text-slate-950 sm:text-3xl">Preparation timeline</h2>
+          <p className="mt-2 text-sm text-slate-700">Recommendations before your appointment, from the briefing to test day.</p>
+          <ol className="mt-4 divide-y divide-stone-200 border-y border-stone-200">
+            {preparationTimeline.map(([time, task]) => <li key={time} className="grid gap-1 py-3 sm:grid-cols-[8rem_1fr] sm:gap-4"><strong className="text-emerald-900">{time}</strong><span className="leading-relaxed text-slate-700">{task}</span></li>)}
+          </ol>
+        </section>
         <div id="rating-checklists" className="scroll-mt-36"><PreparationChecklists /></div>
         
         {/* Process Overview Section */}
-        <div className="bg-gradient-to-br from-emerald-50 to-emerald-100 border-2 border-emerald-400 rounded-lg p-8 mb-12 shadow-lg">
-          <h2 id="preparation-timeline" className="text-3xl font-bold mb-4 text-emerald-900 scroll-mt-36">Process Overview</h2>
+        <div className="mb-9 border-y border-stone-200 py-6">
+          <h2 className="mb-3 text-2xl text-slate-950 sm:text-3xl">Scheduling process</h2>
           <p className="text-lg text-emerald-800 mb-6 font-semibold">You're ready to schedule a checkride. Now what?</p>
           
           <ol className="space-y-4">
@@ -37,7 +53,7 @@ export function PreparationPage() {
                 <span className="text-lg text-gray-900 font-semibold">Navigate to the <strong>Schedule</strong> page.</span>
                 <button
                   onClick={handleScheduleClick}
-                  className="px-3 py-1 bg-emerald-600 text-white text-sm font-semibold rounded hover:bg-emerald-700 transition-colors whitespace-nowrap"
+                  className={textLink}
                 >
                   View Schedule
                 </button>
@@ -80,40 +96,6 @@ export function PreparationPage() {
           </ol>
         </div>
         
-        {/* Before Your Appointment */}
-        <div className="mb-12">
-          <div className="flex items-center mb-6">
-            <Clock className="w-8 h-8 text-emerald-600 mr-3" />
-            <h2 className="text-3xl font-bold">Before Your Appointment</h2>
-          </div>
-
-          <div className="bg-white border border-gray-200 rounded-lg p-6">
-            <h3 className="text-xl font-semibold mb-4">Timeline Recommendations</h3>
-            <ul className="space-y-3">
-              <li className="flex items-start">
-                <CheckCircle className="w-5 h-5 text-green-600 mr-3 flex-shrink-0 mt-1" />
-                <span><strong>10 days prior:</strong> Confirm you have received the Practical Test Briefing from Ryan (email if not).</span>
-              </li>
-              <li className="flex items-start">
-                <CheckCircle className="w-5 h-5 text-green-600 mr-3 flex-shrink-0 mt-1" />
-                <span><strong>7 days prior:</strong> Submit your IACRA application and ensure your instructor has signed it.</span>
-              </li>
-              <li className="flex items-start">
-                <CheckCircle className="w-5 h-5 text-green-600 mr-3 flex-shrink-0 mt-1" />
-                <span><strong>48 hours prior:</strong> Verify all documents, endorsements, and maintenance records are complete and current.</span>
-              </li>
-              <li className="flex items-start">
-                <CheckCircle className="w-5 h-5 text-green-600 mr-3 flex-shrink-0 mt-1" />
-                <span><strong>24 hours prior:</strong> Check the weather, review key procedures/regulations, and get adequate rest.</span>
-              </li>
-              <li className="flex items-start">
-                <CheckCircle className="w-5 h-5 text-green-600 mr-3 flex-shrink-0 mt-1" />
-                <span><strong>Day of:</strong> Complete preflight preparations, recheck weather, and arrive early.</span>
-              </li>
-            </ul>
-          </div>
-        </div>
-
         {/* Day of Checkride */}
         <div className="mb-12">
           <div className="flex items-center mb-6">
@@ -320,7 +302,7 @@ export function PreparationPage() {
         <div className="mb-12">
           <div className="flex items-center mb-6">
             <BookOpen className="w-8 h-8 text-emerald-600 mr-3" />
-            <h2 className="text-3xl font-bold">Flight Planning & Equipment</h2>
+            <h2 id="flight-planning" className="scroll-mt-36 text-3xl font-bold">Flight Planning & Equipment</h2>
           </div>
 
           <div className="bg-white border border-gray-200 rounded-lg p-6">
@@ -433,7 +415,7 @@ export function PreparationPage() {
 
           <div className="bg-blue-50 border-l-4 border-blue-500 p-4 mb-6">
             <p className="text-blue-900 font-semibold">
-              Unless prior arrangements are made, all exams are conducted at WST.
+              {EXAMINER_LOCATION}
             </p>
           </div>
 

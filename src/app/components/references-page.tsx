@@ -1,4 +1,4 @@
-import { PageHeading, ResourceLinks, textLink } from './site-ui';
+import { PageHeading, readingWidth, ResourceLinks, textLink } from './site-ui';
 import { ExternalLink, AlertCircle } from 'lucide-react';
 import { ACS_DIRECTORY, COMMERCIAL_ACS, ENDORSEMENTS_AC, INSTRUMENT_ACS, PART_61, PRIVATE_ACS } from '../official-references';
 
@@ -6,11 +6,10 @@ export function ReferencesPage() {
   return (
     <div className="bg-[#faf9f5] min-h-screen">
       <PageHeading eyebrow="Applicant resources" title="FAA References" description="Official standards, handbooks, regulations, and tools for practical test preparation." />
-      <div className="mx-auto max-w-5xl px-5 py-9 sm:px-8 sm:py-12">
-        <div className="mb-5"><ResourceLinks /></div>
-        <div className="space-y-6">
+      <div className={`${readingWidth} py-7 sm:py-10`}>
+        <div className="space-y-6 [&_a]:min-h-11 [&_a]:gap-2 [&_a]:text-emerald-800 [&_a]:underline [&_a]:underline-offset-4 [&_a_svg]:shrink-0 [&_h2]:font-display [&_h2]:text-slate-950 [&_section]:border-t [&_section]:border-stone-200 [&_section]:pt-5">
           {/* FAA Resources */}
-          <section className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+          <section>
             <h2 className="text-2xl font-semibold mb-4 text-emerald-700">FAA Resources</h2>
             <ul className="space-y-3">
               <li>
@@ -61,7 +60,7 @@ export function ReferencesPage() {
           </section>
 
           {/* Required Documents */}
-          <section className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+          <section>
             <h2 className="text-2xl font-semibold mb-4 text-emerald-700">Certification standards and regulations</h2>
             <p className="text-gray-700 mb-4">
               Review the following documents before your checkride:
@@ -171,7 +170,7 @@ export function ReferencesPage() {
           </section>
 
           {/* Weather Resources */}
-          <section className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+          <section>
             <h2 className="text-2xl font-semibold mb-4 text-emerald-700">Weather Resources</h2>
             <ul className="space-y-3">
               <li>
@@ -211,7 +210,7 @@ export function ReferencesPage() {
           </section>
 
           {/* Charts & Navigation */}
-          <section className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+          <section>
             <h2 className="text-2xl font-semibold mb-4 text-emerald-700">Charts & Navigation</h2>
             <ul className="space-y-3">
               <li>
@@ -251,7 +250,7 @@ export function ReferencesPage() {
           </section>
 
           {/* Additional Resources */}
-          <section className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+          <section>
             <h2 className="text-2xl font-semibold mb-4 text-emerald-700">Additional Resources</h2>
             <ul className="space-y-3">
               <li>
@@ -305,6 +304,7 @@ export function ReferencesPage() {
             </div>
           </div>
         </div>
+        <div className="mt-6"><ResourceLinks /></div>
       </div>
     </div>
   );

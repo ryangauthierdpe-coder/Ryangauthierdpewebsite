@@ -1,6 +1,7 @@
 import { createBrowserRouter } from "react-router";
 import { Root } from './components/Root';
 import { HomePage } from './components/home-page';
+import { PageLoading } from './components/site-ui';
 import { legacyHashDestination } from './site-metadata';
 
 const initialDestination = legacyHashDestination(window.location);
@@ -12,7 +13,7 @@ export const router = createBrowserRouter([
   {
     path: "/",
     Component: Root,
-    hydrateFallbackElement: <p className="mx-auto max-w-6xl px-5 py-10 text-slate-700" role="status">Loading page…</p>,
+    hydrateFallbackElement: <PageLoading />,
     children: [
       { index: true, Component: HomePage },
       { path: "about", lazy: async () => ({ Component: (await import('./components/about-page')).AboutPage }) },

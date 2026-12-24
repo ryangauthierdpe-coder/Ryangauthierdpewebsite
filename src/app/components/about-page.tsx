@@ -1,8 +1,9 @@
-import { PageHeading, ResourceLinks } from './site-ui';
+import { PageHeading, readingWidth, ResourceLinks } from './site-ui';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { Award, Plane, GraduationCap, Users, Clock, TrendingUp } from 'lucide-react';
 import headshotImage from '../../../assets/869c67142a44c408f4af5b566e66e752ffe63578.png';
 import cockpitImage from '../../../assets/10281e2ca80c3218bc10a843f71652a69564f84a.png';
+import { EXAMINER_LOCATION } from '../site-metadata';
 
 export function AboutPage() {
   return (
@@ -10,13 +11,13 @@ export function AboutPage() {
       <PageHeading eyebrow="Your examiner" title="About Ryan Gauthier" description="FAA Designated Pilot Examiner, ATP, CFI, CFII, MEI, and aviation business owner." />
 
       {/* Main Content */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12">
+      <section className={`${readingWidth} py-7 sm:py-10`}>
         
         {/* Bio Section */}
-        <div className="bg-white border border-gray-200 rounded-lg p-8 mb-12">
+        <div className="mb-9 border-b border-stone-200 pb-8">
           {/* Headshot Photo */}
           <div className="flex justify-center mb-8">
-            <div className="w-48 h-48 rounded-full overflow-hidden border-4 border-emerald-600 shadow-lg">
+            <div className="size-36 overflow-hidden rounded-full sm:size-44">
               <ImageWithFallback
                 src={headshotImage}
                 alt="Ryan Gauthier"
@@ -158,8 +159,9 @@ export function AboutPage() {
         </div>
 
         {/* Home Base */}
-        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-6 text-center mt-8">
-          <h3 className="text-xl font-semibold mb-2">Based at Westerly State Airport (WST)</h3>
+        <div className="mt-8 pb-6">
+          <h2 className="mb-2 font-display text-2xl">Examining locations</h2>
+          <p className="leading-relaxed text-slate-700">{EXAMINER_LOCATION}</p>
         </div>
 
         <ResourceLinks />

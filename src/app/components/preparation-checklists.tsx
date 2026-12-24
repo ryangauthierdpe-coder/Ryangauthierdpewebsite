@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Link } from 'react-router';
 import { COMMERCIAL_ACS, ENDORSEMENTS_AC, INSTRUMENT_ACS, PART_61, PRIVATE_ACS } from '../official-references';
+import { secondaryLink, textLink } from './site-ui';
 
 const general = [
   'Confirm that you received Ryan’s Practical Test Briefing. The preparation timeline recommends checking 10 days before the test.',
@@ -43,23 +44,23 @@ function printChecklist(title: string, checklist: HTMLElement | null) {
 
 function RatingChecklist({ rating }: { rating: typeof ratings[number] }) {
   const checklist = useRef<HTMLDivElement>(null);
-  return <section id={rating.id} className="scroll-mt-20 rounded-lg border border-gray-200 bg-white p-5 sm:p-6">
+  return <section id={rating.id} className="scroll-mt-36 border-t border-stone-200 py-4">
     <div ref={checklist}>
-      <h3 className="text-xl font-bold text-emerald-900">{rating.title} — Applicant and CFI Pre-Test Checklist</h3>
+      <h3 className="font-display text-xl text-slate-950">{rating.title} — Applicant and CFI Pre-Test Checklist</h3>
       <ul className="my-3 list-disc space-y-2 pl-5 text-gray-800">{[...general, ...rating.items].map(item => <li key={item}>{item}</li>)}</ul>
       <p className="text-sm text-gray-700"><strong>Preparation aid only:</strong> This checklist does not add eligibility requirements. See <a className="font-semibold underline" href={PART_61}>current 14 CFR Part 61</a>, the <a className="font-semibold underline" href={rating.acs}>applicable FAA ACS</a>, and <a className="font-semibold underline" href={ENDORSEMENTS_AC}>current AC 61-65K</a>.</p>
     </div>
-    <button type="button" className="mt-4 min-h-11 rounded-lg border border-emerald-700 px-4 font-semibold text-emerald-900 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-700" onClick={() => printChecklist(rating.title, checklist.current)}>Print {rating.title} Checklist</button>
+    <button type="button" className={`${secondaryLink} mt-4`} onClick={() => printChecklist(rating.title, checklist.current)}>Print {rating.title} Checklist</button>
   </section>;
 }
 
 export function PreparationChecklists() {
-  return <div className="mb-12 space-y-4">
-    <h2 className="text-2xl font-bold">Preparation by Certificate or Rating</h2>
-    <nav aria-label="Jump to a preparation checklist" className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-emerald-800">
-      {ratings.map(rating => <a key={rating.id} className="inline-flex min-h-11 items-center underline" href={`#${rating.id}`}>{rating.title}</a>)}
-      <Link className="inline-flex min-h-11 items-center underline" to="/faq">FAQ</Link>
-      <Link className="inline-flex min-h-11 items-center underline" to="/references">FAA References</Link>
+  return <div className="mb-7 space-y-2">
+    <h2 className="text-2xl text-slate-950 sm:text-3xl">Preparation by Certificate or Rating</h2>
+    <nav aria-label="Jump to a preparation checklist" className="flex flex-wrap gap-x-5">
+      {ratings.map(rating => <a key={rating.id} className={textLink} href={`#${rating.id}`}>{rating.title}</a>)}
+      <Link className={textLink} to="/faq">FAQ</Link>
+      <Link className={textLink} to="/references">FAA References</Link>
     </nav>
     {ratings.map(rating => <RatingChecklist key={rating.id} rating={rating} />)}
   </div>;

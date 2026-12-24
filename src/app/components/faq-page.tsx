@@ -1,4 +1,4 @@
-import { PageHeading } from './site-ui';
+import { PageHeading, primaryLink, readingWidth, textLink } from './site-ui';
 import { isValidElement, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ENDORSEMENTS_AC } from '../official-references';
@@ -858,17 +858,16 @@ export function FAQPage() {
       <PageHeading eyebrow="Applicant resources" title="Frequently Asked Questions" description="Find answers about fees, scheduling, documentation, and the Private Pilot practical test." />
 
       {/* Main Content */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12">
+      <section className={`${readingWidth} py-7 sm:py-10`}>
         {/* FAQ Sections */}
         <div id="booking-policies" className="space-y-8 scroll-mt-20">
-          <div className="space-y-3 rounded-lg border border-gray-200 bg-white p-5">
-            <label className="block font-semibold">Search FAQs
+          <div className="space-y-3 border-b border-stone-200 pb-3">
+            <label className="block max-w-md font-semibold">Search FAQs
               <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search fees, weather, IACRA…" className="mt-2 block min-h-11 w-full rounded-lg border border-gray-400 px-3 focus-visible:outline-2 focus-visible:outline-emerald-700" />
             </label>
             <div className="flex flex-wrap gap-x-4 text-sm font-semibold text-emerald-800">
               <Link className="inline-flex min-h-11 items-center underline" to="/preparation">Preparation Guide</Link>
               <Link className="inline-flex min-h-11 items-center underline" to="/references">FAA References</Link>
-              <Link className="inline-flex min-h-11 items-center underline" to="/schedule">Schedule</Link>
             </div>
           </div>
           {(() => {
@@ -882,11 +881,9 @@ export function FAQPage() {
             })).filter(section => section.items.length);
             if (!matches.length) return <p role="status" className="rounded-lg bg-white p-5 text-gray-800">No FAQs match your search.</p>;
             return matches.map(({ sectionIndex, ...section }) => (
-            <div key={sectionIndex} className="bg-white rounded-lg shadow-md overflow-hidden border border-gray-200">
-              <div className="bg-emerald-600 px-6 py-4">
-                <h3 className="text-xl font-bold text-white">{section.title}</h3>
-              </div>
-              <div className="divide-y divide-gray-200">
+            <div key={sectionIndex}>
+              <h2 className="mb-3 font-display text-xl leading-snug text-slate-950 sm:text-2xl">{section.title}</h2>
+              <div className="divide-y divide-stone-200 border-y border-stone-200">
                 {section.items.map((item) => {
                   const { itemIndex } = item;
                   const itemId = `${sectionIndex}-${itemIndex}`;
@@ -897,9 +894,9 @@ export function FAQPage() {
                       <button
                         onClick={() => toggleItem(terms.length ? `search-${itemId}` : itemId)}
                         aria-expanded={isOpen}
-                        className="w-full text-left px-6 py-4 flex items-start justify-between gap-4 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-inset"
+                        className="flex min-h-11 w-full items-start justify-between gap-3 px-2 py-3 text-left focus-visible:outline-2 focus-visible:outline-emerald-800 sm:px-3"
                       >
-                        <span className="font-semibold text-gray-900 flex-1 pr-4">
+                        <span className="min-w-0 flex-1 font-semibold text-slate-900">
                           Q: {item.question}
                         </span>
                         <ChevronDown
@@ -909,9 +906,8 @@ export function FAQPage() {
                         />
                       </button>
                       {isOpen && (
-                        <div className="px-6 pb-4 pt-2">
-                          <div className="pl-4 border-l-4 border-emerald-400 bg-emerald-50/50 p-4 rounded">
-                            <p className="font-medium text-gray-700 mb-1">A:</p>
+                        <div className="px-2 pb-4 sm:px-3">
+                          <div className="border-l-2 border-emerald-700 pl-3 sm:pl-4">
                             {Array.isArray(item.answer) ? (
                               <div className="space-y-1">
                                 {item.answer.map((line, lineIndex) => (
@@ -941,19 +937,20 @@ export function FAQPage() {
         </div>
 
         {/* Bottom CTA */}
-        <div className="mt-12 bg-gradient-to-r from-emerald-600 to-emerald-700 rounded-lg shadow-xl p-8 text-center text-white">
-          <h3 className="text-2xl font-bold mb-3">Ready to Schedule Your Checkride?</h3>
-          <p className="text-emerald-100 text-lg mb-6">
+        <div className="mt-9 border-t border-stone-200 pt-6 text-slate-950">
+          <h2 className="mb-2 font-display text-2xl">Ready to schedule your checkride?</h2>
+          <p className="mb-4 text-slate-700">
             Review the preparation guide and schedule your practical test when you're ready.
           </p>
-          <div className="flex flex-wrap justify-center gap-4">
+          <div className="flex flex-wrap gap-3">
+            <Link to="/schedule" className={primaryLink}>Check Availability</Link>
             <a
               href="#"
               onClick={(e) => {
                 e.preventDefault();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
               }}
-              className="px-6 py-3 bg-white text-emerald-700 font-semibold rounded-lg hover:bg-emerald-50 transition-colors"
+              className={textLink}
             >
               Back to Top
             </a>

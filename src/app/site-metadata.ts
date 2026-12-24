@@ -1,18 +1,19 @@
 export const SITE_URL = 'https://dperyan.com/';
 export const SITE_NAME = 'Ryan Gauthier, DPE';
+export const EXAMINER_LOCATION = 'Based at Westerly State Airport (WST). Available for practical tests at other locations by arrangement.';
 
 const publicPages = {
   '/': {
     title: 'Ryan Gauthier, DPE | FAA Practical Tests and Administrative Services',
-    description: 'FAA Designated Pilot Examiner serving Rhode Island and Connecticut. Schedule private, instrument, and commercial pilot practical tests and administrative certification services.',
+    description: `FAA practical tests and administrative certification services. ${EXAMINER_LOCATION}`,
   },
   '/about': {
     title: `About Your Examiner | ${SITE_NAME}`,
-    description: 'Meet Ryan Gauthier, an FAA Designated Pilot Examiner based at Westerly State Airport, serving pilots in Rhode Island and Connecticut.',
+    description: `Meet FAA Designated Pilot Examiner Ryan Gauthier. ${EXAMINER_LOCATION}`,
   },
   '/schedule': {
     title: `Schedule a Checkride or Appointment | ${SITE_NAME}`,
-    description: 'View availability and request a practical test or administrative certification appointment with Ryan Gauthier at Westerly State Airport.',
+    description: `View availability and request an appointment with Ryan Gauthier. ${EXAMINER_LOCATION}`,
   },
   '/preparation': {
     title: `Checkride Preparation | ${SITE_NAME}`,
@@ -28,7 +29,7 @@ const publicPages = {
   },
   '/debrief-digest': {
     title: `Debrief Digest | ${SITE_NAME}`,
-    description: 'Review general, anonymous checkride observations and preparation tips for the qualification, oral, and flight portions of FAA practical tests.',
+    description: "An examiner's perspective on recurring checkride challenges, with anonymous observations and takeaways to discuss with your instructor.",
   },
 };
 
