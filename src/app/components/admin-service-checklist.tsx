@@ -4,23 +4,29 @@ import { Link } from 'react-router';
 import type { AdminChecklist } from './admin-checklist-content';
 import { primaryLink, secondaryLink, textLink } from './site-ui';
 
+function EmphasizedText({ text }: { text: string }) {
+  return <>{text.split('**').map((phrase, index) =>
+    index % 2 === 1 ? <strong key={index} className="font-semibold text-slate-950">{phrase}</strong> : phrase
+  )}</>;
+}
+
 function ChecklistPart({ part }: { part: AdminChecklist['steps'][number]['parts'][number] }) {
   switch (part.kind) {
     case 'list':
       return <div>
         {part.label && <p className="mb-2 font-semibold text-slate-950">{part.label}</p>}
-        <ul className="checklist-bullets list-disc space-y-1.5 pl-5 marker:text-emerald-700">
-          {part.items.map(item => <li key={item} className="pl-1">{item}</li>)}
+        <ul className="checklist-bullets list-disc space-y-2 pl-5 marker:text-emerald-700">
+          {part.items.map(item => <li key={item} className="pl-0.5"><EmphasizedText text={item} /></li>)}
         </ul>
       </div>;
     case 'link':
       return <p><a href={part.reference.href} className={textLink}>{part.reference.label}</a></p>;
     case 'callout':
-      return <p className="checklist-callout rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 px-4 py-3 text-emerald-950">{part.text}</p>;
+      return <p className="checklist-callout rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 px-4 py-3 text-emerald-950"><EmphasizedText text={part.text} /></p>;
     case 'quote':
       return <blockquote className="border-l-2 border-stone-300 bg-stone-50 px-4 py-3 italic">{part.text}</blockquote>;
     default:
-      return <p>{part.text}</p>;
+      return <p><EmphasizedText text={part.text} /></p>;
   }
 }
 
@@ -57,9 +63,9 @@ export function AdminServiceChecklist({ checklist, fee, serviceId }: { checklist
       h2 { font: bold 19pt Georgia, serif; }
       p, ul, ol, blockquote { margin: 0.45em 0 0.7em; }
       .checklist-steps { padding-left: 1.35em; }
-      .checklist-steps > li { margin-bottom: 0.65em; }
+      .checklist-steps > li { margin-bottom: 1em; }
       .checklist-bullets { list-style-type: square; padding-left: 1.25em; }
-      .checklist-bullets > li { padding-left: 0.25em; }
+      .checklist-bullets > li { margin-bottom: 0.25em; padding-left: 0.25em; }
       .checklist-callout, blockquote { border-left: 2px solid #317560; padding: 0.35em 0.75em; }
       p, li { orphans: 2; widows: 2; }
       a { color: #174a3f; text-decoration: underline; }
@@ -96,9 +102,9 @@ export function AdminServiceChecklist({ checklist, fee, serviceId }: { checklist
         <p className="font-semibold">Preliminary review is required</p>
         <p>Additional documents may be requested depending on your circumstances. <a className="font-semibold underline underline-offset-4" href="mailto:RyanGauthierDPE@gmail.com?subject=Secure%20document%20review%20instructions">Contact Ryan for secure document-sharing instructions</a> before sending copies of your records. Do not send passwords, passport numbers, military ID copies, or other sensitive information through the website. Sign into IACRA yourself and never share your credentials.</p>
       </div>
-      <ol className="checklist-steps list-decimal space-y-5 pl-5 marker:font-bold marker:text-emerald-800">
-        {checklist.steps.map(step => <li key={step.title} className="space-y-2.5 pl-1.5">
-          <h4 className="text-base font-semibold text-slate-950">{step.title}</h4>
+      <ol className="checklist-steps list-decimal divide-y divide-stone-200 pl-6 marker:font-bold marker:text-emerald-800">
+        {checklist.steps.map(step => <li key={step.title} className="space-y-3 py-4 pl-1.5 first:pt-0 last:pb-0">
+          <h4 className="text-base font-semibold leading-snug text-slate-950">{step.title}</h4>
           {step.parts.map((part, index) => <ChecklistPart key={index} part={part} />)}
         </li>)}
       </ol>
