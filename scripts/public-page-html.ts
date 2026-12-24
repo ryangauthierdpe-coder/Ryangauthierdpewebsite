@@ -1,5 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { getPublicPage, publicPaths } from '../src/app/site-metadata';
 
@@ -46,9 +46,11 @@ export function publicPageHtml(): Plugin {
       if (!output.dir) return;
       const directory = resolve(output.dir);
       const html = await readFile(resolve(directory, 'index.html'), 'utf8');
-      await Promise.all([...publicPaths.filter((path) => path !== '/'), '/admin'].map((path) =>
-        writeFile(resolve(directory, `${path.slice(1)}.html`), withPageMetadata(html, path)),
-      ));
+      await Promise.all([...publicPaths.filter((path) => path !== '/'), '/admin'].map(async (path) => {
+        const destination = resolve(directory, `${path.slice(1)}.html`);
+        await mkdir(dirname(destination), { recursive: true });
+        await writeFile(destination, withPageMetadata(html, path));
+      }));
     },
   };
 }

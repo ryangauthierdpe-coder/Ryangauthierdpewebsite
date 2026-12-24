@@ -1,0 +1,104 @@
+export const certificates = {
+  asel: 'Initial Private Pilot — Airplane Single-Engine Land',
+  amel: 'Initial Private Pilot — Airplane Multiengine Land',
+  class: 'Additional Airplane Class Rating',
+  category: 'Additional Aircraft Category Rating',
+} as const;
+export const trainingPaths = { part61: 'Part 61', part141: 'Part 141', unsure: 'Other / Unsure' } as const;
+export const appointmentTypes = {
+  initial: 'Initial Practical Test',
+  retest: 'Retest Following a Notice of Disapproval',
+  continuation: 'Continuation Following a Letter of Discontinuance',
+} as const;
+
+export type Rating = 'private-pilot' | 'instrument' | 'commercial';
+export type Status = 'reviewed' | 'na';
+export type Progress = {
+  certificate: keyof typeof certificates;
+  training: keyof typeof trainingPaths;
+  appointment: keyof typeof appointmentTypes;
+  date: string;
+  statuses: Record<string, Status>;
+  fields: Record<string, string>;
+  rows: Record<string, string[]>;
+  collapsed: Record<string, boolean>;
+};
+export const VERSION = 1;
+export const REVISION = '2026-12-24';
+export const emptyProgress = (): Progress => ({ certificate: 'asel', training: 'part61', appointment: 'initial', date: '', statuses: {}, fields: {}, rows: {}, collapsed: {} });
+export const storageKey = (rating: Rating) => `dperyan.preparation.${rating}.v${VERSION}`;
+export const portable = (rating: Rating, progress: Progress) => ({ format: 'dperyan-preparation', rating, version: VERSION, progress });
+
+function object(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function record<T>(raw: unknown, valid: (value: unknown) => value is T): Record<string, T> | null {
+  if (!object(raw)) return null;
+  const entries = Object.entries(raw);
+  if (entries.length > 3500 || entries.some(([key, value]) => key.length > 260 || !/^[\w.:-]+$/.test(key) || ['__proto__', 'constructor', 'prototype'].includes(key) || !valid(value))) return null;
+  return Object.fromEntries(entries) as Record<string, T>;
+}
+const matches = <T extends object>(choices: T, value: unknown): value is keyof T =>
+  typeof value === 'string' && Object.prototype.hasOwnProperty.call(choices, value);
+
+export function readPortable(raw: string, rating: Rating): Progress | null {
+  if (raw.length > 1_000_000) return null;
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (!object(data) || data.format !== 'dperyan-preparation' || data.rating !== rating || data.version !== VERSION || !object(data.progress)) return null;
+    const { certificate, training, appointment, date, statuses, fields, rows, collapsed } = data.progress;
+    if (!matches(certificates, certificate) || !matches(trainingPaths, training) || !matches(appointmentTypes, appointment) ||
+      typeof date !== 'string' || (date !== '' && !dateParts(date))) return null;
+    const validStatuses = record(statuses, (v): v is Status => v === 'reviewed' || v === 'na');
+    const validFields = record(fields, (v): v is string => typeof v === 'string' && v.length <= 2500);
+    const validRows = record(rows, (v): v is string[] => Array.isArray(v) && v.length <= 60 && new Set(v).size === v.length && v.every(x => typeof x === 'string' && /^[a-z0-9-]{1,60}$/.test(x)));
+    const validCollapsed = record(collapsed, (v): v is boolean => typeof v === 'boolean');
+    if (!validStatuses || !validFields || !validRows || !validCollapsed) return null;
+    return { certificate, training, appointment, date, statuses: validStatuses, fields: validFields, rows: validRows, collapsed: validCollapsed };
+  } catch {
+    return null;
+  }
+}
+
+export function dateParts(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const dt = new Date(`${value}T00:00:00Z`);
+  if (!Number.isFinite(dt.valueOf()) || dt.toISOString().slice(0, 10) !== value) return null;
+  return { dt, month: dt.getUTCFullYear() * 12 + dt.getUTCMonth() };
+}
+const ymd = (dt: Date) => dt.toISOString().slice(0, 10);
+const pretty = (dt: Date) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(dt);
+export function addDays(value: string, days: number) {
+  const start = dateParts(value);
+  return start && ymd(new Date(start.dt.valueOf() + days * 86_400_000));
+}
+export function endOfMonthAfter(value: string, months: number) {
+  const start = dateParts(value);
+  return start && ymd(new Date(Date.UTC(start.dt.getUTCFullYear(), start.dt.getUTCMonth() + months + 1, 0)));
+}
+export function dateReminder(start: string, target: string, interval: number, mode: 'expiry' | 'days' | 'training') {
+  if (!dateParts(start)) return 'Enter the source date for a comparison.';
+  if (mode === 'training') {
+    const first = dateParts(start)!;
+    const last = dateParts(target);
+    if (!last) return 'Enter the applicable application or test date above to compare calendar months.';
+    const delta = last.month - first.month;
+    if (delta === 0) return 'Same calendar month. Verify how the rule applies to your actual training and application or test dates with your instructor.';
+    return delta > 0 && delta <= interval ? 'Entered date is within the preceding two calendar months. Verify the underlying training and records.' : 'Entered date is outside the preceding two calendar months. Verify before relying on the training.';
+  }
+  const deadline = (mode === 'days' ? addDays(start, interval) : endOfMonthAfter(start, interval))!;
+  const timing = !dateParts(target) ? '' : target < start ? ' The planned date precedes the source date; verify both entries.' :
+    target <= deadline ? ' The planned date is within this date window.' : ' The planned date is after this date window.';
+  return `Calculated ${mode === 'days' ? `${interval}-day date` : 'month-end date'}: ${pretty(dateParts(deadline)!.dt)}.${timing}`;
+}
+
+export function downloadFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}

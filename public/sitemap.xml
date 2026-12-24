@@ -28,6 +28,9 @@
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
+  <url><loc>https://dperyan.com/preparation/private-pilot</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://dperyan.com/preparation/instrument</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://dperyan.com/preparation/commercial</loc><lastmod>2026-12-24</lastmod></url>
 
   <url>
     <loc>https://dperyan.com/references</loc>

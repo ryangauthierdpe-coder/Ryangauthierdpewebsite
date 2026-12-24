@@ -3,6 +3,7 @@ import { isValidElement, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ENDORSEMENTS_AC } from '../official-references';
 import { RETEST_POLICY } from '../retest-policy';
+import { PRACTICAL_TEST_PAYMENT, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION } from './preparation-shared';
 import { HelpCircle, ChevronDown, BookOpen, ChevronRight, AlertCircle } from 'lucide-react';
 
 interface FAQItem {
@@ -338,7 +339,7 @@ export function FAQPage() {
         },
         {
           question: "What methods of payment do you accept?",
-          answer: "Cash (preferred) or Certified Cashier's Check. Credit cards or Personal Checks are NOT accepted."
+          answer: PRACTICAL_TEST_PAYMENT
         }
       ]
     },
@@ -460,7 +461,7 @@ export function FAQPage() {
                   </li>
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-2 font-bold">•</span>
-                    <span><strong>Student Pilot Certificate</strong></span>
+                    <span><strong>Pilot Certificate:</strong> Bring your original student or other applicable FAA pilot certificate.</span>
                   </li>
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-2 font-bold">•</span>
@@ -468,7 +469,7 @@ export function FAQPage() {
                   </li>
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-2 font-bold">•</span>
-                    <span><strong>Knowledge Test Report:</strong> Original AKTR</span>
+                    <span><strong>Knowledge Test Report:</strong> Bring the passing report when required.</span>
                   </li>
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-2 font-bold">•</span>
@@ -480,11 +481,11 @@ export function FAQPage() {
                   </li>
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-2 font-bold">•</span>
-                    <span><strong>Application ID:</strong> Your IACRA FTN</span>
+                    <span><strong>IACRA:</strong> Have both your FAA Tracking Number (FTN) and application ID available.</span>
                   </li>
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-2 font-bold">•</span>
-                    <span><strong>Payment:</strong> Cash (preferred) or Certified Cashier's Check</span>
+                    <span><strong>Payment:</strong> {PRACTICAL_TEST_PAYMENT}</span>
                   </li>
                 </ul>
               </div>
@@ -525,12 +526,12 @@ export function FAQPage() {
                     <div>
                       <span className="font-semibold">Logbooks tabbed for the most recent:</span>
                       <ul className="ml-4 mt-1 space-y-1 text-sm">
-                        <li>• Annual Inspection: Within the last 12 calendar months</li>
-                        <li>• VOR Check: Within the last 30 days (for IFR)</li>
-                        <li>• 100-Hour Inspection: If the aircraft is operated for hire</li>
-                        <li>• Transponder: Inspection within the last 24 calendar months</li>
+                        <li>• Annual inspection or applicable alternative inspection program</li>
+                        <li>• VOR check: Within the last 30 days when using VOR under IFR</li>
+                        <li>• 100-hour inspection: When § 91.409(b) applies; a checkride alone does not trigger it</li>
+                        <li>• Transponder: Inspection within the last 24 calendar months when applicable</li>
                         <li>• ELT: Inspection and battery replacement status</li>
-                        <li>• Pitot-Static System: Inspection within the last 24 calendar months (for IFR)</li>
+                        <li>• Altimeter, static and altitude reporting system: Applicable inspection within the last 24 calendar months for IFR</li>
                       </ul>
                     </div>
                   </li>
@@ -624,7 +625,7 @@ export function FAQPage() {
       items: [
         {
           question: "How long does the oral portion take?",
-          answer: "Typically 1.5–3 hours."
+          answer: `${PRIVATE_GROUND_DURATION} for an initial Private Pilot test. The duration varies with the rating and conditions.`
         },
         {
           question: "Is the oral exam based on memorization?",
@@ -652,7 +653,7 @@ export function FAQPage() {
       items: [
         {
           question: "How long is the flight test?",
-          answer: "Typically 1.5–2.0 hours."
+          answer: `${PRIVATE_FLIGHT_DURATION} for an initial Private Pilot test. The duration varies with the rating, aircraft and conditions.`
         },
         {
           question: "What tolerances must I meet?",

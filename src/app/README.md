@@ -139,7 +139,8 @@ GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY=your_private_key
 ├── components/
 │   ├── home-page.tsx             # Home page with services
 │   ├── about-page.tsx            # About Ryan Gauthier
-│   ├── preparation-page.tsx      # Checkride prep guide
+│   ├── preparation-center.tsx    # Preparation hub and rating guide routes
+│   ├── preparation-workspace.tsx # Shared local-only checklist workspace
 │   ├── references-page.tsx       # Aviation resources
 │   ├── schedule-page.tsx         # Booking calendar & form
 │   ├── admin-page.tsx            # Admin dashboard

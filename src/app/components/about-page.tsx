@@ -110,17 +110,13 @@ export function AboutPage() {
     <section aria-labelledby="about-approach" className={`${siteWidth} ${sectionSpace}`}>
       <p className={eyebrow}>The examiner’s perspective</p>
       <h2 id="about-approach" className={`${heading} mt-2`}>My Approach to Practical Testing</h2>
-      <div className="mt-6 grid items-start gap-8 md:mt-8 md:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:gap-16">
+      <div className="mt-6 max-w-3xl md:mt-8">
         <div className={prose}>
           <p>“A practical test is a snapshot of your abilities on a particular day. My goal is to create an environment where you feel comfortable, at ease, and able to perform at your best, allowing that snapshot to accurately reflect where you are in your development as a pilot.”</p>
           <p>I recognize the significant investment of time, effort, and dedication that goes into preparing for a practical test. My responsibility is to conduct a fair, consistent, and objective evaluation in accordance with the applicable Airman Certification Standards, while treating every applicant with professionalism and respect.</p>
           <p>Perfection is not the expectation. Demonstrating sound judgment, effectively managing risk, recognizing and correcting errors, and maintaining safe aircraft operation are fundamental qualities of a proficient pilot.</p>
           <p>A practical test is an important milestone, not the conclusion of one's aviation education. Regardless of the outcome, I hope every applicant walks away with valuable perspective and a renewed commitment to continued learning, proficiency, and aviation safety.</p>
         </div>
-        <blockquote className="border-l-2 border-emerald-700 bg-[#edf2ec] px-5 py-6 sm:px-7 lg:px-8 lg:py-9">
-          <p className="font-display text-2xl leading-snug tracking-[-.025em] text-[#0f2034] lg:text-3xl">“A practical test is a snapshot of your abilities on a particular day.”</p>
-          <footer className="mt-4 text-sm font-semibold text-emerald-900">— Ryan Gauthier</footer>
-        </blockquote>
       </div>
     </section>
 

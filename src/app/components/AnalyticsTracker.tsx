@@ -6,6 +6,7 @@ export function AnalyticsTracker() {
   const location = useLocation();
 
   useEffect(() => {
+    if (location.pathname.startsWith('/preparation/')) return;
     // Track page view whenever the location changes
     track('pageview', {
       path: location.pathname,

@@ -16,8 +16,20 @@ const publicPages = {
     description: `View availability and request an appointment with Ryan Gauthier. ${EXAMINER_LOCATION}`,
   },
   '/preparation': {
-    title: `Checkride Preparation | ${SITE_NAME}`,
-    description: 'Prepare for your FAA practical test with applicant, aircraft, and documentation checklists and arrival information for Westerly State Airport.',
+    title: `Preparation Center | ${SITE_NAME}`,
+    description: 'Choose a Private Pilot, Instrument Rating, or Commercial Pilot checklist. Review practical test preparation and find shared arrival information.',
+  },
+  '/preparation/private-pilot': {
+    title: `Private Pilot Checkride Preparation | ${SITE_NAME}`,
+    description: 'An interactive Private Pilot checkride guide with eligibility, aeronautical experience, endorsements, aircraft maintenance, and flight-planning worksheets.',
+  },
+  '/preparation/instrument': {
+    title: `Instrument Rating Pre-Test Checklist | ${SITE_NAME}`,
+    description: 'Review the Instrument Rating applicant and CFI checklist and applicable FAA standards for your practical test.',
+  },
+  '/preparation/commercial': {
+    title: `Commercial Pilot Pre-Test Checklist | ${SITE_NAME}`,
+    description: 'Review the Commercial Pilot applicant and CFI checklist and applicable FAA standards for your practical test.',
   },
   '/references': {
     title: `FAA References and Pilot Resources | ${SITE_NAME}`,
