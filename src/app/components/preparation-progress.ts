@@ -29,6 +29,20 @@ export const emptyProgress = (): Progress => ({ certificate: 'asel', training: '
 export const storageKey = (rating: Rating) => `dperyan.preparation.${rating}.v${VERSION}`;
 export const portable = (rating: Rating, progress: Progress) => ({ format: 'dperyan-preparation', rating, version: VERSION, progress });
 
+// Keep the existing item IDs and backup schema so earlier reviews and worksheet
+// values restore as-is. Surface prior ACS codes in the consolidated field.
+function restoreKnowledge(fields: Record<string, string>, rows: Record<string, string[]>, statuses: Record<string, Status>) {
+  const ids = rows.knowledge ?? [];
+  if (!ids.length || fields['knowledge.codes-migrated'] === 'yes') return;
+  const codes = [...new Set(ids.map(id => fields[`knowledge.${id}.0`]?.trim()).filter(Boolean))];
+  if (fields['knowledge.codes'] === undefined && codes.length) fields['knowledge.codes'] = codes.join('\n').slice(0, 2500);
+  const review = 'endorsements.a-2-knowledge-test-deficiencies';
+  if (!statuses[review] && ids.every(id => fields[`knowledge.${id}.0`]?.trim() && fields[`knowledge.${id}.review`] === 'yes' && fields[`knowledge.${id}.endorsement`] === 'yes')) {
+    statuses[review] = 'reviewed';
+  }
+  fields['knowledge.codes-migrated'] = 'yes';
+}
+
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -54,6 +68,7 @@ export function readPortable(raw: string, rating: Rating): Progress | null {
     const validRows = record(rows, (v): v is string[] => Array.isArray(v) && v.length <= 60 && new Set(v).size === v.length && v.every(x => typeof x === 'string' && /^[a-z0-9-]{1,60}$/.test(x)));
     const validCollapsed = record(collapsed, (v): v is boolean => typeof v === 'boolean');
     if (!validStatuses || !validFields || !validRows || !validCollapsed) return null;
+    if (rating === 'private-pilot') restoreKnowledge(validFields, validRows, validStatuses);
     return { certificate, training, appointment, date, statuses: validStatuses, fields: validFields, rows: validRows, collapsed: validCollapsed };
   } catch {
     return null;

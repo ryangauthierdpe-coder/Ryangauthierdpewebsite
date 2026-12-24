@@ -6,7 +6,7 @@ export type Pathway = 'asel' | 'amel' | 'initial' | 'part141' | 'class' | 'categ
 type Item = readonly [subject: string, description?: string];
 type Reference = readonly [label: string, href: string];
 export type Block =
-  | { kind: 'checks'; items: Item[]; logbook?: boolean; optional?: boolean }
+  | { kind: 'checks'; items: Item[]; optional?: boolean }
   | { kind: 'notes' | 'observations'; items: Item[] }
   | { kind: 'text' | 'callout'; text: string }
   | { kind: 'links'; links: Reference[] }
@@ -18,14 +18,13 @@ type Group = { title?: string; only?: Pathway[]; blocks: Block[] };
 export type GuideSection = { id: string; title: string; short: string; only?: Pathway[]; groups: Group[] };
 
 const checks = (...items: Item[]): Block => ({ kind: 'checks', items });
-const endorsements = (...items: Item[]): Block => ({ kind: 'checks', items, logbook: true, optional: true });
+const endorsements = (...items: Item[]): Block => ({ kind: 'checks', items, optional: true });
 const notes = (...items: Item[]): Block => ({ kind: 'notes', items });
 const observations = (...items: Item[]): Block => ({ kind: 'observations', items });
 const text = (value: string): Block => ({ kind: 'text', text: value });
 const callout = (value: string): Block => ({ kind: 'callout', text: value });
 const group = (title: string | undefined, ...blocks: Block[]): Group => ({ title, blocks });
 const conditional = (only: Pathway[], title: string, ...blocks: Block[]): Group => ({ title, only, blocks });
-const fields = (labels: string[], notes = false): Block => ({ kind: 'fields', labels, notes });
 const refs = (...links: Reference[]): Block => ({ kind: 'links', links });
 const cfr = (section: string, label = `§ ${section}`): Reference => [label, `https://www.ecfr.gov/current/title-14/section-${section}`];
 const rules = (...sections: string[]): Reference[] => sections.map(section => cfr(section));
@@ -184,7 +183,7 @@ export const guideSections: GuideSection[] = [
     group('Practical Test Eligibility Endorsements — As applicable', endorsements(
       ['A.36 — Aeronautical knowledge test', '§§ 61.35(a)(1), 61.103(d) and 61.105. Verify the applicable endorsement authorizing the knowledge test.'],
       ['A.1 — Practical test prerequisites', '§ 61.39(a)(6)(i) and (ii). Verify the required preparation training was received and logged within the two calendar months preceding the month of application, and the applicant was found prepared. Separately, § 61.109(a)(4) or (b)(4) requires three hours of practical test preparation training in the applicable airplane class within the preceding two calendar months from the month of the test when that initial Part 61 training requirement applies. Verify both windows after rescheduling.'],
-      ['A.2 — Knowledge test deficiencies', '§ 61.39(a)(6)(iii), as applicable. Verify the instructor addressed and endorsed the deficient knowledge areas.'],
+      ['A.2 — Knowledge test deficiencies', '§ 61.39(a)(6)(iii), as applicable. Confirm you reviewed the deficient knowledge areas with your instructor and obtained the appropriate endorsement.'],
     ), { kind: 'reminders', topic: 'training' }, { kind: 'knowledge' }),
     conditional(['initial'], 'Initial Private Pilot flight proficiency', endorsements(
       ['A.37 — Private Pilot flight proficiency and practical test', '§§ 61.103(f), 61.107(b) and 61.109. Verify completion of applicable training, experience and preparation for the category and class sought.'],
@@ -209,7 +208,7 @@ export const guideSections: GuideSection[] = [
     group('Aircraft-Specific and Conditional Endorsements', endorsements(
       ['Aircraft-specific endorsements/PIC authorization', 'Applicable § 61.31 endorsements for category/class, complex, high-performance, pressurized aircraft or tailwheel operations, based on the aircraft and who will act as PIC.'],
       ['Other endorsements', 'Any required by the specific certification pathway or certificate limitations.'],
-    ), fields(['Instructor review date'], true), observations(['Missing signatures or referrals', 'Confirm that each underlying entry and endorsement supports the exact activity, pathway and date. Checking a box does not issue or replace an endorsement.']), refs(digest)),
+    ), observations(['Missing signatures or referrals', 'Confirm that each underlying entry and endorsement supports the exact activity, pathway and date. Checking a box does not issue or replace an endorsement.']), refs(digest)),
   ] },
   { id: 'airworthiness', title: 'Aircraft Airworthiness and Maintenance', short: 'Aircraft & maintenance', groups: [
     group(undefined, text('Provide a suitable, airworthy aircraft capable of performing the required ACS tasks under § 61.45.')),
@@ -363,16 +362,8 @@ export const guideSections: GuideSection[] = [
   ] },
   { id: 'final-review', title: 'Final Applicant and Instructor Review', short: 'Final review', groups: [
     group(undefined, checks(
-      ['Certification pathway and IACRA', 'Correct application, signed recommendation and relevant information.'],
-      ['Aeronautical experience', 'All applicable requirements verified against supporting entries.'],
-      ['Knowledge test', 'Current and applicable, when required.'],
-      ['Endorsements', 'Complete and valid.'],
-      ['Pilot documentation', 'Certificate, identification and medical qualification verified.'],
-      ['Aircraft airworthiness', 'Suitable aircraft, current inspections and accessible maintenance records.'],
-      ['Flight planning', 'Assigned scenario and actual checkride calculations completed.'],
-      ['Special documentation', 'Applicable graduation, retest or continuation records available.'],
-      ['Readiness', 'Prepared to demonstrate safe, independent decision-making.'],
-    ), fields(['Review date'], true),
+      ['Final review', 'Review any outstanding items with your instructor. Confirm your application, supporting records and any pathway-specific documents are in order, and that your aircraft and flight planning are prepared for test day.'],
+    ),
     callout('This is a personal preparation and verification tool, not a regulatory endorsement or guarantee of eligibility. You do not need to submit this checklist to me.'),
     text('If you or your instructor have eligibility or documentation questions, I welcome you to reach out in advance. This resource is intended to help you arrive confident and prepared.')),
   ] },

@@ -16,23 +16,31 @@ export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: s
     const original = originalInputs[index];
     const output = document.createElement('span');
     if (original.dataset.review !== undefined || original.type === 'checkbox') {
-      const value = original instanceof HTMLInputElement && original.type === 'checkbox' ? (original.checked ? 'Verified' : '') :
-        original.value === 'reviewed' ? 'Reviewed' : original.value === 'na' ? 'Not applicable' : '';
       output.className = 'print-status';
-      output.textContent = completed ? value || 'Not reviewed' : '[  ]';
+      output.textContent = completed && original.hasAttribute('data-na') ? '[N/A]' :
+        completed && original instanceof HTMLInputElement && original.checked ? '[X]' : '[  ]';
     } else {
       output.className = 'print-field-value';
-      output.textContent = completed && original.value ? original.value : '_______________________';
+      if (completed && original.value.trim()) output.dataset.entered = '';
+      if (original.closest('.pp-compact-field')) output.classList.add('print-compact-value');
+      output.textContent = output.hasAttribute('data-entered') ? original.value :
+        original.closest('td') ? '________' : '_______________________';
     }
     element.replaceWith(output);
   });
   content.querySelectorAll('[data-print-exclude]').forEach(node => node.remove());
+  content.querySelectorAll('.pp-table-head').forEach(node => node.classList.remove('sr-only'));
   if (!completed) content.querySelectorAll('[data-result], [data-repeat-value]').forEach(node => node.remove());
   content.querySelectorAll<HTMLElement>('[data-blank-template]').forEach(node => {
     if (completed && node.parentElement?.querySelector('[data-repeat-value]')) node.remove();
     else node.hidden = false;
   });
   if (mode !== 'all') content.querySelectorAll('[data-inactive]').forEach(node => node.remove());
+  [...content.querySelectorAll<HTMLElement>('[data-print-if-filled]')].reverse().forEach(node => {
+    if (!node.querySelector('[data-entered]')) { node.remove(); return; }
+    node.querySelectorAll('.pp-field').forEach(field => { if (!field.querySelector('[data-entered]')) field.remove(); });
+    if (node instanceof HTMLDetailsElement) node.open = true;
+  });
   content.querySelectorAll<HTMLElement>('[data-inactive], [data-folded], [data-print-only]').forEach(node => { node.hidden = false; });
   if (mode === 'day') {
     content.querySelectorAll('[data-section]').forEach(node => {
@@ -73,6 +81,16 @@ const styles = `
   .print-field-value { display: block; white-space: pre-wrap; font-size: 10pt; }
   .print-status { font-weight: bold; margin-right: .07in; }
   .pp-checks .print-status { display: inline-block; }
+  .pp-table { border-collapse: collapse; width: 100%; margin: .08in 0; }
+  .pp-table-head { display: table-header-group; }
+  .pp-table tr { break-inside: avoid; }
+  .pp-table td, .pp-table th { border-bottom: .5pt solid #999; padding: .055in .06in; vertical-align: top; text-align: left; }
+  .pp-table tbody th { font-weight: normal; }
+  .pp-table td .pp-field { display: block; width: auto; margin: 0 0 .045in; }
+  .pp-table td .pp-field span:first-child { font-size: 9pt; }
+  .pp-table .print-status { white-space: nowrap; }
+  .pp-table .print-compact-value { display: inline; }
+  .pp-table .sr-only { display: none; }
   .pp-callout { border-left: 1.5pt solid #000; padding: .04in .1in; }
   .print-url { font-size: 9pt; overflow-wrap: anywhere; }
   a { color: black; }
@@ -129,9 +147,15 @@ function textBlocks(root: HTMLElement) {
   };
   function visit(node: Node) {
     if (node.nodeType === Node.TEXT_NODE) { carry += node.textContent ?? ''; return; }
-    if (!(node instanceof HTMLElement) || node.hidden) return;
+    if (!(node instanceof HTMLElement) || node.hidden || node.classList.contains('sr-only')) return;
+    if (node instanceof HTMLTableRowElement) {
+      push();
+      const cells = [...node.cells].map(cell => cell.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      blocks.push({ text: cells.join('  |  '), level: 0 });
+      return;
+    }
     const title = /^H[1-6]$/.test(node.tagName);
-    const block = /^(SECTION|ARTICLE|HEADER|DIV|P|LI|LABEL|UL|OL|H[1-6])$/.test(node.tagName) || node.classList.contains('print-field-value');
+    const block = /^(SECTION|ARTICLE|HEADER|DIV|P|LI|UL|OL|H[1-6]|SUMMARY)$/.test(node.tagName) || node.classList.contains('print-field-value');
     if (block) push();
     [...node.childNodes].forEach(visit);
     if (block) push(title ? Number(node.tagName[1]) : 0);
