@@ -49,8 +49,8 @@ export function HomePage() {
     <ContactModal isOpen={Boolean(contactSubject)} onClose={() => setContactSubject('')} subject={contactSubject} />
     <section aria-labelledby="hero-name" className="relative isolate overflow-hidden border-b border-slate-800 bg-[#0b192b] text-white">
       <div aria-hidden="true" className="absolute inset-0 -z-10">
-        <ImageWithFallback src={heroImage} alt="" fetchPriority="high" width="1080" height="720" className="size-full object-cover object-[50%_35%]" />
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(7,18,34,.04)_0%,rgba(7,18,34,.19)_17%,rgba(9,22,39,.88)_43%,#0b192b_87%)] md:bg-[linear-gradient(90deg,#0b192b_0%,rgba(11,25,43,.96)_18%,rgba(11,25,43,.82)_36%,rgba(11,25,43,.30)_59%,rgba(11,25,43,.06)_100%)]" />
+        <ImageWithFallback src={heroImage} alt="" fetchPriority="high" width="1080" height="720" className="size-full object-cover object-[50%_35%] md:brightness-110" />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(7,18,34,.04)_0%,rgba(7,18,34,.19)_17%,rgba(9,22,39,.88)_43%,#0b192b_87%)] md:bg-[linear-gradient(90deg,#0b192b_0%,rgba(11,25,43,.96)_18%,rgba(11,25,43,.84)_36%,rgba(11,25,43,.23)_63%,transparent_100%)]" />
         <div className="absolute inset-0 hidden bg-[linear-gradient(0deg,rgba(7,18,34,.50),transparent_30%)] md:block" />
       </div>
       <div className={`${siteWidth} flex min-h-[34rem] items-end pb-10 pt-40 sm:pb-12 md:min-h-[33rem] md:items-center md:py-16 lg:min-h-[36rem]`}>

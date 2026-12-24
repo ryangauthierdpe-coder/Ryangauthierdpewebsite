@@ -4,7 +4,7 @@ import { ChatBox } from './chat-box';
 import { ArrowRight, CalendarCheck, ChevronDown, Menu, X } from 'lucide-react';
 import { PageLoading, primaryLink, siteWidth } from './site-ui';
 import { AnalyticsTracker } from './AnalyticsTracker';
-import { EXAMINER_LOCATION, getPublicPage, SITE_NAME } from '../site-metadata';
+import { getPublicPage, SITE_NAME } from '../site-metadata';
 
 const resourceLinks = [['FAQ','/faq'], ['FAA References','/references'], ['Debrief Digest','/debrief-digest']];
 const navLink = 'flex min-h-11 items-center gap-1 rounded-md px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-emerald-300';
@@ -146,7 +146,7 @@ export function Root() {
 
       <footer className="border-t border-white/10 bg-[#0f2034] text-slate-200">
         <div className={`${siteWidth} grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]`}>
-          <div><p className="font-display text-xl text-white">Ryan Gauthier, DPE</p><p className="mt-3 text-sm leading-relaxed">FAA Designated Pilot Examiner · Boston FSDO: EA-61<br />58 Airport Road, Westerly, RI 02891</p><p className="mt-2 max-w-[38ch] text-sm leading-relaxed">{EXAMINER_LOCATION}</p></div>
+          <div><p className="font-display text-xl text-white">Ryan Gauthier, DPE</p><p className="mt-3 text-sm leading-relaxed">FAA Designated Pilot Examiner · Boston FSDO: EA-61<br />58 Airport Road, Westerly, RI 02891</p><p className="mt-2 text-sm leading-relaxed">Based at Westerly State Airport (WST).</p></div>
           <div><p className="font-semibold text-white">Contact</p><a href="tel:+18609123283" className="flex min-h-11 items-center text-sm underline">860-912-3283</a><a href="mailto:RyanGauthierDPE@gmail.com" className="flex min-h-11 items-center break-all text-sm underline">RyanGauthierDPE@gmail.com</a></div>
           <nav aria-label="Footer navigation"><p className="font-semibold text-white">Plan your appointment</p><div className="grid grid-cols-2 gap-x-3">{[['Schedule','/schedule'],['Services','/#services-section'],['Preparation','/preparation'],...resourceLinks].map(([label,path]) => <Link to={path} onClick={handleNavigation} key={path} className="flex min-h-11 items-center text-sm underline">{label}</Link>)}</div></nav>
         </div>
