@@ -1,20 +1,16 @@
-import { isValidElement, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { digestObservations, digestThemes, ratings } from './digest-observations';
 import { PageHeading, readingWidth, textLink } from './site-ui';
 
-function plainText(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(plainText).join(' ');
-  if (isValidElement<{ children?: ReactNode }>(node)) return plainText(node.props.children);
-  return '';
-}
-
 const indexedThemes = digestThemes.map(([id, title]) => ({ id, title, observations: digestObservations
   .filter(item => item.theme === id)
-  .map(item => ({ ...item, searchable: `${title} ${item.title} ${item.rating} ${item.id.replace(/-/g, ' ')} ${plainText(item.body)}`.toLowerCase() })) }));
+  .map(item => ({ ...item, searchable: [
+    title, item.title, ...item.ratings, item.id.replace(/-/g, ' '), item.notes.observation,
+    item.notes.focus, ...item.notes.references.map(reference => reference.label), ...item.notes.sources.map(source => source.name),
+  ].join(' ').toLowerCase() })) }));
 const choices = ['All', ...ratings] as const;
-const editorialCopy = 'space-y-3 text-base leading-relaxed text-slate-700 [&_a]:text-emerald-800 [&_a]:underline [&_a]:underline-offset-4 [&_div+div]:mt-3 [&_div>p+p]:mt-3 [&_strong]:text-slate-900 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ul_ul]:mt-2 [&_ul_ul]:list-[circle]';
+const referenceLink = `${textLink} min-w-0 break-words py-2`;
 
 export function DebriefDigestPage() {
   const [query, setQuery] = useState('');
@@ -22,7 +18,8 @@ export function DebriefDigestPage() {
   const { hash } = useLocation();
   const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const results = indexedThemes.map(theme => ({ ...theme, observations: theme.observations.filter(item =>
-    (rating === 'All' || item.rating === rating) && terms.every(term => item.searchable.includes(term)),
+    (rating === 'All' || item.ratings.some(label => label === rating || (rating !== 'General' && label === 'General'))) &&
+    terms.every(term => item.searchable.includes(term)),
   ) })).filter(theme => theme.observations.length);
   const total = results.reduce((count, theme) => count + theme.observations.length, 0);
 
@@ -30,7 +27,7 @@ export function DebriefDigestPage() {
     const id = (window.location.hash || hash).slice(1);
     if (!id || (!digestObservations.some(item => item.id === id) && !digestThemes.some(([theme]) => theme === id))) return;
     const target = document.getElementById(id);
-    if (target?.hidden) {
+    if (target?.closest('[hidden]')) {
       setQuery('');
       setRating('All');
     }
@@ -56,7 +53,7 @@ export function DebriefDigestPage() {
       <PageHeading eyebrow="Examiner’s notebook" title="Debrief Digest" description="An examiner's perspective on recurring checkride challenges." />
       <div className={`${readingWidth} py-7 sm:py-10`}>
         <p className="max-w-[68ch] text-base leading-relaxed text-slate-700">
-          These anonymous observations from recent practical tests are meant to supplement your preparation and start a conversation with your instructor. They don’t replace the current <Link to="/references" className="font-semibold text-emerald-800 underline underline-offset-4">Airman Certification Standards</Link> or provide a comprehensive list of test requirements.
+          These anonymous observations and shared examiner insights are meant to supplement your preparation and start a conversation with your instructor. They don’t replace the current <Link to="/references" className="font-semibold text-emerald-800 underline underline-offset-4">Airman Certification Standards</Link>, establish new requirements, or provide a comprehensive study guide.
         </p>
         <div className="mt-6 space-y-4 border-y border-stone-200 py-4">
           <fieldset>
@@ -88,10 +85,23 @@ export function DebriefDigestPage() {
                 return <article key={item.id} id={item.id} hidden={!result?.observations.includes(item)} aria-labelledby={`${item.id}-heading`} className="scroll-mt-20 border-t border-stone-200 py-5 sm:py-6">
                   <h3 id={`${item.id}-heading`} className="font-display text-lg leading-snug text-slate-950 sm:text-xl">{item.title}</h3>
                   <div className="mb-3 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className="rounded bg-[#edeae0] px-2 py-0.5 text-xs font-semibold text-slate-800">{item.rating}</span>
+                    {item.ratings.map(label => <span key={label} className="rounded bg-[#edeae0] px-2 py-0.5 text-xs font-semibold text-slate-800">{label === 'General' ? 'All ratings' : label}</span>)}
                     {item.added && age >= 0 && age < 90 * 86400000 && <span className="text-xs font-semibold text-emerald-800">Recently added · <time dateTime={item.added}>{new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(item.added))}</time></span>}
                   </div>
-                  <div className={editorialCopy}>{item.body}</div>
+                  <dl className="space-y-3 text-base leading-relaxed text-slate-700">
+                    <div><dt className="inline font-semibold text-slate-950">Observation:</dt> <dd className="inline">{item.notes.observation}</dd></div>
+                    <div><dt className="inline font-semibold text-slate-950">What to focus on:</dt> <dd className="inline">{item.notes.focus}</dd></div>
+                    <div>
+                      <dt className="text-sm font-semibold text-slate-950">References</dt>
+                      <dd><ul className="flex flex-wrap gap-x-4">{item.notes.references.map(reference => <li key={reference.href} className="min-w-0"><a className={referenceLink} href={reference.href}>{reference.label}</a></li>)}</ul></dd>
+                    </div>
+                    {item.notes.sources.length > 0 && <div className="text-sm">
+                      <dt className="inline font-semibold text-slate-950">Shared examiner insight:</dt>{' '}
+                      <dd className="inline">{item.notes.sources.map((source, index) => <span key={source.name}>
+                        {index > 0 && '; '}{source.href ? <a className={referenceLink} href={source.href}>{source.name}</a> : <>{source.name} (source link pending)</>}
+                      </span>)}</dd>
+                    </div>}
+                  </dl>
                 </article>;
               })}
             </section>;

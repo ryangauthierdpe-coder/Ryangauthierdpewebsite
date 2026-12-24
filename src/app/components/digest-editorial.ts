@@ -1,0 +1,275 @@
+import { ACS_DIRECTORY, COMMERCIAL_ACS, ENDORSEMENTS_AC, INSTRUMENT_ACS, PRIVATE_ACS } from '../official-references';
+
+type Reference = { label: string; href: string };
+type Source = { name: string; href?: string };
+export type Notes = { observation: string; focus: string; references: readonly Reference[]; sources: readonly Source[] };
+
+const site = 'https://www.faa.gov';
+const handbook = `${site}/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation`;
+const aim = (chapter: number, section: number): Reference => ({ label: `AIM ${chapter}-${section}`, href: `${site}/air_traffic/publications/atpubs/aim_html/chap${chapter}_section_${section}.html` });
+const phak = (chapter: number, slug: string): Reference => ({ label: `PHAK ch. ${chapter} · ${slug.replace(/-/g, ' ')}`, href: `${site}/regulationspolicies/handbooksmanuals/aviation/phak/chapter-${chapter}-${slug}` });
+const afh = (chapter: number, title: string): Reference => ({ label: `Airplane Flying Handbook ch. ${chapter} · ${title}`, href: `${handbook}/airplane_handbook/${String(chapter + 1).padStart(2, '0')}_afh_ch${chapter}.pdf` });
+const iph = { label: 'Instrument Procedures Handbook ch. 4 · Approaches', href: `${handbook}/instrument_procedures_handbook/FAA-H-8083-16B_Chapter_4.pdf` };
+const enroute = { label: 'Instrument Procedures Handbook ch. 3 · En route', href: `${handbook}/instrument_procedures_handbook/FAA-H-8083-16B_Chapter_3.pdf` };
+const rule = (section: string): Reference => {
+  const part = Number(section.split('.')[0]);
+  const subchapter = part === 14 ? 'B' : part === 43 ? 'C' : part === 61 ? 'D' : 'F';
+  return { label: `14 CFR § ${section}`, href: `https://www.ecfr.gov/current/title-14/chapter-I/subchapter-${subchapter}/part-${part}/section-${section}` };
+};
+const regulation = (...sections: string[]) => sections.map(rule);
+const privateAcs = { label: 'Private Pilot Airplane ACS', href: PRIVATE_ACS };
+const commercialAcs = { label: 'Commercial Pilot Airplane ACS', href: COMMERCIAL_ACS };
+const instrumentAcs = { label: 'Instrument Rating Airplane ACS', href: INSTRUMENT_ACS };
+const standards = { label: 'FAA ACS directory', href: ACS_DIRECTORY };
+const endorsements = { label: 'Current AC 61-65 · Certification and endorsements', href: ENDORSEMENTS_AC };
+const adm = phak(2, 'aeronautical-decision-making');
+const systems = phak(7, 'aircraft-systems');
+const instruments = phak(8, 'flight-instruments');
+const manuals = phak(9, 'flight-manuals-and-other-documents');
+const balance = phak(10, 'weight-and-balance');
+const performance = phak(11, 'aircraft-performance');
+const weather = phak(12, 'weather-theory');
+const weatherServices = phak(13, 'aviation-weather-services');
+const airport = phak(14, 'airport-operations');
+const airspace = phak(15, 'airspace');
+const navigation = phak(16, 'navigation');
+const basic = afh(3, 'Basic flight maneuvers');
+const energy = afh(4, 'Energy management');
+const stalls = afh(5, 'Loss of control prevention and recovery');
+const ground = afh(7, 'Ground reference maneuvers');
+const landing = afh(9, 'Approaches and landings');
+const multiengine = afh(13, 'Transition to multiengine airplanes');
+const emergency = afh(18, 'Emergency procedures');
+const chart = { label: 'FAA Aeronautical Chart User’s Guide', href: `${site}/air_traffic/flight_info/aeronav/digital_products/aero_guide/` };
+const supplement = { label: 'FAA Chart Supplements', href: `${site}/air_traffic/flight_info/aeronav/digital_products/dafd/` };
+const aircraftDocs = { label: 'Aircraft POH/AFM, supplements and records · FAA document guide', href: manuals.href };
+const avionicsDocs = { label: 'Installed avionics manuals and applicable AFM supplements · FAA document guide', href: manuals.href };
+const examinerArticle = (name: string, date: string, slug: string): Source => ({
+  name, href: `https://www.aopa.org/news-and-media/all-news/${date}/flight-training-magazine/${slug}`,
+});
+const rohlfing = { name: 'Scott Rohlfing' };
+const schmelzer = examinerArticle('Bob Schmelzer', '2020/january', 'checkride-errors');
+const schmelzerAirworthiness = examinerArticle('Bob Schmelzer', '2018/july', 'checkride-airworthiness');
+const schmelzerEmergency = examinerArticle('Bob Schmelzer', '2019/september', 'checkride-simulated-emergency');
+const schmelzerStalls = examinerArticle('Bob Schmelzer', '2018/november', 'checkride-stalls');
+const hoover = examinerArticle('Natalie Bingham Hoover', '2021/may', 'checkride-roles');
+const hooverLogbook = examinerArticle('Natalie Bingham Hoover', '2023/january', 'checkride-101-logbook-entries');
+const verville = { name: 'Ed Verville' };
+const modine = { name: 'Modine Aviation', href: 'https://www.modineaviation.com/dpe_examiner_advice' };
+function notes(observation: string, focus: string, references: Reference[], ...sources: Source[]): Notes {
+  return { observation, focus, references, sources };
+}
+
+// Keys are the original public topic fragments. The page keeps them even when the title changes.
+export const revisions: Record<string, Notes> = {
+  'qualifying-general-endorsements': notes(
+    'An endorsement can look current yet apply to a different make and model. That matters when the solo flights are being used to establish eligibility, not just when deciding whether today’s solo is authorized.',
+    'Trace the solo history with your instructor. For a transition such as a Cessna 172 to a PA-28-180, check the applicable make/model knowledge and flight-training endorsements and current solo authorization before counting that experience. In AC 61-65K, the additional 90-day example (A.7) does not replace the applicable pre-solo examples A.4 and A.5. Use the current revision and verify questionable entries before the test.',
+    [...regulation('61.39', '61.87'), endorsements]),
+  'qualifying-general-night-takeoffs-and-landings': notes(
+    'A lesson that begins in daylight and ends after dark can include more qualifying night landings than night takeoffs. A logbook total can hide that difference.',
+    'For Private ASEL under § 61.109(a)(2)(ii), verify the ten night takeoffs and ten full-stop night landings, each landing involving a flight in the traffic pattern. Check the individual entries and the applicable definition of night; do not assume night currency and training use the same time window.',
+    [...regulation('61.109', '61.57'), { label: '14 CFR § 1.1 · Definitions', href: 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-A/part-1/section-1.1' }]),
+  'qualifying-general-supplemental-type-certificate-stc': notes(
+    'An installed modification can change operating limitations, performance or loading. Missing supplements or placards, a loose supplement of uncertain applicability, or weight-and-balance figures that predate the installation make it hard to establish what applies to the actual airplane.',
+    'Identify relevant STCs in the records, then locate the applicable approved supplement, required placards and current equipment and weight-and-balance records. Show what the modification changes and confirm how the aircraft’s approved documents require that information to be carried or incorporated.',
+    [...regulation('91.9'), aircraftDocs]),
+  'oral-and-ground-private-pilot-personal-minimums': notes(
+    'A written limit is useful only if it still guides the decision under pressure. If the relevant wind limit is 20 knots, treating 22 knots as close enough defeats the point of setting it ahead of time.',
+    'Write down specific weather, wind and experience-based limits, and explain which wind component or condition each one describes. Name an alternative plan before departure. Make limits more conservative when conditions or proficiency warrant it, rather than moving the line to justify the flight.',
+    [adm, privateAcs]),
+  'oral-and-ground-private-pilot-inoperative-equipment': notes(
+    'A placard alone does not establish that an airplane can be dispatched with a failed item. The answer depends on the applicable equipment rules and whether the failure creates a hazard.',
+    'Work through a real failed item using § 91.213, the aircraft documents and any applicable AD or operating rule. Identify whether an approved MEL applies. Explain who can remove or deactivate the item, when it must be placarded or recorded, and what work qualifies as pilot-performed preventive maintenance under Part 43.',
+    [...regulation('91.213', '43.3', '43.9'), { label: '14 CFR Part 43, Appendix A', href: 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-C/part-43/appendix-Appendix%20A%20to%20Part%2043' }]),
+  'oral-and-ground-private-pilot-navigation': notes(
+    'An electronic flight bag can produce a convincing route and loading result even when the aircraft, wind, fuel or loading inputs are wrong. The result is not a substitute for understanding the calculation.',
+    'Walk through one leg: wind correction, heading, groundspeed, time and fuel. Cross-check performance inputs with the POH/AFM and loading with the current aircraft weight-and-balance record. Explain how a wrong input changes the answer and do a rough independent check before relying on ForeFlight or another tool.',
+    [...regulation('91.103'), balance, performance, navigation, aircraftDocs], hoover),
+  'oral-and-ground-private-pilot-vfr-flight-plans': notes(
+    'Filing a VFR flight plan is not the same as activating it. If the plan is never activated, the pilot cannot rely on the associated overdue-flight alerting process.',
+    'With your instructor, practice filing, activating, amending and closing an actual VFR flight plan on ordinary training flights. Know who you will contact, what information to update if the flight changes, and how you will confirm closure after landing.',
+    [aim(5, 1), privateAcs]),
+  'oral-and-ground-private-pilot-pilot-controlled-lighting-pcl': notes(
+    'The frequency and operating sequence for lighting are not always the same as at your home airport. Finding out on final can leave little time to verify runway lighting or choose another option.',
+    'Use the chart and Chart Supplement before departure. Recognize the *L notation for lighting limitations, then find the correct frequency, activation sequence and any restrictions. Brief a fallback if the expected lighting is unavailable.',
+    [chart, supplement, aim(2, 1)]),
+  'oral-and-ground-private-pilot-performance-charts': notes(
+    'A POH figure is meaningful only within the assumptions behind the chart. An answer computed for a paved, dry runway or a different configuration may not apply to the planned takeoff.',
+    'Use the airplane’s charts for speed, fuel burn and takeoff or landing performance. Identify weight, temperature, pressure altitude, runway condition and configuration assumptions. Use interpolation only as supported by the chart; do not extrapolate beyond published data.',
+    [...regulation('91.103'), performance, aircraftDocs]),
+  'oral-and-ground-instrument-rating-alternate-airports': notes(
+    'An alternate that looks acceptable on a direct-route fuel estimate may not be practical after a missed approach, vectors or an approach at the alternate. Standard alternate minimums are not automatically appropriate for every procedure.',
+    'Separate the requirement to file an alternate, alternate eligibility and the fuel requirement. Check standard or published nonstandard alternate minimums, GPS equipment and procedure eligibility, and the § 91.169 conditions for an airport without an instrument approach. Estimate fuel for realistic routing and procedures, then distinguish legal reserves from the extra fuel you would actually plan.',
+    [...regulation('91.167', '91.169'), aim(1, 1), enroute, iph, aircraftDocs], rohlfing),
+  'oral-and-ground-instrument-rating-gps-navigation-systems': notes(
+    'A navigator that shows a position is not necessarily approved for the intended IFR operation. Navaid coverage and marker indications also affect what the pilot can use to verify position.',
+    'Find the installation approval and applicable supplement; explain the limits for the planned IFR operation and the approved database update and currency practices for that equipment. Check the applicable VOR service volume and altitude band, including how coverage below 14,500 feet depends on the facility and service volume. Explain where marker beacons fit on procedures that still use them.',
+    [aim(1, 1), avionicsDocs, instrumentAcs]),
+  'oral-and-ground-instrument-rating-approaches': notes(
+    'Rushed setup, an unclear plan for missed approach or circling, and assumptions about what counts as established can lead to an early descent or improvised maneuvering close to terrain.',
+    'Brief the clearance, navigation setup, NOTAMs, minimums, visual references and missed approach. Explain “established” in the context of the clearance, procedure and equipment; do not use half-scale CDI as a universal descent rule. Locate declared distances and a published VDP. A computed visual descent point can inform planning where appropriate, but cannot authorize descent or replace a published restriction. For circling, check category and speed, restrictions, protected area and expanded-area notation, and how you will respond to lost visual contact or an unsuccessful landing. Use stabilized approach criteria.',
+    [...regulation('91.175'), aim(5, 4), iph, chart, instrumentAcs], modine, rohlfing),
+  'oral-and-ground-instrument-rating-airport-lighting-equipment': notes(
+    'Expected runway lights or equipment can be missing, inoperative, or different from what the pilot pictured. That can affect approach planning, visual identification and where the aircraft may legally operate.',
+    'Identify centerline and edge lighting and any sequenced flashers from current airport and approach information. Verify NOTAMs, what visual references may be used under § 91.175 and how the transponder requirements apply to the route and airspace.',
+    [aim(2, 1), supplement, ...regulation('91.175', '91.215')]),
+  'oral-and-ground-instrument-rating-weather': notes(
+    'Freezing levels and icing graphics describe different pieces of the risk. Misreading an icing product or a METAR runway visual range group can produce a poor weather or runway decision.',
+    'Compare freezing levels, current icing products such as CIP and pilot reports with aircraft limitations. Explain supercooled large droplets and why advertised icing capabilities are not all the same. Decode runway, reported RVR and any variability in a sample METAR; distinguish runway-specific RVR from prevailing visibility.',
+    [weather, weatherServices, aircraftDocs, instrumentAcs]),
+  'oral-and-ground-instrument-rating-emergency-procedures': notes(
+    'Remembering a route or altitude mnemonic does not solve a communications failure by itself. The clearance, weather, location and timing affect what the pilot should do.',
+    'Take a sample ATC clearance and work through § 91.185 from the point of failure. Explain the VFR-conditions provision, the assigned, vectored, expected and filed routing priorities as applicable, the governing altitude, and how the clearance limit and any expected-further-clearance time affect the approach.',
+    [...regulation('91.185'), aim(6, 4), instrumentAcs], rohlfing),
+  'oral-and-ground-commercial-pilot-privileges-limitations': notes(
+    'A commercial certificate and authority to conduct a particular operation are separate questions. Holding out or providing an aircraft and pilot can change the analysis.',
+    'Compare examples with your instructor: who supplies the aircraft, who has operational control, who is being offered transportation, and whether an operating certificate or an exception applies. Use the facts of the proposed operation rather than treating a commercial certificate as blanket authority.',
+    [...regulation('61.133', '119.1'), { label: 'FAA AC 120-12A · Private carriage versus common carriage', href: `${site}/regulations_policies/advisory_circulars/index.cfm/go/document.current/documentNumber/120-12` }, commercialAcs]),
+  'oral-and-ground-commercial-pilot-aircraft-systems': notes(
+    'Knowing the names of controls is different from understanding what a control or indication means in the airplane. The effect of low oil pressure on a propeller is installation-dependent.',
+    'Explain what the throttle controls in the test airplane and how that affects the indications you monitor. Trace oil pressure and governor operation from the airplane’s diagrams and explain the likely propeller response to falling pressure without assuming every propeller moves in the same direction.',
+    [systems, aircraftDocs, commercialAcs]),
+  'oral-and-ground-commercial-pilot-high-altitude-operations': notes(
+    'Mixing up cabin altitude and aircraft altitude can obscure oxygen requirements and pressurization hazards. Knowing the name of an oxygen system does not establish its capability.',
+    'Compare § 91.211 for pressurized and unpressurized operations. Explain cabin altitude and differential pressure, how the aircraft signals a malfunction, and basic differences among continuous-flow, demand and pressure-demand oxygen equipment.',
+    [...regulation('91.211'), systems, phak(17, 'aeromedical-factors'), aircraftDocs]),
+  'flight-private-pilot-flight-deck-pre-takeoff-briefing-acs-required': notes(
+    'A rushed or generic departure briefing may leave the crew unclear about who is in command, when to interrupt, or what the pilot plans to do after a malfunction.',
+    'Agree on PIC responsibilities for the practical test. Brief restraints, doors, a low-distraction flight deck and realistic departure emergencies using the aircraft checklist. Review runway and traffic pattern, weather and personal minimums, NOTAMs, fuel and performance as applicable. Read the ACS briefing task and treat additional scenario items as good practice, not a fixed FAA script.',
+    [...regulation('61.47', '91.107'), privateAcs, aircraftDocs]),
+  'flight-private-pilot-taxiing-clearing': notes(
+    'Rushing the transition from ramp to runway or from normal flight to a maneuver can put traffic awareness behind aircraft handling.',
+    'Use the airport diagram when available, identify hold-short points, verify brakes and position controls for the wind. Avoid riding the brakes. Before a maneuver, clear the area with an appropriate scan and clearing turns consistent with the situation.',
+    [airport, afh(2, 'Ground operations'), privateAcs]),
+  'flight-private-pilot-landings-pattern-entry': notes(
+    'A familiar pattern or touchdown point is not a reason to continue when wind, spacing, altitude or energy makes the approach unsuitable.',
+    'Select a runway with wind, runway characteristics, traffic and ATC instructions in mind. Know the recommended 45° entry to downwind and appropriate alternatives such as a midfield crosswind where suitable. Maintain pattern altitude, sequence and communicate. Pick the intended touchdown point, plan energy early, use a forward slip only as appropriate for the aircraft, and go around if a safe landing is not assured.',
+    [landing, aim(4, 3), { label: 'FAA AC 90-66C · Non-towered airport operations', href: `${site}/regulations_policies/advisory_circulars/index.cfm/go/document.current/documentNumber/90-66` }, privateAcs]),
+  'flight-private-pilot-maneuvers-flight-skills': notes(
+    'Maneuvers combine accurate aircraft control with clearing, wind awareness and workload management. Fixating on a number can hide a deteriorating trend, and interpreting a tolerance out of context can produce the wrong maneuver.',
+    'Practice ground-reference maneuvers in the applicable ACS entry band of 600–1,000 ft AGL. For steep turns, maintain a steady bank and coordination with smooth inputs. Practice unusual-attitude recovery solely by reference to instruments with a view-limiting device and an instructor. For a simulated emergency descent, discuss cues such as smoke, engine fire and depressurization, then use the appropriate airspeed, configuration and checklist. The Private Airplane ACS calls for 30°–45° of bank in that task; it is not a universal setting for real emergencies.',
+    [ground, basic, emergency, privateAcs, aircraftDocs]),
+  'flight-instrument-rating-navigation-procedures': notes(
+    'A wrong VOR frequency, GPS leg, navigation source or automation mode can take the airplane off the cleared path even when the pilot knows the route.',
+    'Verify ident and frequency, active navigation source and leg, annunciations, sequencing and autopilot modes against the clearance. Practice reroutes, holds, failures, vectors to final and missed-approach activation with the installed equipment. Confirm which actions the system performs and what still requires pilot input.',
+    [aim(1, 1), aim(5, 4), instrumentAcs, avionicsDocs], modine, rohlfing),
+  'flight-instrument-rating-panel-management': notes(
+    'A failed display or instrument can leave a different set of usable indications than expected. Compass and directional gyro presentations can also lead to a wrong turn if read the same way.',
+    'Identify realistic failures for the installed panel, including glass and systems without vacuum instruments. Practice the appropriate partial-panel approach with an instructor. Compare the magnetic compass and heading display and practice setting or cross-checking heading indications using the airplane’s procedures.',
+    [instruments, instrumentAcs, aircraftDocs]),
+  'flight-instrument-rating-flight-techniques': notes(
+    'A steady heading can still produce a drifting ground track. Looking only at either one misses part of the picture when hand-flying.',
+    'Use attitude and heading to fly the aircraft, and cross-check CDI and ground track to see the effect of wind and your correction. Practice making small corrections to regain and hold the intended course without chasing the display.',
+    [navigation, instrumentAcs]),
+  'flight-instrument-rating-communication': notes(
+    'A second radio can help you hear distress calls or a call intended for your aircraft. Monitoring it can also compete with the primary frequency or add workload at the wrong moment.',
+    'Know how the installed audio panel selects and monitors receivers. Review when monitoring 121.5 is appropriate or expected, and keep the assigned frequency and aircraft control primary. Do not treat a second receiver as a universal equipment or test requirement.',
+    [aim(6, 2), avionicsDocs]),
+  'flight-commercial-pilot-emergency-procedures': notes(
+    'Using memory for an entire procedure risks missing items. Looking everything up first in a time-critical situation can also delay initial aircraft control.',
+    'Learn the aircraft-specific immediate actions for situations such as engine failure on takeoff or an engine fire during start. Use the POH/AFM checklist for follow-up and non-time-critical tasks when conditions permit. Discuss when an emergency descent is appropriate and demonstrate the power, configuration and limits specified for the airplane, rather than assuming one setup fits every case.',
+    [emergency, aircraftDocs, commercialAcs]),
+  'flight-commercial-pilot-communication-navigation': notes(
+    'A valid frequency left in standby, an unverified VOR, or the wrong NAV receiver selected can create a course error that looks like a tracking problem.',
+    'Trace an intercept from the chart or clearance through tuning, ident, active receiver and CDI source, then cross-check the resulting course. If ATIS is broadcast on a VOR, practice receiving the voice through the proper audio selection without losing track of the navigation setup.',
+    [aim(1, 1), aim(4, 1), navigation, commercialAcs]),
+  'flight-commercial-pilot-flight-techniques': notes(
+    'In slow flight and during crosswind landings, pitch, power and coordination interact. Excess yaw at low speed or arriving in a crab unsuitable for the aircraft can compromise control.',
+    'Practice coordinated pitch, power and rudder changes rather than memorizing a fixed rudder input. Manage drift and align the aircraft using a crosswind technique appropriate to the airplane and conditions. Review the limits of the specific maneuver and discontinue an unstable approach.',
+    [energy, stalls, landing, commercialAcs, aircraftDocs]),
+  'flight-commercial-pilot-instrument-management': notes(
+    'Misreading the magnetic compass or letting an unslaved directional gyro drift can build a heading error into otherwise precise navigation.',
+    'Identify whether the aircraft’s heading indication is slaved or requires manual setting. Practice comparing it with the compass in suitable flight conditions, account for compass behavior and check and reset the indication as called for by the equipment.',
+    [instruments, aircraftDocs, commercialAcs]),
+  'flight-commercial-pilot-engine-management': notes(
+    'A leaning procedure suitable for one engine, power setting or phase of flight may not be appropriate for another.',
+    'Find the manufacturer’s ground and airborne leaning procedures. Explain what indications you use and when the POH calls for a different mixture setting or technique based on power, altitude or phase of flight.',
+    [systems, aircraftDocs, commercialAcs]),
+  'oral-and-ground-private-pilot-elt-inspection-requirements': notes(
+    'Knowing that the ELT is installed does not tell you whether its inspection or battery action is current.',
+    'Locate the applicable inspection entry and explain the 12-calendar-month interval in § 91.207(d). Check the separate battery replacement or recharge criteria and any applicable exceptions rather than assuming the inspection settles both questions.',
+    [...regulation('91.207'), aircraftDocs]),
+  'oral-and-ground-private-pilot-effective-use-of-reference-materials': notes(
+    'A useful reference is one you can find and interpret in context. Searching for a memorized phrase may not answer a slightly different question.',
+    'Practice using the FAR/AIM index and table of contents. Find a rule, confirm that it applies to the scenario, and distinguish regulatory text from AIM guidance. Check the current online reference if a printed edition may be out of date.',
+    [standards, { label: 'Current 14 CFR', href: 'https://www.ecfr.gov/current/title-14' }, { label: 'Current AIM', href: `${site}/air_traffic/publications/` }]),
+  'oral-and-ground-private-pilot-weather-theory': notes(
+    'Recognizing high and low pressure symbols does not by itself explain what the pilot can expect along a route. Circulation, rising or sinking air, and moisture help explain changing conditions.',
+    'Use a surface chart and sample forecasts to explain circulation and vertical air motion around a high and a low. Relate them to cloud, visibility and precipitation possibilities, then compare your reasoning with observations rather than treating pressure alone as a forecast.',
+    [weather, weatherServices]),
+  'oral-and-ground-private-pilot-aviation-weather-advisories': notes(
+    'A weather advisory label is only useful when the pilot understands the hazard, area, altitude and valid time. Products and presentation can differ by region.',
+    'Use the current Aviation Weather Handbook to compare Sierra, Tango and Zulu hazards and criteria with the graphical products you actually use. Identify where a current advisory intersects the route and describe a realistic change to the flight rather than simply reciting the product name.',
+    [weatherServices, { label: 'FAA Aviation Weather Handbook', href: `${site}/regulationspolicies/handbooksmanuals/aviation/faa-h-8083-28b-aviation-weather-handbook` }]),
+  'flight-private-pilot-checklist-utilization': notes(
+    'A checklist used only on checkride day is not a dependable habit when workload, distraction or stress increases.',
+    'Use the aircraft’s normal checklists in ordinary training. Identify where they fit in each phase so an interruption does not leave an incomplete check unnoticed. Practice resuming deliberately instead of guessing which item was last completed.',
+    [afh(2, 'Ground operations'), aircraftDocs, privateAcs]),
+  'flight-private-pilot-fuel-management': notes(
+    'Fuel planning does not end at takeoff. Unexpected burn or missed tank changes can make the original plan unreliable.',
+    'Develop a repeatable method for checking fuel quantity and tank selection in accordance with the POH. Compare actual burn with the plan, and use a cruise check, timer or reminder where appropriate. Decide early what will trigger a route or fuel-stop change.',
+    [...regulation('91.103'), systems, aircraftDocs]),
+  'flight-private-pilot-trim-management': notes(
+    'A change in airspeed, configuration or power can leave control forces that mask a trend or add workload if trim is not revisited.',
+    'Set and hold the desired attitude with the flight controls, then trim to relieve sustained pressure. Recheck trim and coordination after configuration or power changes. Practice noticing when the aircraft needs retrimming instead of using trim as a substitute for primary control.',
+    [basic, aircraftDocs, privateAcs]),
+  'flight-private-pilot-single-pilot-resource-management-breaking-the-chain': notes(
+    'A small mistake need not become a series of mistakes. Dwelling on an earlier error can distract from aircraft control and the next decision.',
+    'In a scenario with your instructor, practice recognizing an error, making the necessary correction and deliberately returning attention to the flight. Name which task to defer or what resource to call on if workload is building. The goal is to interrupt the chain, not pretend errors never occur.',
+    [adm, privateAcs]),
+};
+
+type NewEntry = { id: string; title: string; theme: 'preparation' | 'knowledge' | 'planning' | 'flight' | 'instrument'; ratings: readonly Rating[]; notes: Notes };
+export type Rating = 'Private Pilot' | 'Instrument Rating' | 'Commercial Pilot' | 'General';
+const privateAndCommercial = ['Private Pilot', 'Commercial Pilot'] as const;
+export const additions: readonly NewEntry[] = [
+  { id: 'knowledge-test-deficiencies', title: 'Turn knowledge-test deficiencies into scenarios', theme: 'preparation', ratings: ['General'], notes: notes(
+    'Broad oral preparation can leave gaps in the subjects identified on the knowledge-test report. A memorized answer may not transfer to a different flight scenario.',
+    'Review each deficiency with your instructor and connect it to a realistic decision. Explain the principle, find the governing reference and verify the applicable instructor endorsement before the practical test.',
+    [...regulation('61.39'), standards], rohlfing, schmelzer) },
+  { id: 'aeronautical-experience-training-records', title: 'Verify training and experience in the logbook', theme: 'preparation', ratings: ['General'], notes: notes(
+    'A sufficient total time does not show that each prerequisite was met. It may not identify the correct cross-country distance, night experience, training or endorsement for the certificate or rating sought.',
+    'Use the recommending instructor’s review to match each requirement to actual ground or flight entries. Check the applicable cross-country definition and distance, training, night experience and endorsements rather than inferring eligibility from totals.',
+    [...regulation('61.1', '61.39', '61.51', '61.65', '61.109', '61.129'), endorsements], rohlfing, hooverLogbook) },
+  { id: 'maintenance-records-and-airworthiness-directives', title: 'Establish airworthiness from the actual records', theme: 'preparation', ratings: ['General'], notes: notes(
+    'Reciting inspection acronyms does not establish the status of the airplane. A recurring airworthiness directive can also have its own compliance interval.',
+    'Locate the applicable inspection entries and determine what is next due. Review the AD applicability and compliance record with the owner, operator or maintenance provider. Explain how you would confirm the next recurring action before dispatch.',
+    [...regulation('91.7', '91.409', '91.417'), { label: 'FAA Airworthiness Directives', href: `${site}/regulations_policies/airworthiness_directives` }, aircraftDocs], schmelzerAirworthiness, hoover, modine) },
+  { id: 'apply-airspace-to-a-route', title: 'Apply airspace rules to a route', theme: 'knowledge', ratings: privateAndCommercial, notes: notes(
+    'Naming an airspace class does not tell you whether a proposed route, altitude or equipment configuration works.',
+    'Trace a route on a current chart. Identify lateral and vertical boundaries, communication or clearance requirements and applicable equipment rules. Change the altitude or route and explain what would change before entering the airspace.',
+    [airspace, aim(3, 2), aim(3, 3), ...regulation('91.131', '91.215', '91.225')], schmelzer, verville) },
+  { id: 'pilotage-and-diversion', title: 'Use pilotage and make a workable diversion', theme: 'planning', ratings: privateAndCommercial, notes: notes(
+    'GPS can make it easy to lose track of visual landmarks or nearby alternatives. Distraction during a diversion can make a reasonable plan unsafe to execute.',
+    'Practice pilotage and dead reckoning without relying on the tablet. Review the Private ACS pilotage accuracy criterion (including the 3 NM distance, where applicable). For a diversion, maintain control and estimate course, groundspeed, distance, time or ETA and fuel while assessing airport suitability. Practice identifying a VOR and using the radial on a FROM indication to establish position; review course interception, tracking and lost procedures.',
+    [navigation, privateAcs, commercialAcs], schmelzer, rohlfing) },
+  { id: 'take-responsibility-for-the-flight', title: 'Make the safety decision without waiting for a prompt', theme: 'flight', ratings: ['General'], notes: notes(
+    'The presence of an examiner can make it tempting to wait for a cue. A delay during a developing traffic conflict or an unstable approach can narrow the safer options.',
+    'Agree on PIC responsibilities under § 61.47 before flight. Show the judgment expected of the pilot flying: scan, correct, avoid traffic or go around when appropriate. Maintain control and communicate your decision without waiting for the examiner to make it.',
+    [...regulation('61.47', '91.3', '91.113'), adm, standards], hoover) },
+  { id: 'simulated-engine-failure-landing-area', title: 'Plan an emergency landing you can actually reach', theme: 'flight', ratings: privateAndCommercial, notes: notes(
+    'Choosing a field is only the first step. Wind, terrain, obstacles, height and runway or field geometry can turn a promising option into an approach that will not work.',
+    'With a qualified instructor, practice maintaining control and managing glide energy while reassessing usable landing areas and planning a realistic approach. Follow aircraft-specific immediate actions and checklists when appropriate; do not let troubleshooting displace flying the airplane.',
+    [emergency, aircraftDocs, privateAcs, commercialAcs], schmelzerEmergency, rohlfing) },
+  { id: 'stall-recognition-and-recovery', title: 'Recognize and recover from a stall with coordination', theme: 'flight', ratings: privateAndCommercial, notes: notes(
+    'Premature recovery, uncoordinated inputs or abrupt control movement can miss the point of the demonstration and make recovery less predictable.',
+    'Practice recognizing the cues, managing angle of attack and using coordinated aircraft controls with an instructor. In the Private power-off task, review the stabilized descent and specified heading or bank: if assigned a turning stall, the specified bank is not to exceed 20°, with the task’s published tolerance. For power-on stalls, account for configuration, fuel imbalance and trim. Compare the Private and Commercial ACS before assuming when recovery is expected.',
+    [stalls, privateAcs, commercialAcs, aircraftDocs], schmelzerStalls) },
+  { id: 'commercial-aeronautical-experience', title: 'Document commercial-specific experience separately', theme: 'preparation', ratings: ['Commercial Pilot'], notes: notes(
+    'Meeting the total-hours threshold or holding an instrument rating does not establish that the logbook documents each commercial aeronautical experience requirement.',
+    'Review § 61.129(a) or (b) for the certificate pathway and class sought. Verify the applicable instrument training, day and night cross-country flights, night takeoffs and landings at an airport with an operating control tower, and the appropriate solo or performing-PIC-duties pathway with the recommending instructor.',
+    [...regulation('61.51', '61.129'), commercialAcs], rohlfing) },
+  { id: 'power-off-180-accuracy-approach', title: 'Adapt the power-off 180 to wind and energy', theme: 'flight', ratings: ['Commercial Pilot'], notes: notes(
+    'A pattern that works in familiar conditions can leave the airplane high, low or poorly positioned when the wind or energy state changes.',
+    'With your instructor, vary conditions and practice assessing the glide early, changing the pattern appropriately, and aiming for the selected touchdown point within the applicable ACS. Do not trade safe aircraft control for an attempt to make the point.',
+    [energy, landing, commercialAcs, aircraftDocs], rohlfing) },
+  { id: 'eights-on-pylons-pivotal-altitude', title: 'Connect groundspeed and pivotal altitude on eights on pylons', theme: 'flight', ratings: ['Commercial Pilot'], notes: notes(
+    'Confusing AGL with MSL or treating pivotal altitude as fixed can lead to a poor setup as groundspeed changes around the pylon.',
+    'Explain how groundspeed affects pivotal altitude above the pylon and relate that to terrain and the altimeter indication. Practice anticipating the wind, maintaining awareness of traffic and terrain, and prioritizing safe aircraft control throughout.',
+    [ground, commercialAcs], verville) },
+  { id: 'multiengine-directional-control-engine-identification', title: 'Maintain directional control and verify engine identification', theme: 'flight', ratings: privateAndCommercial, notes: notes(
+    'Rushing a memorized procedure can cost directional control or lead to manipulating the wrong engine’s controls.',
+    'Work with a qualified multiengine instructor within aircraft limitations. Prioritize aircraft control, accurately identify and verify the affected engine, and use the aircraft-specific procedure before manipulating critical engine controls. Review the ACS tasks for the multiengine class sought.',
+    [multiengine, aircraftDocs, privateAcs, commercialAcs], verville) },
+];

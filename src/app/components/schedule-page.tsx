@@ -139,6 +139,11 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
         <button type="button" className={`${button} mt-3 border border-emerald-700 bg-white text-emerald-900`} onClick={() => { selectDate(first.day); if (!followUp) setTime(first.slots[0].label); }}>
           {followUp ? 'Use this preferred date' : 'Select earliest appointment'}
         </button>
+        {admin && <div className="mt-4 border-t border-emerald-200 pt-3 text-sm">
+          <p className="font-semibold">Need an earlier appointment?</p>
+          <p className="mt-1">If your administrative service is time-sensitive, an earlier appointment may be available. Message Ryan directly to request expedited processing, and he’ll do his best to accommodate you.</p>
+          <a className={textLink} href={`mailto:RyanGauthierDPE@gmail.com?subject=${encodeURIComponent(`Expedited processing request — ${service.name}`)}`}>Email Ryan about expedited processing</a>
+        </div>}
       </> : <p className="mt-2">No dates are available in the current booking window. Check again later or <a className="underline" href="mailto:RyanGauthierDPE@gmail.com">contact Ryan</a>.</p>}
       <button type="button" className={`${button} block pl-0 underline disabled:opacity-60`} disabled={availability === 'loading'} onClick={reload}>Refresh availability</button>
     </section>

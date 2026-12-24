@@ -3,16 +3,14 @@ import { Link } from 'react-router';
 import { ArrowRight, CalendarCheck, ClipboardCheck, Plane, Plus } from 'lucide-react';
 import { ContactModal } from './contact-modal';
 import { ImageWithFallback } from './figma/ImageWithFallback';
-import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
+import { secondaryLink, siteWidth, textLink } from './site-ui';
 import { BAE_SERVICES } from '../supabase/functions/server/bae-services';
 import { SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
 import { RETEST_POLICY } from '../retest-policy';
-import { EXAMINER_LOCATION } from '../site-metadata';
-import heroImage from '../../../assets/dpe-hero.webp';
+import heroImage from '../../../assets/dpe-runway-hero.webp';
 import examinerImage from '../../../assets/dpe-examiner.webp';
-import logo from '../../../assets/d0ddd2463241120a30a55bfb7d41b4a075838de5.png';
+import logo from '../../../assets/dpe-winged-emblem.webp';
 
-const stats = [['20,000+', 'Total flight hours'], ['10,000+', 'Dual instruction hours'], ['23+', 'Years of experience']];
 const steps = [
   { title: 'Choose your service', description: 'Compare practical tests and administrative services, including fees and appointment options.', icon: Plane, href: '/#services-section' },
   { title: 'Request an appointment', description: 'See live availability and send a request. Wait for written confirmation before making plans.', icon: CalendarCheck, href: '/schedule' },
@@ -49,28 +47,25 @@ export function HomePage() {
   const [contactSubject, setContactSubject] = useState('');
   return <div className="bg-[#faf9f5] text-slate-900">
     <ContactModal isOpen={Boolean(contactSubject)} onClose={() => setContactSubject('')} subject={contactSubject} />
-    <section className="border-b border-slate-800 bg-[#0f2034] text-white">
-      <div className={`${siteWidth} grid items-center gap-6 py-7 sm:gap-8 sm:py-10 md:grid-cols-[1.1fr_1fr] lg:gap-10 lg:py-14`}>
-        <div className="min-w-0">
-          <ImageWithFallback src={logo} alt="Ryan Gauthier DPE winged emblem" className="-ml-2 h-auto w-[7.25rem] object-contain lg:w-32" width="128" height="85" />
-          <p className="mt-2 text-sm font-semibold text-emerald-200">Boston FSDO: EA-61</p>
-          <h1 className="mt-2 max-w-xl text-balance font-display text-[clamp(1.85rem,4.2vw,3.35rem)] leading-[1.14] tracking-tight">FAA Practical Tests and Administrative Services</h1>
-          <p className="mt-4 font-semibold text-white sm:text-lg">Ryan Gauthier · FAA Designated Pilot Examiner</p>
-          <p className="mt-2 max-w-lg text-sm leading-relaxed text-slate-200 sm:text-base">{EXAMINER_LOCATION}</p>
-          <div className="mt-5 flex flex-wrap gap-2.5 sm:mt-6">
-            <Link to="/schedule" className={primaryLink}>Check Availability <ArrowRight aria-hidden="true" size={18} /></Link>
-            <Link to="/preparation" className="inline-flex min-h-11 items-center rounded-md px-2 py-2.5 text-sm font-semibold text-white underline decoration-slate-400 underline-offset-4 hover:decoration-white">Prepare for Your Checkride</Link>
-          </div>
-        </div>
-        <figure className="relative aspect-[16/9] min-w-0 overflow-hidden rounded-lg bg-slate-800 md:aspect-[5/6] lg:aspect-[6/5]">
-          <ImageWithFallback src={heroImage} alt="Flight instruments in an aircraft cockpit" fetchPriority="high" className="h-full w-full object-cover object-[50%_48%]" />
-        </figure>
+    <section aria-labelledby="hero-name" className="relative isolate overflow-hidden border-b border-slate-800 bg-[#0b192b] text-white">
+      <div aria-hidden="true" className="absolute inset-0 -z-10">
+        <ImageWithFallback src={heroImage} alt="" fetchPriority="high" width="1080" height="720" className="size-full object-cover object-[50%_35%]" />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(7,18,34,.04)_0%,rgba(7,18,34,.19)_17%,rgba(9,22,39,.88)_43%,#0b192b_87%)] md:bg-[linear-gradient(90deg,#0b192b_0%,rgba(11,25,43,.96)_18%,rgba(11,25,43,.82)_36%,rgba(11,25,43,.30)_59%,rgba(11,25,43,.06)_100%)]" />
+        <div className="absolute inset-0 hidden bg-[linear-gradient(0deg,rgba(7,18,34,.50),transparent_30%)] md:block" />
       </div>
-    </section>
-    <section aria-label="Examiner experience" className="border-b border-stone-200 bg-white">
-      <dl className={`${siteWidth} grid grid-cols-3 divide-x divide-stone-200 py-3 sm:py-5`}>
-        {stats.map(([value,label]) => <div key={label} className="grid content-start gap-1 px-1 py-2 text-center sm:px-3"><dt className="row-start-2 text-sm leading-snug text-slate-700">{label}</dt><dd className="row-start-1 font-display text-[clamp(1rem,3vw,1.5rem)] text-emerald-900">{value}</dd></div>)}
-      </dl>
+      <div className={`${siteWidth} flex min-h-[34rem] items-end pb-10 pt-40 sm:pb-12 md:min-h-[33rem] md:items-center md:py-16 lg:min-h-[36rem]`}>
+        <div className="w-full max-w-[41rem]">
+          <ImageWithFallback src={logo} alt="Ryan Gauthier DPE winged emblem" width="536" height="173" className="mb-5 h-auto w-36 drop-shadow-[0_5px_13px_rgba(0,0,0,.48)] sm:mb-6 sm:w-44 lg:w-48" />
+          <h1 id="hero-name" className="font-display text-[clamp(2.1rem,7.7vw,4.75rem)] leading-[1.08] tracking-[-.055em] text-[#fbf8f0]">Ryan Gauthier</h1>
+          <p className="mt-3 text-lg font-medium leading-snug text-white sm:text-2xl">FAA Designated Pilot Examiner</p>
+          <p className="mt-2 text-sm font-semibold tracking-wide text-emerald-200">Boston FSDO · EA-61</p>
+          <div className="mt-6 flex flex-wrap gap-2.5 md:mt-8">
+            <Link to="/schedule" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#fbf8f0] px-4 py-2.5 text-sm font-semibold text-[#0b192b] hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200">Check Availability <ArrowRight aria-hidden="true" size={18} /></Link>
+            <Link to="/preparation" className="inline-flex min-h-11 items-center justify-center rounded-md border border-slate-400 bg-[#0b192b]/65 px-4 py-2.5 text-sm font-semibold text-white hover:border-white hover:bg-[#0b192b] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200">Prepare for Your Checkride</Link>
+          </div>
+          <p className="mt-5 max-w-[37rem] text-sm leading-relaxed text-slate-200 md:mt-6">Based at Westerly State Airport (WST).</p>
+        </div>
+      </div>
     </section>
     <section className={`${siteWidth} py-12 sm:py-16`}>
       <p className="text-sm font-semibold text-emerald-800">From scheduling to test day</p>
@@ -83,7 +78,7 @@ export function HomePage() {
     </section>
     <section id="services-section" className="scroll-mt-20 border-y border-stone-200 bg-[#f2f0e9]">
       <div className={`${siteWidth} space-y-9 py-12 sm:py-16`}>
-        <div><p className="text-sm font-semibold text-emerald-800">Services & fees</p><h2 className="mt-2 font-display text-3xl text-slate-950">Practical tests</h2><p className="mt-3 max-w-2xl text-slate-700">Choose your certificate or rating to see available appointments. For a practical test away from WST, contact Ryan to discuss arrangements.</p></div>
+        <div><p className="text-sm font-semibold text-emerald-800">Services & fees</p><h2 className="mt-2 font-display text-3xl text-slate-950">Practical tests</h2><p className="mt-3 max-w-2xl text-slate-700">Choose your certificate or rating to see available appointments.</p></div>
         <div className="grid items-stretch gap-4 md:grid-cols-3">{SERVICE_GROUPS.slice(0,3).map(({label,items}) => <article key={label} className="rounded-lg border border-stone-200 bg-white p-5">
           <h3 className="font-display text-xl">{label.replace(' Certificate','')}</h3><ul className="mt-4 divide-y divide-stone-200">{items.map(service => <li key={service.id}>
             <Link to={`/schedule?service=${service.id}`} className="flex min-h-14 items-center justify-between gap-3 py-3 text-sm font-semibold text-slate-800 hover:text-emerald-900 hover:underline"><span>{shortName(service.name)}<span className="block font-normal text-slate-600">{practicalReferences[service.id]}</span></span><span className="flex shrink-0 items-center gap-2 text-emerald-800">{'fee' in service ? currency(service.fee) : 'On review'}<ArrowRight size={15} aria-hidden="true"/></span></Link>
