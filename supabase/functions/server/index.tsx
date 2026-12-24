@@ -3,7 +3,7 @@ import { cors } from "npm:hono/cors";
 import { logger } from "npm:hono/logger";
 import * as kv from "./kv_store.tsx";
 import { getGoogleAccessToken } from "./google-auth.tsx";
-import { BAE_SERVICES, getBaeService, type BaeService } from "./bae-services.ts";
+import { BAE_SERVICES, getBaeService } from "./bae-services.ts";
 import { availableSlots, bookingDays, bookingRange, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, isDate } from "./scheduling.ts";
 import { combinedBusy, confirmationProblem } from "./live-availability.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -39,9 +39,15 @@ const SERVICE_TYPE_LABELS: { [key: string]: string } = {
   'atp': 'ATP Limitation Removals',
 };
 
-function formatBaeEmailDetails(service: BaeService) {
-  return `<strong>Processing Fee:</strong> $${service.fee}<br>
-    <strong>Appointment Options:</strong> ${service.appointment}${service.note ? `<br>${service.note}` : ''}`;
+function formatAdministrativeEmailDetails(serviceId: string, storedFee?: unknown) {
+  const fee = getService(serviceId)?.fee;
+  if (!isAdministrative(serviceId) || fee === undefined) return '';
+
+  const savedAmount = typeof storedFee === 'string' ? storedFee.trim().replace(/^\$\s*/, '') : '';
+  const amount = savedAmount || fee.toLocaleString('en-US');
+  const bae = getBaeService(serviceId);
+  return `<strong>Processing fee:</strong> $${escapeHtml(amount)}${bae ?
+    `<br><strong>Appointment Options:</strong> ${bae.appointment}${bae.note ? `<br>${bae.note}` : ''}` : ''}`;
 }
 
 // Administrative service types — no flight, so no arrival/prepare/weather in confirmation emails
@@ -464,6 +470,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
 
       const serviceTypeLabel = SERVICE_TYPE_LABELS[booking.serviceType] || booking.serviceType;
 
+      const pricingDetails = formatAdministrativeEmailDetails(booking.serviceType, booking.examFee);
       const applicantEmailHtml = `
         <p>Dear ${escapeHtml(booking.name)},</p>
         <p>Thank you for submitting your ${admin ? 'administrative service' : 'practical test appointment'} request. This email confirms receipt only; your appointment is not confirmed.</p>
@@ -478,7 +485,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
           ${booking.iacraFtn ? `<strong>IACRA FTN:</strong> ${escapeHtml(booking.iacraFtn)}<br>` : ''}
           ${booking.aircraftMakeModel ? `<strong>Aircraft Make/Model:</strong> ${escapeHtml(booking.aircraftMakeModel)}<br>` : ''}
           <strong>Service Type:</strong> ${serviceTypeLabel}<br>
-          ${baeService ? `${formatBaeEmailDetails(baeService)}<br>` : ''}
+          ${pricingDetails ? `${pricingDetails}<br>` : ''}
           <strong>Requested Date:</strong> ${formattedDate}<br>
           <strong>Requested Time:</strong> ${booking.selectedTime}
         </p>
@@ -945,7 +952,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
 
         // Generate Google Calendar URL
         const calendarUrl = generateGoogleCalendarUrlForEmail(updatedBooking, formattedDate, serviceTypeLabel);
-        const baeService = getBaeService(updatedBooking.serviceType);
+        const pricingDetails = formatAdministrativeEmailDetails(updatedBooking.serviceType, updatedBooking.examFee);
 
         const confirmationEmailHtml = `
           <p>Dear ${updatedBooking.name},</p>
@@ -959,7 +966,7 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
             <strong>Time:</strong> ${updatedBooking.selectedTime}<br>
             <strong>Location:</strong> ${locationForEmail}<br>
             <strong>Service Type:</strong> ${serviceTypeLabel}${updatedBooking.retestCertType ? `<br><strong>Retest For:</strong> ${updatedBooking.retestCertType}` : ''}<br>
-            ${baeService ? formatBaeEmailDetails(baeService) : `<strong>Exam Fee:</strong> $${updatedBooking.examFee || 'TBD'}`}
+            ${pricingDetails || `<strong>Exam Fee:</strong> $${updatedBooking.examFee || 'TBD'}`}
           </p>
 
           <div style=\"text-align: center; margin: 20px 0;\">

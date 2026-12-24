@@ -30,15 +30,17 @@ Professional website for Ryan Gauthier, Designated Pilot Examiner (DPE) at Weste
 - Private Pilot - Airplane Single Engine Land (ASEL): **$850**
 
 ### Administrative Functions
-- Foreign Pilot: **$250**
-- Military Competency: **$250**
-- Flight Instructor Recent Experience / Renewal: **$150**
-- Ground Instructor: **$150**
+- Foreign Pilot
+- Military Competency
+- Flight Instructor Recent Experience / Renewal
+- Ground Instructor
 - Basic Administrative Functions:
-  - Second-in-Command (SIC) Type Rating — **$250**, In Person
-  - Supervised Operating Experience (SOE) Limitation Removal — **$250**, In Person / Remote Available. Remote appointments may be accommodated when the application is processed through IACRA and all applicable FAA requirements for the use of Remote Technology are satisfied.
-  - Remote Pilot Certificate (per §§ 107.61 and 107.63) — **$150**, In Person
-  - Night Flight Limitation Removal (per § 61.110) — **$150**, In Person
+  - Second-in-Command (SIC) Type Rating — In Person
+  - Supervised Operating Experience (SOE) Limitation Removal — In Person / Remote Available. Remote appointments may be accommodated when the application is processed through IACRA and all applicable FAA requirements for the use of Remote Technology are satisfied.
+  - Remote Pilot Certificate (per §§ 107.61 and 107.63) — In Person
+  - Night Flight Limitation Removal (per § 61.110) — In Person
+
+The website and booking service use the [shared administrative fee schedule](../../supabase/functions/server/bae-services.ts).
 
 ## Contact Information
 

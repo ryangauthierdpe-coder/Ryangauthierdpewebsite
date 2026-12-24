@@ -5,6 +5,7 @@ import { EmailConfirmationModal } from './email-confirmation-modal';
 import { BookingEditForm } from './booking-edit-form';
 import { BaeServiceDetails } from './bae-service-details';
 import { BAE_SERVICES, getBaeService } from '../supabase/functions/server/bae-services';
+import { getService, isAdministrative } from '../supabase/functions/server/scheduling';
 
 interface HistoryEntry {
   timestamp: string;
@@ -206,8 +207,8 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
   };
 
   const getServiceTypeLabel = (serviceType: string) => {
-    const baeService = getBaeService(serviceType);
-    if (baeService) return `${baeService.name} ($${baeService.fee})`;
+    const administrative = isAdministrative(serviceType) ? getService(serviceType) : undefined;
+    if (administrative?.fee !== undefined) return `${administrative.name} ($${administrative.fee.toLocaleString('en-US')})`;
 
     const labels: { [key: string]: string } = {
       'pp-initial-asel': 'Private Pilot - Airplane Single Engine Land (ASEL) - §61.109(a) ($950)',
@@ -226,10 +227,6 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
       'checkride-cpasel': 'Commercial Pilot - ASEL ($1,000)', // Legacy
       'checkride-cpamel': 'Commercial Pilot - ASEL ($1,000)', // Legacy
       'checkride': 'Private Pilot ASEL Checkride ($850)', // Legacy support
-      'foreign': 'Foreign Pilot ($400)',
-      'military': 'Military Competency ($250)',
-      'cfi-renewal': 'Flight Instructor Recent Experience / Renewal ($150)',
-      'ground-instructor': 'Ground Instructor ($150)',
       'atp': 'ATP Limitation Removals ($150)',
     };
     return labels[serviceType] || serviceType;

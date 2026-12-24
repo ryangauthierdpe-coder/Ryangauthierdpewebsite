@@ -1,4 +1,4 @@
-import { BAE_SERVICES } from './bae-services.ts';
+import { ADMINISTRATIVE_FEES, BAE_SERVICES } from './bae-services.ts';
 
 export const ZONE = 'America/New_York';
 const clock = new Intl.DateTimeFormat('en-CA', {
@@ -26,10 +26,10 @@ export const SERVICE_GROUPS = [
     { id: 'continuation', name: 'Continuation After Discontinuance' },
   ] },
   { label: 'Administrative Functions', items: [
-    { id: 'foreign', name: 'Foreign Pilot', fee: 400, hours: 1 },
-    { id: 'military', name: 'Military Competency', fee: 250, hours: 1, remote: true },
-    { id: 'cfi-renewal', name: 'Flight Instructor Recent Experience / Renewal', fee: 150, hours: 1, remote: true },
-    { id: 'ground-instructor', name: 'Ground Instructor', fee: 150, hours: 1, remote: true },
+    { id: 'foreign', name: 'Foreign Pilot', fee: ADMINISTRATIVE_FEES.foreign, hours: 1 },
+    { id: 'military', name: 'Military Competency', fee: ADMINISTRATIVE_FEES.military, hours: 1, remote: true },
+    { id: 'cfi-renewal', name: 'Flight Instructor Recent Experience / Renewal', fee: ADMINISTRATIVE_FEES['cfi-renewal'], hours: 1, remote: true },
+    { id: 'ground-instructor', name: 'Ground Instructor', fee: ADMINISTRATIVE_FEES['ground-instructor'], hours: 1, remote: true },
     ...BAE_SERVICES.map(({ id, name, fee }) => ({ id, name, fee, hours: 1, remote: id === 'soe' })),
   ] },
 ] satisfies { label: string; items: Service[] }[];

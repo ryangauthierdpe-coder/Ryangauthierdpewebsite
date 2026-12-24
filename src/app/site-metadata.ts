@@ -8,8 +8,8 @@ const publicPages = {
     description: `FAA practical tests and administrative certification services. ${EXAMINER_LOCATION}`,
   },
   '/about': {
-    title: `About Your Examiner | ${SITE_NAME}`,
-    description: `Meet FAA Designated Pilot Examiner Ryan Gauthier. ${EXAMINER_LOCATION}`,
+    title: 'About Ryan Gauthier | FAA Designated Pilot Examiner',
+    description: 'Meet Ryan Gauthier, FAA Designated Pilot Examiner, charter pilot, and flight instructor. Learn about his 20,000+ flight hours, approach to checkrides, and applicant resources.',
   },
   '/schedule': {
     title: `Schedule a Checkride or Appointment | ${SITE_NAME}`,

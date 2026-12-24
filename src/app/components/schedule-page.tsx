@@ -103,6 +103,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   const delay = notice && <aside role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"><strong className="block">Current response notice</strong>{notice}</aside>;
   if (submitted) return <div className="space-y-4">{delay}<section className={`${panel} text-emerald-950`} role="status">
     <CheckCircle aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-700" /><h2 className="mb-3 text-2xl font-bold">Request Submitted</h2>
+    {admin && service?.fee !== undefined && <p className="mb-3"><strong>{service.name} processing fee:</strong> ${service.fee.toLocaleString('en-US')}</p>}
     <p>Your appointment is not confirmed. Please wait for written confirmation from Ryan before making travel or logistical arrangements.</p>
     {!notice && <p className="mt-3">If you don’t receive confirmation within 24 hours, email <a className="underline" href="mailto:RyanGauthierDPE@gmail.com">Ryan</a> to follow up.</p>}
   </section></div>;

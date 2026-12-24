@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Link } from 'react-router';
-import { COMMERCIAL_ACS, ENDORSEMENTS_AC, INSTRUMENT_ACS, PART_61, PRIVATE_ACS } from '../official-references';
+import { COMMERCIAL_ACS, ENDORSEMENTS_AC, INSTRUMENT_ACS, PART_61 } from '../official-references';
+import { PrivatePilotGuide } from './private-pilot-guide';
 import { secondaryLink, textLink } from './site-ui';
 
 const general = [
@@ -11,9 +12,6 @@ const general = [
 ];
 
 const ratings = [
-  { id: 'private-pilot', title: 'Private Pilot', acs: PRIVATE_ACS, items: [
-    'Use the Private Pilot Airplane ACS to review the knowledge, risk management, and skill areas for the class you are seeking.',
-  ] },
   { id: 'instrument-rating', title: 'Instrument Rating', acs: INSTRUMENT_ACS, items: [
     'Use FAA-S-ACS-8C to review the Instrument Rating task areas, including IFR planning, flight by reference to instruments, and instrument procedures.',
   ] },
@@ -58,10 +56,12 @@ export function PreparationChecklists() {
   return <div className="mb-7 space-y-2">
     <h2 className="text-2xl text-slate-950 sm:text-3xl">Preparation by Certificate or Rating</h2>
     <nav aria-label="Jump to a preparation checklist" className="flex flex-wrap gap-x-5">
+      <a className={textLink} href="#private-pilot">Private Pilot</a>
       {ratings.map(rating => <a key={rating.id} className={textLink} href={`#${rating.id}`}>{rating.title}</a>)}
       <Link className={textLink} to="/faq">FAQ</Link>
       <Link className={textLink} to="/references">FAA References</Link>
     </nav>
+    <PrivatePilotGuide />
     {ratings.map(rating => <RatingChecklist key={rating.id} rating={rating} />)}
   </div>;
 }

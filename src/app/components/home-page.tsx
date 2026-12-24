@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, CalendarCheck, ClipboardCheck, Plane, Plus } from 'lucide-react';
+import { ArrowRight, CalendarCheck, ChevronDown, ClipboardCheck, Plane, Plus } from 'lucide-react';
 import { ContactModal } from './contact-modal';
+import { adminChecklists } from './admin-checklist-content';
+import { AdminServiceChecklist } from './admin-service-checklist';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { secondaryLink, siteWidth, textLink } from './site-ui';
 import { BAE_SERVICES } from '../supabase/functions/server/bae-services';
@@ -33,6 +35,18 @@ const adminNotes: Record<string, string[]> = {
   ],
   "ground-instructor": [
     "Issuance of a ground instructor certificate for the basic, advanced, or instrument ratings, as per § 61.213."
+  ],
+  "sic": [
+    "Addition of an aircraft type rating limited to second-in-command privileges to an FAA pilot certificate under 14 CFR § 61.55."
+  ],
+  "soe": [
+    "Removal of the supervised operating experience limitation from an aircraft type rating issued under 14 CFR § 61.64(f)(2), after the pilot documents the experience required by § 61.64(g)."
+  ],
+  "remote": [
+    "Initial issuance of an FAA Remote Pilot Certificate with a small unmanned aircraft systems rating under 14 CFR §§ 107.61 and 107.63. This appointment is for eligible Part 61 pilots using the initial training pathway."
+  ],
+  "night": [
+    "Removal of the “Night Flying Prohibited” limitation from an FAA pilot certificate under 14 CFR § 61.110 after the pilot documents completion of the applicable night flight training."
   ]
 };
 const cancellationGrounds = ["Missing or incomplete training documentation", "Training requirements not satisfied", "Pre-existing aircraft airworthiness discrepancies", "Experience requirements not met", "Eligibility requirements not met"];
@@ -91,17 +105,28 @@ export function HomePage() {
         <div><h2 className="font-display text-3xl">Administrative services</h2><p className="mt-3 max-w-2xl text-slate-700">Remote Technology is available only for eligible services, subject to applicable FAA requirements and IACRA processing.</p></div>
         <div className="divide-y divide-stone-200 overflow-hidden rounded-lg border border-stone-200 bg-white">
           <div className="hidden grid-cols-[2fr_1fr_auto] items-center gap-5 bg-[#f7f5ef] px-5 py-3 text-sm font-semibold md:grid"><span>Service</span><span>Appointment options</span><span>Processing fee</span></div>
-          {SERVICE_GROUPS[4].items.map(service => <details key={service.id} className="group">
+          {SERVICE_GROUPS[4].items.map(service => {
+            const checklist = adminChecklists[service.id];
+            const bae = BAE_SERVICES.find(item => item.id === service.id);
+            const fee = 'fee' in service ? currency(service.fee) : 'On review';
+            return <details key={service.id} className="group">
             <summary className="grid cursor-pointer list-none gap-2 px-5 py-4 hover:bg-stone-50 md:grid-cols-[2fr_1fr_auto] md:items-center md:gap-5 [&::-webkit-details-marker]:hidden">
-              <span className="flex gap-2 font-semibold"><Plus className="mt-1 shrink-0 text-emerald-800 group-open:rotate-45" size={16} aria-hidden="true" />{service.name}</span>
-              <span className="text-sm text-slate-700">{BAE_SERVICES.find(item => item.id === service.id)?.appointment ?? ('remote' in service && service.remote ? 'In person or RT eligible' : 'In person')}</span><span className="font-semibold text-emerald-900">{'fee' in service ? currency(service.fee) : 'On review'}</span>
+              <span className="flex gap-2 font-semibold">
+                {checklist ? <ChevronDown className="mt-1 shrink-0 text-emerald-800 group-open:rotate-180" size={16} aria-hidden="true" /> : <Plus className="mt-1 shrink-0 text-emerald-800 group-open:rotate-45" size={16} aria-hidden="true" />}
+                <span>{service.name}{checklist && <span className="mt-1 block text-sm font-medium text-emerald-800 underline underline-offset-4">View requirements &amp; checklist</span>}</span>
+              </span>
+              <span className="text-sm text-slate-700">{bae?.appointment ?? ('remote' in service && service.remote ? 'In person or RT eligible' : 'In person')}</span><span className="font-semibold text-emerald-900">{fee}</span>
             </summary>
             <div className="space-y-3 px-5 pb-5 text-sm leading-relaxed text-slate-700 md:pl-11">
-              {adminNotes[service.id]?.map(note => <p key={note}>{note}</p>)}
-              {BAE_SERVICES.find(item => item.id === service.id)?.note && <p>{BAE_SERVICES.find(item => item.id === service.id)?.note}</p>}
-              <div className="flex flex-wrap gap-3"><Link className={secondaryLink} to={`/schedule?service=${service.id}`}>Check availability</Link><button type="button" onClick={() => setContactSubject(`${service.name} Inquiry`)} className={textLink}>Contact Ryan</button></div>
+              <div className="max-w-3xl space-y-3">
+                {adminNotes[service.id]?.map(note => <p key={note}>{note}</p>)}
+                {bae?.note && <p>{bae.note}</p>}
+              </div>
+              {checklist && <AdminServiceChecklist checklist={checklist} fee={fee} serviceId={service.id} />}
+              <div className="flex flex-wrap gap-3">{!checklist && <Link className={secondaryLink} to={`/schedule?service=${service.id}`}>Check availability</Link>}<button type="button" onClick={() => setContactSubject(`${service.name} Inquiry`)} className={textLink}>Contact Ryan</button></div>
             </div>
-          </details>)}
+          </details>;
+          })}
         </div>
         <p className="text-sm text-slate-700">Need a service not listed? <a className={textLink} href="https://designee.faa.gov/designeeLocator">Find an examiner in the FAA Designee Locator</a>.</p>
       </div>
