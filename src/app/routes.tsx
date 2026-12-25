@@ -18,6 +18,7 @@ export const router = createBrowserRouter([
       { index: true, Component: HomePage },
       { path: "about", lazy: async () => ({ Component: (await import('./components/about-page')).AboutPage }) },
       { path: "schedule", lazy: async () => ({ Component: (await import('./components/schedule-page')).SchedulePage }) },
+      { path: "appointment-proposal", lazy: async () => ({ Component: (await import('./components/appointment-proposal-page')).AppointmentProposalPage }) },
       { path: "preparation", lazy: async () => ({ Component: (await import('./components/preparation-center')).PreparationCenter }) },
       { path: "preparation/private-pilot", lazy: async () => ({ Component: (await import('./components/preparation-center')).PrivatePreparationPage }) },
       { path: "preparation/instrument", lazy: async () => ({ Component: (await import('./components/preparation-center')).InstrumentPreparationPage }) },

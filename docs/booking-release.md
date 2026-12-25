@@ -1,5 +1,7 @@
 # Booking release and communication plan
 
+For the alternate-location, Zoom, and notification-reliability release, also follow the [appointment operations review and deployment guide](appointment-operations-release.md). The older Phase 3 design below remains a proposal, not a scheduler.
+
 ## Checks that do not need account access
 
 - `pnpm exec tsc --noEmit` checks all browser application and build configuration code. The two `_redirects/main.tsx` files are raw hosting directives, not TypeScript; their contents are unchanged. The non-runtime pasted example and the Supabase Deno mirror are not browser compilation roots. The service catalog and scheduling modules imported by the browser still get checked.

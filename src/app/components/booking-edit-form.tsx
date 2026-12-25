@@ -1,4 +1,6 @@
 import { CheckCircle } from 'lucide-react';
+import { getService } from '../supabase/functions/server/scheduling';
+import { ZOOM_LOCATION } from '../appointment-policy';
 
 interface BookingEditFormProps {
   editingBookingData: any;
@@ -39,9 +41,6 @@ export function BookingEditForm({
   getServiceTypeLabel,
   getRetestCertificationLabel
 }: BookingEditFormProps) {
-  const WST_LOCATION = 'Westerly State Airport (WST) - 56 Airport Road, Westerly, RI 02891';
-  const GON_LOCATION = 'Groton/New London Airport (GON) - 155 Tower Avenue, Groton, CT 06340';
-
   return (
     <div className="space-y-4">
       <div className="bg-blue-50 border-l-4 border-blue-500 p-4 mb-4">
@@ -101,41 +100,18 @@ export function BookingEditForm({
           </div>
         </div>
 
-        <div className="md:col-span-2">
-          <label className="block text-sm font-semibold text-gray-600 mb-1">Location</label>
-          <select
-            value={
-              editingBookingData.location === WST_LOCATION ? 'WST' :
-              editingBookingData.location === GON_LOCATION ? 'GON' :
-              'MANUAL'
-            }
-            onChange={(e) => {
-              const value = e.target.value;
-              if (value === 'WST') {
-                setEditingBookingData({ ...editingBookingData, location: WST_LOCATION });
-              } else if (value === 'GON') {
-                setEditingBookingData({ ...editingBookingData, location: GON_LOCATION });
-              } else {
-                setEditingBookingData({ ...editingBookingData, location: '' });
-              }
-            }}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          >
-            <option value="WST">Westerly State Airport (WST) - 56 Airport Road, Westerly, RI 02891</option>
-            <option value="GON">Groton/New London Airport (GON) - 155 Tower Avenue, Groton, CT 06340</option>
-            <option value="MANUAL">Manual (Enter Custom Location)</option>
-          </select>
-          {(editingBookingData.location !== WST_LOCATION && 
-            editingBookingData.location !== GON_LOCATION) && (
-            <input
-              type="text"
-              value={editingBookingData.location || ''}
-              onChange={(e) => setEditingBookingData({ ...editingBookingData, location: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 mt-2"
-              placeholder="Enter custom location..."
-            />
-          )}
-        </div>
+        {getService(booking.serviceType)?.remote && <div className="md:col-span-2">
+          <label className="block space-y-1 text-sm font-semibold">Appointment Format
+            <select className="min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-emerald-700"
+              value={editingBookingData.appointmentMode ?? 'in-person'}
+              onChange={e => setEditingBookingData({ ...editingBookingData, appointmentMode: e.target.value })}>
+              <option value="in-person">In Person</option><option value="remote">{ZOOM_LOCATION}</option>
+            </select>
+          </label>
+          {editingBookingData.appointmentMode === 'remote' && <label className="flex min-h-11 items-center gap-2">
+            <input type="checkbox" checked={Boolean(editingBookingData.rtEligibilityVerified)} onChange={e => setEditingBookingData({ ...editingBookingData, rtEligibilityVerified: e.target.checked })} /> I verified IACRA and Remote Technology eligibility.
+          </label>}
+        </div>}
 
         <div className="md:col-span-2">
           <label className="block text-sm font-semibold text-gray-600 mb-1">Exam Fee</label>

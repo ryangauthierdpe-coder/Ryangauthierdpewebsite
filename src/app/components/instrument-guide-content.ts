@@ -2,6 +2,7 @@ import { CFR_SECTION, ENDORSEMENTS_AC, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, IN
 import { BOOKING_POLICIES } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
 import { digestTopic } from '../applicant-links';
+import { WST_TERMINAL } from '../appointment-policy';
 import type { Block, ExperienceRow, Group, GuideSection, Item, Pathway, Reference } from './preparation-guide-model';
 import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING, PREPARATION_PRIVACY, PREPARATION_SCOPE, TRAINING_LOG_GUIDANCE } from './preparation-shared';
 import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
@@ -50,7 +51,7 @@ export const instrumentSections: GuideSection[] = [
       ['After confirmation', 'Reserve a suitable aircraft, review your briefing and assigned scenario (if provided), and confirm the appointment and meeting location. A request is not a confirmation.'],
       ['About seven days before', 'Aim to complete the applicable IACRA application and have the recommending instructor review and sign it as required. The IACRA signature does not replace logbook endorsements.'],
       ['Before test day', 'Review your eligibility and aircraft records with your instructor. Update actual-flight planning using current weather, loading, runway conditions and aircraft availability.'],
-      ['On test day', 'Arrive about 15 minutes early unless instructed otherwise. Follow your appointment briefing. At Westerly (WST), the usual meeting point is the main terminal, not the examiner’s office.'],
+      ['On test day', `Arrive about 15 minutes early unless instructed otherwise. Follow your written confirmation for the approved location. At WST, meet at ${WST_TERMINAL}, not at Ryan’s office.`],
       ['Pilot in command', 'Agree who will act as PIC under § 61.47. Do not assume Ryan will serve as PIC or provide instrument privileges. If IFR or IMC is anticipated, discuss the PIC arrangement, qualifications, and aircraft suitability with Ryan in advance.'],
     ] }, links(arrival, policy, rule('61.47'), contact)),
     when('ir-other-program', 'Other approved training program', text('Contact Ryan and your instructor before relying on course credit. Bring the approved-program completion records and confirm the applicable experience, test prerequisites, and graduation-credit period. Do not use the Part 61 or standard Part 141 totals as a substitute for this determination.'), links(rule('61.71'), contact)),

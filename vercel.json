@@ -8,6 +8,15 @@
     {
       "source": "/admin/:path*",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/appointment-proposal",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
     }
-  ]
+  ],
+  "rewrites": [{ "source": "/appointment-proposal", "destination": "/index.html" }]
 }

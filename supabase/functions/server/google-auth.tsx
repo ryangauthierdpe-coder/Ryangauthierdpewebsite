@@ -41,6 +41,7 @@ export async function getGoogleAccessToken(serviceAccountEmail?: string, service
 
     const response = await fetch(tokenUrl, {
       method: 'POST',
+      signal: AbortSignal.timeout(8000),
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded'
       },
@@ -52,14 +53,10 @@ export async function getGoogleAccessToken(serviceAccountEmail?: string, service
 
     const data = await response.json();
 
-    if (!response.ok) {
-      console.error('Google OAuth error:', data);
-      throw new Error(`Failed to get access token: ${data.error_description || data.error}`);
-    }
+    if (!response.ok || typeof data.access_token !== 'string') throw new Error('Google Calendar authorization failed.');
 
     return data.access_token;
-  } catch (error) {
-    console.error('Error in getGoogleAccessToken:', error);
-    throw error;
+  } catch {
+    throw new Error('Google Calendar authorization could not be verified.');
   }
 }

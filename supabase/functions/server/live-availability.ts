@@ -13,8 +13,9 @@ export async function calendarBusy(start: Date, end: Date): Promise<BusyRange[]>
   url.searchParams.set('timeMax', end.toISOString());
   url.searchParams.set('singleEvents', 'true');
   const busy: BusyRange[] = [];
+  const signal = AbortSignal.timeout(12000);
   do {
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal });
     if (!response.ok) throw new Error('Calendar availability could not be checked');
     const data = await response.json();
     if (!Array.isArray(data.items) && data.items !== undefined) throw new Error('Invalid calendar response');

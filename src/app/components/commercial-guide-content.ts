@@ -2,6 +2,7 @@ import { CFR_SECTION, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, IAC
 import { BOOKING_POLICIES } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
 import { digestTopic } from '../applicant-links';
+import { WST_TERMINAL } from '../appointment-policy';
 import type { Block, ExperienceRow, Group, GuideSection, Item, Pathway, Reference } from './preparation-guide-model';
 import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING, PREPARATION_PRIVACY, PREPARATION_SCOPE, TRAINING_LOG_GUIDANCE } from './preparation-shared';
 import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
@@ -139,7 +140,7 @@ export const commercialSections: GuideSection[] = [
       ['After confirmation', 'Reserve a suitable aircraft and review your briefing, assigned scenario (if provided), and confirmed test location. A request is not a confirmation.'],
       ['About seven days before', 'Aim to complete IACRA and obtain the required instructor signature. An IACRA signature does not replace logbook endorsements.'],
       ['Before test day', 'Review eligibility and signed maintenance records with your instructor. Update actual-flight planning for current conditions and arrange who will act as PIC under § 61.47. Do not assume the examiner will act as PIC or provide instrument privileges.'],
-      ['On test day', 'Arrive about 15 minutes early unless instructed otherwise. At Westerly (WST), the usual meeting point is the main terminal, not the examiner’s office. Follow your individual briefing.'],
+      ['On test day', `Arrive about 15 minutes early unless instructed otherwise. Follow your written confirmation for the approved location. At WST, meet at ${WST_TERMINAL}, not at Ryan’s office.`],
     ] }, links(arrival, policy, rule('61.47'), contact)),
     group(undefined, details('Military competency, limitation removal or concurrent certification',
       text('Military competency under § 61.73 is a separate certification service. Removal of an existing limitation, a concurrent application, or another unusual certification basis may involve a different application, fee, or practical test scope. Coordinate with Ryan before booking.'),

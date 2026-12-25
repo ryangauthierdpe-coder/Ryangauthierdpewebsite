@@ -40,6 +40,9 @@ docker exec -i "$container" pg_restore -U postgres -d recovery --exit-on-error <
 migration="$root/supabase/migrations/20261223000000_booking_access_and_overlap.sql"
 pg -q --single-transaction -f - < "$migration"
 pg -q --single-transaction -f - < "$migration"
+lease_migration="$root/supabase/migrations/20261226000000_booking_operation_leases.sql"
+pg -q --single-transaction -f - < "$lease_migration"
+pg -q --single-transaction -f - < "$lease_migration"
 pg -q <<'SQL'
 DO $$
 BEGIN
@@ -51,7 +54,39 @@ BEGIN
     RAISE EXCEPTION 'Direct applicant data access is enabled';
   END IF;
 END $$;
+DO $$
+BEGIN
+  IF has_function_privilege('anon','public.dpe_booking_lease(text,uuid,boolean)','EXECUTE')
+     OR has_function_privilege('authenticated','public.dpe_booking_lease(text,uuid,boolean)','EXECUTE') THEN
+    RAISE EXCEPTION 'Booking lease RPC is publicly callable';
+  END IF;
+END $$;
 SET ROLE service_role;
+DO $$
+DECLARE
+  owner_one uuid := '00000000-0000-4000-8000-000000000001';
+  owner_two uuid := '00000000-0000-4000-8000-000000000002';
+BEGIN
+  IF NOT public.dpe_booking_lease('booking_legacy', owner_one, false) THEN
+    RAISE EXCEPTION 'Lease could not be acquired';
+  END IF;
+  IF public.dpe_booking_lease('booking_legacy', owner_two, false) OR
+     public.dpe_booking_lease('booking_legacy', owner_two, true) THEN
+    RAISE EXCEPTION 'Lease is not owner-scoped';
+  END IF;
+  IF NOT public.dpe_booking_lease('booking_legacy', owner_one, true) THEN
+    RAISE EXCEPTION 'Lease could not be released';
+  END IF;
+  IF NOT public.dpe_booking_lease('booking_legacy', owner_two, false) THEN
+    RAISE EXCEPTION 'Lease could not be reacquired';
+  END IF;
+  UPDATE public.kv_store_e4d9f7d7 SET value = jsonb_set(value,'{expires}',to_jsonb(clock_timestamp() - interval '1 second'))
+    WHERE key = 'dpe-lease:booking_legacy';
+  IF NOT public.dpe_booking_lease('booking_legacy', owner_one, false) THEN
+    RAISE EXCEPTION 'Expired lease could not be renewed';
+  END IF;
+  PERFORM public.dpe_booking_lease('booking_legacy', owner_one, true);
+END $$;
 INSERT INTO public.kv_store_e4d9f7d7(key,value)
 SELECT key, value || '{"notes":"edited without moving"}' FROM public.kv_store_e4d9f7d7 WHERE key = 'booking_legacy_bad_time'
 ON CONFLICT (key) DO UPDATE SET value = excluded.value;
@@ -107,4 +142,4 @@ BEGIN
   UPDATE public.kv_store_e4d9f7d7 SET value = value || '{"status":"confirmed"}' WHERE key = 'booking_two';
 END $$;
 SQL
-echo 'PostgreSQL migration passed: backup/restore, unchanged legacy rows, RLS/grants, service-role writes, simultaneous confirmations, reschedule/restore conflicts, and cancellation releasing the slot.'
+echo 'PostgreSQL migrations passed: backup/restore, unchanged legacy rows, RLS/grants, service-role leases, simultaneous confirmations, reschedule/restore conflicts, and cancellation releasing the slot.'

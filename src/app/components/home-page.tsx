@@ -12,6 +12,7 @@ import { APPOINTMENT_LABELS, BOOKING_POLICIES, CANCELLATION_FEE_NOTICE, CANCELLA
 import { EXAMINER, EXAMINER_LOCATION } from '../site-metadata';
 import { FAA_DESIGNEE_LOCATOR } from '../official-references';
 import { applicantResource, serviceAnchor } from '../applicant-links';
+import { ADMIN_LOCATION_POLICY, TRAVEL_POLICY } from '../appointment-policy';
 import heroImage from '../../../assets/dpe-runway-hero.webp';
 import examinerImage from '../../../assets/dpe-examiner.webp';
 import logo from '../../../assets/dpe-winged-emblem.webp';
@@ -97,7 +98,7 @@ export function HomePage() {
     </section>
     <section id="services-section" className="scroll-mt-20 border-y border-stone-200 bg-[#f2f0e9]">
       <div className={`${siteWidth} space-y-9 py-12 sm:py-16`}>
-        <div><p className="text-sm font-semibold text-emerald-800">Services & Fees</p><h2 className="mt-2 font-display text-3xl text-slate-950">Practical Tests</h2><p className="mt-3 max-w-2xl text-slate-700">Choose your certificate or rating to see available appointments.</p></div>
+        <div><p className="text-sm font-semibold text-emerald-800">Services & Fees</p><h2 className="mt-2 font-display text-3xl text-slate-950">Practical Tests</h2><p className="mt-3 max-w-2xl text-slate-700">Choose your certificate or rating to see available appointments. {TRAVEL_POLICY}</p></div>
         <div className="grid items-stretch gap-4 md:grid-cols-3">{SERVICE_GROUPS.slice(0,3).map(({label,items}) => <article key={label} className="flex flex-col rounded-lg border border-stone-200 bg-white p-5">
           <h3 className="font-display text-xl">{label.replace(' Certificate','')}</h3><ul className="mt-4 divide-y divide-stone-200">{items.map(service => <li key={service.id}>
             <Link to={`/schedule?service=${service.id}`} className="flex min-h-14 items-center justify-between gap-3 py-3 text-sm font-semibold text-slate-800 hover:text-emerald-900 hover:underline"><span>{shortName(service.name)}<span className="block font-normal text-slate-600">{practicalReferences[service.id]}</span></span><span className="flex shrink-0 items-center gap-2 text-emerald-800">{'fee' in service ? currency(service.fee) : 'On review'}<ArrowRight size={15} aria-hidden="true"/></span></Link>
@@ -110,7 +111,7 @@ export function HomePage() {
           <details className="rounded-lg border border-stone-200 bg-white px-5"><summary className="min-h-12 cursor-pointer py-3 font-semibold">{RETEST_FEES_HEADING}</summary><ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">{RETEST_POLICY.map(rule => <li key={rule}>{rule}</li>)}</ul><div className="flex flex-wrap gap-x-4 pb-2">{SERVICE_GROUPS[3].items.map(service => <Link key={service.id} to={`/schedule?service=${service.id}`} className={textLink}>{service.name}</Link>)}</div></details>
           <details className="rounded-lg border border-stone-200 bg-white px-5"><summary className="min-h-12 cursor-pointer py-3 font-semibold">Cancellation and Payment Policies</summary><div className="space-y-2 pb-5 text-sm text-slate-700"><p>{CANCELLATION_FEE_NOTICE}</p><ul className="list-disc pl-5">{CANCELLATION_REASONS.map(reason=><li key={reason}>{reason}</li>)}</ul><Link to={BOOKING_POLICIES} className={textLink}>Read the Complete Policies</Link></div></details>
         </div>
-        <div id="administrative-services" className="scroll-mt-24"><h2 className="font-display text-3xl">Administrative Services</h2><p className="mt-3 max-w-2xl text-slate-700">{RT_DESCRIPTION}</p></div>
+        <div id="administrative-services" className="scroll-mt-24"><h2 className="font-display text-3xl">Administrative Services</h2><p className="mt-3 max-w-2xl text-slate-700">{RT_DESCRIPTION} {ADMIN_LOCATION_POLICY}</p></div>
         <div className="divide-y divide-stone-200 overflow-hidden rounded-lg border border-stone-200 bg-white">
           <div className="hidden grid-cols-[2fr_1fr_auto] items-center gap-5 bg-[#f7f5ef] px-5 py-3 text-sm font-semibold md:grid"><span>Service</span><span>Appointment Options</span><span>Processing Fee</span></div>
           {SERVICE_GROUPS[4].items.map(service => {

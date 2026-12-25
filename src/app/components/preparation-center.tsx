@@ -13,6 +13,7 @@ import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 import { INITIAL_PRIVATE_DURATION, PRACTICAL_TEST_FLIGHT_PLANNING, PREPARATION_INTAKE, PREPARATION_PRIVACY } from './preparation-shared';
 import { instrumentAcsLabel, instrumentSections, instrumentTitle } from './instrument-guide-content';
 import { commercialAcsLabel, commercialSections, commercialTitle } from './commercial-guide-content';
+import { ADMIN_LOCATION_POLICY, TRAVEL_POLICY } from '../appointment-policy';
 
 const prepRatings = [
   { key: 'private-pilot', title: 'Private Pilot', description: 'Comprehensive eligibility, aeronautical experience, endorsements, aircraft airworthiness, flight planning, and practical test preparation.' },
@@ -89,11 +90,11 @@ export function PreparationCenter() {
       </div>
       <section id="meeting-location" className="scroll-mt-24 rounded-lg border border-stone-300 bg-white p-5 sm:p-6">
         <h2 className="flex items-center gap-2 font-display text-3xl text-slate-950"><MapPin size={23} aria-hidden="true" className="shrink-0 text-emerald-800" /> Where to Meet on Test Day</h2>
-        <p className="mt-2 text-sm">{EXAMINER_LOCATION} Follow your individual appointment briefing if it specifies a different location.</p>
+        <p className="mt-2 text-sm">{TRAVEL_POLICY} Follow the location in your written confirmation.</p>
         <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
           <div className="space-y-3 text-sm leading-relaxed">
             <p><strong>Practical Test Meeting Location at WST:</strong><br />{EXAMINER.testTerminal}, {EXAMINER.base}<br />{EXAMINER.testAddress}</p>
-            <p><strong>Office Address:</strong> {EXAMINER.officeAddress}. This is distinct from the terminal meeting location.</p>
+            <p>{ADMIN_LOCATION_POLICY} The office is distinct from the practical test meeting location.</p>
             <p>At WST, transient aircraft parking is on the ramp in front of the terminal in spaces marked “T.” Enter through the door on the left marked “General Aviation”; the conference room is inside.</p>
             <a href={examinerEmail()} className={primaryLink}>Contact Ryan with Questions</a>
           </div>

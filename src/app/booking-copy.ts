@@ -1,4 +1,4 @@
-export const BOOKING_POLICIES = '/faq#booking-policies';
+export { POLICY_PATH as BOOKING_POLICIES } from './appointment-policy';
 export const RETEST_FEES_HEADING = 'Retest Fees and Continuations';
 
 export const APPOINTMENT_LABELS = {

@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { webcrypto, randomUUID } = require('node:crypto');
 const ts = require('typescript');
 const root = 'supabase/functions/server/';
 
@@ -11,31 +12,39 @@ const calendarWrites = [];
 const linkedEvents = new Map();
 let calendarEvents = [];
 let calendarAvailable = true;
+let failCalendarWrite = false;
+let rejectSender = false;
 let handler;
-const env = { SUPABASE_ANON_KEY: 'anon', DPE_ADMIN_EMAILS: 'admin@example.test', GOOGLE_CALENDAR_ID: 'fixture', GOOGLE_SERVICE_ACCOUNT_EMAIL: 'fixture', GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: 'fixture', RESEND_API_KEY: 'fixture' };
+const leases = new Map();
+const env = { SUPABASE_URL: 'https://db.example.test', SUPABASE_SERVICE_ROLE_KEY: 'fixture', SUPABASE_ANON_KEY: 'anon', DPE_ADMIN_EMAILS: 'admin@example.test', GOOGLE_CALENDAR_ID: 'fixture', GOOGLE_SERVICE_ACCOUNT_EMAIL: 'fixture', GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: 'fixture', RESEND_API_KEY: 'fixture' };
 const store = {
-  get: async key => records.get(key),
+  get: async key => structuredClone(records.get(key)),
   set: async (key, value) => records.set(key, structuredClone(value)),
+  del: async key => records.delete(key),
   getByPrefix: async prefix => [...records.entries()].filter(([key]) => key.startsWith(prefix)).map(([, value]) => structuredClone(value)),
 };
 const mockFetch = async (input, options) => {
   const url = new URL(input);
   if (url.hostname === 'api.resend.com') {
-    sent.push(JSON.parse(options.body));
+    const envelope = JSON.parse(options.body);
+    if (rejectSender && envelope.from.includes('@dperyan.com')) return Response.json({ message: 'Domain not verified' }, { status: 403 });
+    sent.push(envelope);
     return Response.json({ id: 'synthetic-email' });
   }
   if (url.hostname !== 'www.googleapis.com') throw new Error('Unexpected request to ' + url.hostname);
   if (!calendarAvailable) return Response.json({}, { status: 503 });
   const method = options.method ?? 'GET';
   if (method !== 'GET') {
-    const id = method === 'POST' ? `synthetic-calendar-event-${calendarWrites.length}` : url.pathname.split('/').at(-1);
     const body = options.body ? JSON.parse(options.body) : undefined;
+    const id = method === 'POST' ? body.id : url.pathname.split('/').at(-1);
+    if (failCalendarWrite) return Response.json({}, { status: 503 });
+    if (method === 'PATCH' && !linkedEvents.has(id)) return Response.json({}, { status: 404 });
     calendarWrites.push({ method, id, body });
     if (method === 'DELETE') {
       linkedEvents.delete(id);
       return new Response(null, { status: 204 });
     }
-    linkedEvents.set(id, body);
+    linkedEvents.set(id, method === 'PATCH' ? { ...linkedEvents.get(id), ...body } : body);
     return Response.json({ id });
   }
   if (url.searchParams.get('pageToken')) return Response.json({ items: [
@@ -62,13 +71,20 @@ function load(file) {
     fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   vm.runInNewContext(code, {
-    exports, URL, URLSearchParams, fetch: mockFetch,
+    exports, URL, URLSearchParams, TextEncoder, AbortSignal, crypto: webcrypto, fetch: mockFetch,
     Deno: { env: { get: key => env[key] }, serve: fetch => { handler = fetch; } },
     console: { log() {}, warn() {}, error() {} },
     require: name => {
       if (name === './kv_store.tsx') return store;
       if (name === './google-auth.tsx') return { getGoogleAccessToken: async () => 'mock-token' };
       if (name === 'npm:@supabase/supabase-js@2') return { createClient: () => ({
+        rpc: async (name, { p_booking, p_owner, p_release }) => {
+          assert.equal(name, 'dpe_booking_lease');
+          if (p_release) return { data: leases.get(p_booking) === p_owner && leases.delete(p_booking) };
+          if (leases.has(p_booking)) return { data: false };
+          leases.set(p_booking, p_owner);
+          return { data: true };
+        },
         auth: {
           getUser: async token => ({ data: { user: mockUsers[token] } }),
           signInWithPassword: async ({ email }) => ({ data: { user: Object.values(mockUsers).find(user => user.email === email), session: { access_token: 'fixture-token' } } }),
@@ -82,6 +98,11 @@ function load(file) {
 
 const { appointmentOptions, availableSlots, bookingDays, bookingRange, easternDate, easternTime, hasOpenTime, overlaps, getService, SERVICE_GROUPS } = load('scheduling.ts');
 const { applicantResource } = load('applicant-resources.ts');
+const { easternDateTimeInput, easternTimestamp, parseEasternDeadline, PROPOSAL_VALIDITY_MS } = load('appointment-policy.ts');
+assert.equal(parseEasternDeadline('2027-01-05T10:30'), Date.parse('2027-01-05T15:30Z'));
+assert.equal(parseEasternDeadline('2027-07-05T10:30'), Date.parse('2027-07-05T14:30Z'));
+assert.ok(Number.isNaN(parseEasternDeadline('2027-03-14T02:30')));
+assert.ok(Number.isNaN(parseEasternDeadline('2027-11-07T01:30')));
 assert.equal(easternDate(new Date('2026-08-04T03:30:00Z')), '2026-08-03');
 assert.equal(bookingRange('2026-07-06', '9:00 AM - 3:00 PM').start, '2026-07-06T13:00:00.000Z');
 assert.equal(bookingRange('2026-12-07', '9:00 AM - 3:00 PM').start, '2026-12-07T14:00:00.000Z');
@@ -120,7 +141,7 @@ const request = (method, route, data, token = 'anon') => handler(new Request(`ht
 }));
 const [day1, day2, day3, day4] = bookingDays();
 const fixture = { name: 'Synthetic Applicant', email: 'applicant@example.test', phone: '555-0102', selectedDate: day2, selectedTime: '9:00 AM - 10:00 AM', serviceType: 'soe' };
-const last = () => [...records.entries()].at(-1);
+const last = () => [...records.entries()].filter(([key]) => key.startsWith('booking_')).at(-1);
 const applicantMail = subject => sent.findLast(mail => mail.to.includes(fixture.email) && mail.subject.startsWith(subject));
 const preparationHref = path => `href="https://dperyan.com${path}"`;
 
@@ -159,11 +180,22 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal((await request('POST', '/bookings', fixture)).status, 200);
   const [secondId] = last();
   assert.equal((await request('PUT', `/bookings/${remoteId}`, { status: 'confirmed', sendEmail: false })).status, 401);
-  assert.equal((await request('PUT', `/bookings/${remoteId}`, { status: 'confirmed', sendEmail: false }, 'admin')).status, 200);
+  assert.equal((await request('PUT', `/bookings/${remoteId}`, { status: 'confirmed' }, 'admin')).status, 400);
+  assert.equal((await request('PUT', `/bookings/${remoteId}`, { status: 'confirmed', rtEligibilityVerified: true }, 'admin')).status, 200);
   const remoteEvent = records.get(remoteId).calendarEventId;
   assert.ok(linkedEvents.has(remoteEvent), 'Confirmation should create a linked Google Calendar event even when email is skipped.');
-  assert.equal(linkedEvents.get(remoteEvent).start.dateTime, `${day2}T09:00:00`);
-  assert.equal(linkedEvents.get(remoteEvent).end.dateTime, `${day2}T10:00:00`);
+  assert.equal(linkedEvents.get(remoteEvent).start.dateTime, bookingRange(day2, '9:00 AM - 10:00 AM').start);
+  assert.equal(linkedEvents.get(remoteEvent).location, 'Remote Technology — Zoom');
+  assert.match(applicantMail('Appointment Confirmed').html, /conducted remotely via Zoom/);
+  assert.doesNotMatch(applicantMail('Appointment Confirmed').html, /56 Airport Road|58 Airport Road|fixture-ftn/);
+  const atAdmin = (method, route, data) => request(method, route, data, 'admin');
+  let count = sent.length;
+  assert.equal((await atAdmin('POST', `/bookings/${remoteId}/zoom`, { action: 'save', zoomLink: 'https://zoom.us/j/123456789', zoomInstructions: 'Have your materials ready.' })).status, 200);
+  assert.equal(sent.length, count);
+  assert.equal((await atAdmin('POST', `/bookings/${remoteId}/zoom`, { action: 'send' })).status, 200);
+  assert.equal((await atAdmin('POST', `/bookings/${remoteId}/zoom`, { action: 'send' })).status, 200);
+  assert.equal(sent.length, ++count);
+  assert.match(applicantMail('Zoom Meeting Details').html, /zoom\.us\/j\/123456789/);
   const afterConfirmation = await (await request('GET', '/calendar/busy-times')).json();
   for (const slot of afterConfirmation.busyTimes) assert.deepEqual(Object.keys(slot).sort(), ['end', 'start', 'summary']);
   assert.ok(!JSON.stringify(afterConfirmation).match(/applicant@example\.test|Synthetic Applicant|legacy@example\.test|Private Event Text|synthetic-calendar-event/));
@@ -179,23 +211,181 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal(follow.selectedTime, 'Time to be arranged');
   assert.equal(follow.examFee, undefined);
   assert.equal((await request('PUT', `/bookings/${followId}`, { status: 'confirmed', sendEmail: false }, 'admin')).status, 400);
-  assert.equal((await request('PUT', `/bookings/${followId}`, { status: 'confirmed', selectedTime: '10:00 AM - 11:15 AM' }, 'admin')).status, 200);
+  assert.equal((await request('PUT', `/bookings/${followId}`, { status: 'confirmed', selectedTime: '10:00 AM - 11:15 AM', examFee: '0' }, 'admin')).status, 200);
   const exact = bookingRange(day3, '10:00 AM - 11:15 AM');
   const fmt = value => value.replace(/[-:]|\.\d{3}/g, '');
-  assert.ok(sent.some(mail => mail.subject.startsWith('Appointment Confirmed') && mail.html.includes(`dates=${fmt(exact.start)}/${fmt(exact.end)}`)));
+  assert.ok(sent.some(mail => mail.subject.startsWith('Appointment Confirmed') && decodeURIComponent(mail.html).includes(`dates=${fmt(exact.start)}/${fmt(exact.end)}`)));
   assert.ok(applicantMail('Appointment Confirmed').html.includes(preparationHref('/preparation/instrument')));
   assert.equal((await request('POST', `/bookings/${followId}/send-reminder`, undefined, 'admin')).status, 200);
   assert.ok(applicantMail('Appointment Reminder').html.includes(preparationHref('/preparation/instrument')));
-  assert.equal((await request('PUT', `/bookings/${remoteId}`, { selectedTime: '9:15 AM - 10:15 AM', sendEmail: true }, 'admin')).status, 200);
+  assert.equal((await request('PUT', `/bookings/${remoteId}/update-full`, { selectedTime: '9:15 AM - 10:15 AM', sendEmail: true }, 'admin')).status, 200);
   assert.ok(applicantMail('Appointment Updated').html.includes(preparationHref('/#service-soe')));
   assert.equal(records.get(remoteId).calendarEventId, remoteEvent);
-  assert.equal(linkedEvents.get(remoteEvent).start.dateTime, `${day2}T09:15:00`);
-  assert.equal((await request('PUT', `/bookings/${remoteId}`, { status: 'cancelled', sendEmail: false }, 'admin')).status, 200);
+  assert.equal(linkedEvents.get(remoteEvent).start.dateTime, bookingRange(day2, '9:15 AM - 10:15 AM').start);
+  assert.notEqual(records.get(remoteId).zoomSentRevision, records.get(remoteId).revision);
+  assert.equal((await atAdmin('POST', `/bookings/${remoteId}/zoom`, { action: 'send' })).status, 200);
+  assert.equal((await request('PUT', `/bookings/${remoteId}`, { status: 'cancelled' }, 'admin')).status, 200);
   assert.ok(!linkedEvents.has(remoteEvent));
+  assert.equal((await atAdmin('POST', `/bookings/${remoteId}/send-reminder`)).status, 409);
+  count = sent.length;
+  assert.equal((await atAdmin('DELETE', `/bookings/${remoteId}`)).status, 200);
+  assert.equal(sent.length, count);
   assert.equal((await request('POST', '/bookings', fixture)).status, 200);
+  assert.equal((await atAdmin('POST', `/bookings/${secondId}/send-reminder`)).status, 409);
+  assert.equal((await atAdmin('PUT', `/bookings/${secondId}`, { selectedDate: day4 })).status, 200);
+  assert.match(applicantMail('Pending Appointment Request Updated').html, /not a confirmed appointment/);
+  assert.equal((await atAdmin('PUT', `/bookings/${secondId}`, { status: 'cancelled' })).status, 200);
+  assert.match(applicantMail('Appointment Request Declined').html, /not confirmed/);
+
+  const dedupInput = { ...fixture, serviceType: 'pp-initial-asel', selectedDate: day4, selectedTime: '9:00 AM - 3:00 PM',
+    requestId: randomUUID(), iacraFtn: 'fictional-ftn', aircraftMakeModel: 'Cessna 172S', requestedLocationChoice: 'alternate',
+    requestedAirport: 'Fictional Regional Airport', notes: '<b>Fictional applicant note</b>' };
+  count = sent.length;
+  const submission = await Promise.all([request('POST', '/bookings', dedupInput), request('POST', '/bookings', dedupInput)]);
+  assert.ok(submission.every(value => [200, 409].includes(value.status)) && submission.some(value => value.ok));
+  const { bookingId: alternateId } = await submission.find(value => value.ok).json();
+  assert.equal((await request('POST', '/bookings', dedupInput)).status, 200);
+  assert.equal(sent.length, count + 2);
+  assert.ok(sent.some(mail => mail.html.includes('&lt;b&gt;Fictional applicant note&lt;/b&gt;')));
+  const route = `/bookings/${alternateId}`;
+  const approvedLocation = { kind: 'other', airport: 'Fictional Regional Airport (ZZZ)', address: '100 Sample Street', instructions: 'Meet at the flight school desk.' };
+  const draft = { approvedLocation, travelFeeCents: 15000, examFee: '950', selectedDate: day4, selectedTime: '9:00 AM - 3:00 PM', remarks: 'Fictional terms for testing.' };
+  async function offer(changes = {}) {
+    const response = await atAdmin('POST', `${route}/proposal`, { action: 'send', actionId: randomUUID(), ...draft, ...changes });
+    assert.equal(response.status, 200, await response.clone().text());
+    const html = sent.at(-1).html;
+    const [, bookingId, version, token] = /appointment-proposal#([^." ]+)\.(\d+)\.([a-f0-9]{64})/.exec(html);
+    return { bookingId, version: Number(version), token };
+  }
+  const act = (proof, action) => request('POST', '/appointment-proposal', { ...proof, action, examFee: '1', status: 'confirmed' });
+  const proposedStart = Date.parse(bookingRange(draft.selectedDate, draft.selectedTime).start);
+  const explicitDeadline = easternDateTimeInput(proposedStart - 86400000);
+  const sendOffer = (expirationEastern) => atAdmin('POST', `${route}/proposal`, { action: 'send', actionId: randomUUID(), ...draft, expirationEastern });
+  assert.equal((await sendOffer(easternDateTimeInput(proposedStart + 60000))).status, 400);
+  assert.equal((await sendOffer(easternDateTimeInput(Date.now() - 60000))).status, 400);
+  assert.equal((await sendOffer('2027-02-30T10:00')).status, 400);
+  const beforeDefault = Date.now();
+  const first = await offer();
+  const defaultExpiry = Date.parse(records.get(alternateId).proposal.expiresAt);
+  assert.ok(defaultExpiry >= beforeDefault + PROPOSAL_VALIDITY_MS && defaultExpiry <= Date.now() + PROPOSAL_VALIDITY_MS);
+  assert.equal((await (await act(first, 'view')).json()).proposal.expiresAt, new Date(defaultExpiry).toISOString());
+  assert.equal(records.get(alternateId).proposal.status, 'awaiting');
+  assert.equal((await act(first, 'decline')).status, 200);
+  assert.equal(records.get(alternateId).status, 'pending');
+  const second = await offer({ expirationEastern: explicitDeadline });
+  assert.match(sent.at(-1).html, /Proposal expires/);
+  assert.ok(sent.at(-1).html.includes(easternTimestamp(new Date(parseEasternDeadline(explicitDeadline)).toISOString())));
+  const expiryRevision = await offer({ expirationEastern: easternDateTimeInput(proposedStart) });
+  assert.equal(Date.parse(records.get(alternateId).proposal.expiresAt), proposedStart);
+  assert.equal((await act(second, 'view')).status, 410);
+  const expiredRecord = records.get(alternateId);
+  expiredRecord.proposal.expiresAt = new Date(Date.now() - 60000).toISOString();
+  await store.set(alternateId, expiredRecord);
+  assert.equal((await act(expiryRevision, 'view')).status, 410);
+  assert.equal((await act(expiryRevision, 'accept')).status, 410);
+  const reissued = await offer({ expirationEastern: explicitDeadline });
+  assert.equal((await act(first, 'accept')).status, 410);
+  assert.equal((await atAdmin('POST', `${route}/proposal`, { action: 'withdraw' })).status, 200);
+  assert.equal((await act(reissued, 'accept')).status, 410);
+  const third = await offer();
+  const responses = await Promise.all([act(third, 'accept'), act(third, 'accept')]);
+  assert.deepEqual(responses.map(item => item.status).sort(), [200, 409]);
+  assert.equal(records.get(alternateId).status, 'pending');
+  assert.equal(records.get(alternateId).examFee, '950');
+  assert.equal((await atAdmin('PUT', route, { status: 'confirmed', ...draft, examFee: '951' })).status, 409);
+  const changed = await offer({ examFee: '975' });
+  assert.equal((await act(changed, 'accept')).status, 200);
+  const badCalendar = await atAdmin('POST', `${route}/send-reminder`);
+  assert.equal(badCalendar.status, 409);
+  rejectSender = true;
+  failCalendarWrite = true;
+  const confirmed = await atAdmin('PUT', route, { status: 'confirmed', applyProposal: true, proposalVersion: changed.version });
+  assert.equal(confirmed.status, 200, await confirmed.clone().text());
+  const result = await confirmed.json();
+  assert.ok(result.warning);
+  assert.ok(result.calendarWarning);
+  assert.equal(result.booking.status, 'confirmed');
+  assert.equal(result.booking.examFee, '975');
+  assert.equal(result.booking.travelFeeCents, 15000);
+  assert.equal(result.booking.communications.at(-1).status, 'fallback');
+  assert.deepEqual(sent.at(-1).to, ['RyanGauthierDPE@gmail.com']);
+  rejectSender = false;
+  failCalendarWrite = false;
+  assert.equal((await atAdmin('POST', `${route}/calendar-sync`, {})).status, 200);
+  assert.equal(linkedEvents.get(records.get(alternateId).calendarEventId).location.includes('100 Sample Street'), true);
+  assert.equal((await atAdmin('POST', `${route}/resend`, { type: 'confirmation', actionId: randomUUID() })).status, 200);
+  assert.match(sent.at(-1).html, /\$1,125/);
+  assert.equal((await atAdmin('PUT', route, { ...draft, examFee: '975', selectedTime: '9:15 AM - 3:15 PM' })).status, 409);
+  assert.equal((await request('POST', '/send-message', { kind: 'preparation-feedback', message: 'Fictional feedback' })).status, 200);
+  assert.equal(sent.at(-1).subject, 'Preparation Guide Feedback');
+  assert.equal(sent.at(-1).reply_to, undefined);
+  assert.equal((await request('POST', '/contact', { ...fixture, subject: 'Fictional question', message: 'Could you clarify what to bring?' })).status, 200);
+  assert.equal((await request('POST', '/send-message', { ...fixture, message: 'Could you clarify the meeting location?' })).status, 200);
+
+  for (const [index, serviceType] of ['ir-airplane', 'cp-initial-asel', 'cp-added-class', 'retest-flight-only', 'foreign'].entries()) {
+    const dates = bookingDays();
+    const selectedDate = dates[5 + index];
+    const service = getService(serviceType);
+    const selectedTime = service.hours ? availableSlots(selectedDate, service.hours, [])[0].label : '10:00 AM - 11:00 AM';
+    const input = { ...dedupInput, requestId: randomUUID(), serviceType, selectedDate, selectedTime, requestedLocationChoice: 'wst',
+      ...(service.hours === undefined && { retestCertificationType: 'cp-initial-asel', originalTestDate: '2026-01-01', portionsRemaining: 'Flight' }) };
+    const booked = await request('POST', '/bookings', input);
+    assert.equal(booked.status, 200, await booked.clone().text());
+    const { bookingId } = await booked.json();
+    const data = { status: 'confirmed', selectedTime, ...(service.hours === undefined && { examFee: '450' }),
+      ...(index === 0 && { approvedLocation: { kind: 'GON', address: '100 Fictional Hangar Road', instructions: 'Meet at the named hangar.' } }) };
+    const response = await atAdmin('PUT', `/bookings/${bookingId}`, data);
+    assert.equal(response.status, 200, await response.clone().text());
+    const confirmed = (await response.json()).booking;
+    assert.equal(confirmed.status, 'confirmed');
+    assert.match(confirmed.location, index === 0 ? /Groton/ : serviceType === 'foreign' ? /58 Airport Road/ : /56 Airport Road/);
+    assert.doesNotMatch(sent.at(-1).html, /Travel fee|fixture-ftn|\$TBD/);
+  }
+  const past = { ...fixture, bookingId: 'booking_past_fixture', location: 'Historic Airport', examFee: '$125.00', status: 'confirmed', selectedDate: '2026-01-01' };
+  const legacy = { ...past, bookingId: 'booking_legacy_fixture', selectedDate: bookingDays()[12], calendarEventId: 'legacy-calendar', travelFeeCents: 12300 };
+  await store.set(past.bookingId, past);
+  await store.set(legacy.bookingId, legacy);
+  assert.equal((await atAdmin('POST', `/bookings/${past.bookingId}/send-reminder`)).status, 409);
+  assert.equal((await atAdmin('PUT', `/bookings/${legacy.bookingId}/update-full`, { notes: 'Historical fixture', sendEmail: false })).status, 200);
+  assert.equal(records.get(legacy.bookingId).location, legacy.location);
+  assert.equal(records.get(legacy.bookingId).examFee, legacy.examFee);
+  assert.equal(records.get(legacy.bookingId).calendarEventId, legacy.calendarEventId);
+  assert.equal(records.get(legacy.bookingId).travelFeeCents, 12300);
+  const incomplete = { ...legacy, bookingId: 'booking_legacy_incomplete', serviceType: 'pp-initial-asel', location: '',
+    selectedDate: bookingDays()[14], calendarEventId: 'incomplete-calendar' };
+  const legacyRange = bookingRange(incomplete.selectedDate, incomplete.selectedTime);
+  linkedEvents.set(incomplete.calendarEventId, {
+    location: 'Recorded on Calendar only', description: 'Existing dispatch instructions',
+    start: { dateTime: legacyRange.start, timeZone: 'America/New_York' }, end: { dateTime: legacyRange.end, timeZone: 'America/New_York' },
+  });
+  await store.set(incomplete.bookingId, incomplete);
+  const incompleteRoute = `/bookings/${incomplete.bookingId}`;
+  count = sent.length;
+  assert.equal((await atAdmin('POST', `${incompleteRoute}/send-reminder`)).status, 200);
+  assert.equal(records.get(incomplete.bookingId).communications.at(-1).status, 'not-sent');
+  assert.equal((await atAdmin('PUT', `${incompleteRoute}/update-full`, { selectedTime: '10:00 AM - 11:00 AM' })).status, 200);
+  assert.equal(records.get(incomplete.bookingId).location, '');
+  assert.equal(records.get(incomplete.bookingId).calendarEventId, incomplete.calendarEventId);
+  assert.equal(linkedEvents.get(incomplete.calendarEventId).location, 'Recorded on Calendar only');
+  assert.equal(linkedEvents.get(incomplete.calendarEventId).description, 'Existing dispatch instructions');
+  assert.equal(sent.length, count);
+  assert.equal((await atAdmin('PUT', incompleteRoute, { legacyMeetingLocation: 'Fictional Historic Hangar', sendEmail: false })).status, 200);
+  assert.equal(records.get(incomplete.bookingId).examFee, incomplete.examFee);
+  assert.equal(records.get(incomplete.bookingId).travelFeeCents, 12300);
+  assert.equal((await atAdmin('POST', `${incompleteRoute}/send-reminder`)).status, 200);
+  assert.match(sent.at(-1).html, /Fictional Historic Hangar/);
+  assert.equal((await atAdmin('POST', `${incompleteRoute}/send-reminder`)).status, 200);
+  assert.equal(sent.length, count + 1);
   calendarAvailable = false;
   assert.equal((await request('GET', '/calendar/busy-times')).status, 503);
   assert.equal((await request('POST', '/bookings', { ...fixture, selectedDate: day4 })).status, 503);
-  assert.equal((await request('PUT', `/bookings/${secondId}`, { status: 'confirmed', selectedDate: day4, sendEmail: false }, 'admin')).status, 503);
-  console.log('Booking API regressions passed: service resource mapping, applicant email links, admin access, privacy, pending requests, conflicts, RT, continuations, calendar synchronization, and fail-closed availability. All provider traffic was mocked.');
+  if (process.env.DPE_PREVIEW_PATH) {
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
+    const captures = sent.map((mail, index) => {
+      const body = mail.html.replace(/(appointment-proposal#[^." ]+\.\d+\.)[a-f0-9]{64}/g, '$1OFFLINE-FICTIONAL-TOKEN');
+      return `<details><summary>${index + 1}. ${esc(mail.subject)}</summary><p><b>From:</b> ${esc(mail.from)}<br><b>To:</b> ${esc(mail.to.join(', '))}<br><b>CC:</b> ${esc(mail.cc?.join(', ') || 'None')}<br><b>Reply-To:</b> ${esc(mail.reply_to || 'None')}</p><iframe loading="lazy" sandbox="" title="${esc(mail.subject)}" srcdoc="${esc(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><body>${body}</body>`)}"></iframe><details><summary>Original HTML</summary><pre>${esc(body)}</pre></details></details>`;
+    });
+    fs.writeFileSync(process.env.DPE_PREVIEW_PATH, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Appointment Email Previews</title><style>main{max-width:880px;margin:auto;padding:1rem;color:#152b32;font:16px/1.5 system-ui}details{padding:.75rem;border:1px solid #d5dcd7;border-radius:.5rem;margin:.75rem 0}summary{cursor:pointer}iframe{width:100%;height:580px;border:0;background:#faf9f5}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><main><h1>Appointment Email Previews</h1><p>${sent.length} provider captures from fictional end-to-end scenarios. No messages were sent. Review links use an inert token. Links in sandboxed previews are for inspection only.</p>${captures.join('')}</main></html>`);
+  }
+  console.log(`Booking API regressions passed: appointment and proposal lifecycle, RT/Zoom, safeguards, fallback, feedback, and Calendar. ${sent.length} mocked email captures.`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

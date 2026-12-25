@@ -6,6 +6,7 @@ import { RETEST_POLICY } from '../retest-policy';
 import { APPOINTMENT_LABELS, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, CONFIRMATION_FOLLOW_UP_HOURS, PRACTICAL_TEST_PAYMENT, WAIT_FOR_CONFIRMATION, WEATHER_RESCHEDULING } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
 import { RT_DESCRIPTION } from '../supabase/functions/server/scheduling';
+import { ADMIN_LOCATION_POLICY, TRAVEL_POLICY, WST_TERMINAL } from '../appointment-policy';
 import { ADMINISTRATIVE_SERVICES, digestTopic, MEETING_LOCATION, PREPARATION_CENTER, publicResources, referenceCategory } from '../applicant-links';
 import { PRACTICAL_TEST_FLIGHT_PLANNING, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION } from './preparation-shared';
 import { HelpCircle, ChevronDown, BookOpen, ChevronRight, AlertCircle } from 'lucide-react';
@@ -373,13 +374,17 @@ export function FAQPage() {
         },
         {
           question: "Which appointments can use Remote Technology (RT)?",
-          answer: `${RT_DESCRIPTION} Practical tests are in person.`,
+          answer: `${RT_DESCRIPTION} ${ADMIN_LOCATION_POLICY} Practical tests are in person.`,
           customContent: <Link className={textLink} to={ADMINISTRATIVE_SERVICES}>Administrative Checklists and Appointment Options</Link>
         },
         {
           question: "Where do I meet Ryan for my practical test?",
-          answer: "Follow your individual appointment briefing. At Westerly State Airport, the practical test meeting location is in the terminal, not at the office address.",
+          answer: `Follow your written confirmation. At Westerly, meet at ${WST_TERMINAL}, not at Ryan’s office.`,
           customContent: <Link className={textLink} to={MEETING_LOCATION}>Meeting Location and Parking Map</Link>
+        },
+        {
+          question: "Can I request a practical test at another airport?",
+          answer: `${TRAVEL_POLICY} Request your alternate location when booking. For an airport other than WST or GON, Ryan will send a proposal itemizing the practical test fee and travel fee. Accepting the proposal does not confirm the appointment.`,
         },
         {
           question: "What happens if I need to cancel the night before or the morning of due to weather below my personal minimums?",

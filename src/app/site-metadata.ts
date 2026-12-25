@@ -1,3 +1,5 @@
+import { WST_NAME } from './appointment-policy';
+
 export const SITE_URL = 'https://dperyan.com/';
 export const SITE_NAME = 'Ryan Gauthier, DPE';
 export const EXAMINER = {
@@ -6,7 +8,7 @@ export const EXAMINER = {
   email: 'RyanGauthierDPE@gmail.com',
   phone: '860-912-3283',
   phoneHref: 'tel:+18609123283',
-  base: 'Westerly State Airport (WST)',
+  base: WST_NAME,
   officeAddress: '58 Airport Road, Westerly, RI 02891',
   testTerminal: 'Main Terminal Building',
   testAddress: '56 Airport Road, Westerly, RI 02891',
@@ -17,7 +19,7 @@ export const EXAMINER = {
   },
 } as const;
 export const examinerEmail = (subject?: string) => `mailto:${EXAMINER.email}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`;
-export const EXAMINER_LOCATION = `Based at ${EXAMINER.base}. Available for practical tests at other locations by arrangement.`;
+export const EXAMINER_LOCATION = `${EXAMINER.base} is the standard practical test location. Alternate locations require Ryan’s approval.`;
 
 const publicPages = {
   '/': {

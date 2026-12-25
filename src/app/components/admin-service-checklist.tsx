@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { Link } from 'react-router';
 import { examinerEmail } from '../site-metadata';
-import { appointmentOptions } from '../supabase/functions/server/scheduling';
+import { appointmentOptions, getService } from '../supabase/functions/server/scheduling';
+import { ADMIN_OFFICE } from '../appointment-policy';
 import type { AdminChecklist } from './admin-checklist-content';
 import { primaryLink, secondaryLink, textLink } from './site-ui';
 
@@ -99,6 +100,7 @@ export function AdminServiceChecklist({ checklist, fee, serviceId }: { checklist
           </span>)}
         </> : regulationLink(regulation)} · {fee} · {appointmentOptions(serviceId)}</p>
         <p className="mt-3">{checklist.intro}</p>
+        <p className="mt-2">In-person appointments meet at {ADMIN_OFFICE}.{getService(serviceId)?.remote && ' Eligible Remote Technology appointments use Zoom, with joining details sent separately.'} Wait for written confirmation from Ryan.</p>
       </div>
       <div className="checklist-callout space-y-2 rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 px-4 py-3 text-emerald-950">
         <p className="font-semibold">Preliminary review is required</p>

@@ -8,6 +8,7 @@ import { APPOINTMENT_LABELS, BOOKING_POLICIES, CONFIRMATION_FOLLOW_UP_HOURS, RET
 import { examinerEmail, EXAMINER_LOCATION } from '../site-metadata';
 import { PageHeading, primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 import { applicantResource } from '../applicant-links';
+import { ADMIN_LOCATION_POLICY, ADMIN_OFFICE, ALTERNATE_NOTICE, requestedWithoutTravelFee, WST_NAME, ZOOM_LOCATION } from '../appointment-policy';
 
 const api = `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7`;
 const field = 'w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-emerald-700';
@@ -49,7 +50,11 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [remote, setRemote] = useState(false);
-  const requestedFormat = remote ? `${APPOINTMENT_FORMAT.rt} · eligibility pending` : APPOINTMENT_FORMAT.inPerson;
+  const requestedFormat = remote ? `${ZOOM_LOCATION} · eligibility pending` : APPOINTMENT_FORMAT.inPerson;
+  const [alternate, setAlternate] = useState(false);
+  const [airport, setAirport] = useState('');
+  const requestId = useRef('');
+  const requestedLocation = admin ? (remote ? ZOOM_LOCATION : ADMIN_OFFICE) : alternate ? airport.trim() || 'Alternate airport to be entered' : WST_NAME;
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
@@ -148,11 +153,13 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     setSubmitting(true);
     setError('');
     try {
+      requestId.current ||= crypto.randomUUID();
       const response = await fetch(`${api}/bookings`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${publicAnonKey}` },
         body: JSON.stringify({ ...Object.fromEntries(intake), serviceType: serviceId, selectedDate: date,
           selectedTime: followUp ? FOLLOW_UP_TIME : time, appointmentMode: remote ? 'remote' : 'in-person',
-          remoteIacraAcknowledged: intake.has('remoteIacraAcknowledged') }),
+          remoteIacraAcknowledged: intake.has('remoteIacraAcknowledged'), requestId: requestId.current,
+          ...(!admin && { requestedLocationChoice: alternate ? 'alternate' : 'wst', requestedAirport: airport }) }),
       });
       const result = await response.json();
       if (!response.ok) {
@@ -175,6 +182,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     <CheckCircle aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-700" /><h2 className={`mb-3 ${stepHeading}`} ref={submittedRef} tabIndex={-1}>{APPOINTMENT_LABELS.requestTitle} Submitted</h2>
     {admin && service?.fee !== undefined && <p className="mb-3"><strong>{service.name} Processing Fee:</strong> ${service.fee.toLocaleString('en-US')}</p>}
     {admin && <p className="mb-3"><strong>Requested Format:</strong> {requestedFormat}</p>}
+    <p className="mb-3"><strong>{admin ? 'Location or Format' : 'Requested Testing Location'}:</strong> {requestedLocation}</p>
     <p className="mb-2 font-semibold">{APPOINTMENT_LABELS.pending}</p>
     <p>{WAIT_FOR_CONFIRMATION}</p>
     <p className="mt-3">While you wait, review your preparation resources.</p>
@@ -200,6 +208,8 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
       <div><dt className="font-semibold">Date & Time (Eastern Time)</dt><dd>{dateAndTimeSummary}</dd></div>
       {admin && <div><dt className="font-semibold">Appointment Options</dt><dd>{appointmentOptions(serviceId)}</dd></div>}
       <div><dt className="font-semibold">Requested Format</dt><dd>{requestedFormat}</dd></div>
+      <div><dt className="font-semibold">{admin ? 'Location or Format' : 'Preferred Testing Location'}</dt><dd className="break-words">{requestedLocation}</dd></div>
+      {!admin && alternate && !requestedWithoutTravelFee(airport) && <div><dt className="font-semibold">Travel Fee</dt><dd>Determined during appointment review.</dd></div>}
     </dl>
     <div className="mt-3 flex flex-wrap gap-x-3 border-t border-stone-300 pt-2"><a className={textLink} href={BOOKING_POLICIES} target="_blank" rel="noopener noreferrer">Fee & Cancellation Policies <span className="text-sm font-normal">(opens in a new tab)</span></a>{preparationLink}</div>
   </aside>;
@@ -263,11 +273,23 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
           <p className="mt-2 text-sm text-slate-700">Complete your details below to continue your appointment request.</p>
           <button type="button" className={textLink} onClick={() => requestStep('dates')}>{followUp ? 'Change Preferred Date' : 'Change Date & Time'}</button>
         </div>
+        {!admin && <fieldset className="space-y-3 rounded-lg border border-stone-300 bg-[#faf9f5] p-4">
+          <legend className="px-1 font-semibold">Preferred Testing Location</legend>
+          <label className="flex min-h-11 items-center gap-2"><input type="radio" name="preferredLocation" checked={!alternate} onChange={() => setAlternate(false)} /> {WST_NAME} — Standard Location</label>
+          <label className="flex min-h-11 items-center gap-2"><input type="radio" name="preferredLocation" checked={alternate} onChange={() => setAlternate(true)} /> Request an Alternate Testing Location</label>
+          {alternate && <>
+            <p>{ALTERNATE_NOTICE}</p><p>Published availability does not indicate travel availability. Your requested date, time, and location are subject to Ryan’s approval.</p>
+            <label className="block space-y-2 font-semibold">Airport Name or Identifier <input className={field} required maxLength={180} value={airport} onChange={event => setAirport(event.target.value)} /></label>
+            <label className="block space-y-2 font-semibold">Additional Information (optional)<textarea className={field} name="requestedLocationNotes" maxLength={1000} rows={2} /></label>
+            {!requestedWithoutTravelFee(airport) && <p className="text-sm font-semibold">An additional travel fee will be determined during appointment review.</p>}
+          </>}
+        </fieldset>}
         {admin && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-950">
           {service.remote ? <label className="block max-w-lg space-y-2 font-semibold">Requested Appointment Format
-            <select className={field} value={remote ? 'remote' : 'in-person'} onChange={event => setRemote(event.target.value === 'remote')}><option value="in-person">{APPOINTMENT_FORMAT.inPerson}</option><option value="remote">{APPOINTMENT_FORMAT.rt}</option></select>
+            <select className={field} value={remote ? 'remote' : 'in-person'} onChange={event => setRemote(event.target.value === 'remote')}><option value="in-person">{APPOINTMENT_FORMAT.inPerson}</option><option value="remote">{ZOOM_LOCATION}</option></select>
           </label> : <strong>Appointment Format: {APPOINTMENT_FORMAT.inPerson}</strong>}
           {service.remote && <p className="mt-2 text-sm">{RT_REQUIREMENTS} Ryan will confirm eligibility.</p>}
+          <p className="mt-2 text-sm">{remote ? 'Zoom joining details will be provided separately after confirmation.' : ADMIN_OFFICE}</p>
           {remote && <label className="mt-2 flex min-h-11 items-center gap-2 text-sm"><input name="remoteIacraAcknowledged" type="checkbox" required /> I understand the IACRA and FAA requirements for an RT appointment.</label>}
         </div>}
         <div className="grid gap-4 md:grid-cols-2">
@@ -288,6 +310,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
         {review && <div className="space-y-4">
           <h2 className={stepHeading} ref={reviewRef} tabIndex={-1}>Review {APPOINTMENT_LABELS.requestTitle}</h2>
           <p className="font-semibold text-slate-950">{appointmentDescription}</p>
+          <p><strong>{admin ? 'Location or Format' : 'Preferred Testing Location'}:</strong> {requestedLocation}</p>
           <p className="break-words text-slate-700">{applicantSummary.name} · {applicantSummary.email}</p>
           <p>{WAIT_FOR_CONFIRMATION}</p>
           <div className="flex flex-wrap gap-3"><button type="button" className={secondaryLink} onClick={() => { setReview(false); requestStep('details'); }}>Edit Applicant Details</button><button className={`${primaryLink} disabled:opacity-60`} type="submit" disabled={submitting}>{submitting ? 'Submitting…' : APPOINTMENT_LABELS.request}</button></div>
@@ -327,7 +350,7 @@ export function SchedulePage() {
             setParams(next);
           }}><option value="">Select a Service…</option>{SERVICE_GROUPS.map(group => <optgroup key={group.label} label={group.label}>{group.items.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</optgroup>)}</select>
         </label>
-        {isAdministrative(serviceId) && <p className="mt-3 text-sm text-slate-700">{RT_DESCRIPTION}</p>}
+        {isAdministrative(serviceId) && <p className="mt-3 text-sm text-slate-700">{ADMIN_LOCATION_POLICY} {RT_DESCRIPTION}</p>}
       </section>
       <BookingFlow key={serviceId} serviceId={serviceId} />
     </div>

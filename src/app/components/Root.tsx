@@ -28,6 +28,7 @@ export function Root() {
   const navigation = useNavigation();
   const navigate = useNavigate();
   const adminRoute = /^\/admin\/?$/i.test(location.pathname);
+  const proposalRoute = /^\/appointment-proposal\/?$/i.test(location.pathname);
   const adminView = adminRoute || showAdminPage;
 
   useEffect(() => {
@@ -99,7 +100,7 @@ export function Root() {
 
   return (
     <div className="min-h-screen bg-white">
-      <AnalyticsTracker />
+      {!proposalRoute && <AnalyticsTracker />}
       <a href="#main-content" className="sr-only z-[60] rounded bg-white px-4 py-3 text-slate-950 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to Content</a>
       <nav aria-label="Main navigation" className="sticky top-0 z-40 border-b border-white/10 bg-[#0f2034] text-white" onKeyDown={event => {
         if (event.key === 'Escape' && (resourcesOpen || isMenuOpen)) {
@@ -143,7 +144,7 @@ export function Root() {
         )}
       </main>
 
-      {!/^\/preparation\/(?:private-pilot|instrument|commercial)\/?$/.test(location.pathname) && <ChatBox />}
+      {!proposalRoute && !adminView && !/^\/preparation\/(?:private-pilot|instrument|commercial)\/?$/.test(location.pathname) && <ChatBox />}
 
       <footer className="border-t border-white/10 bg-[#0f2034] text-slate-200">
         <div className={`${siteWidth} grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]`}>

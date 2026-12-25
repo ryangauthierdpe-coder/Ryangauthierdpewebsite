@@ -1,0 +1,220 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { appointmentDate, easternDateTimeInput, easternTimestamp, GON_NAME, locationReady, messageLabels, money, PROPOSAL_VALIDITY_MS, serviceFeeCents, usesAdministrativeLocation, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type ProposalView } from '../appointment-policy';
+import { bookingRange, getService } from '../supabase/functions/server/scheduling';
+import { primaryLink, secondaryLink } from './site-ui';
+
+export interface AppointmentOperationsData {
+  bookingId: string; email: string; status: string; serviceType: string; selectedDate: string; selectedTime: string;
+  examFee?: string; appointmentMode?: 'in-person' | 'remote'; location?: string; requestedAirport?: string;
+  requestedLocationChoice?: 'wst' | 'alternate'; requestedLocationNotes?: string; approvedLocation?: ApprovedLocation;
+  travelFeeCents?: number; proposal?: ProposalView & { applied?: boolean }; proposalHistory?: ProposalView[];
+  requestedAppointmentMode?: string; verifiedLegacyLocation?: boolean;
+  communications?: Communication[]; latestNotificationType?: MessageType; revision?: number; closeType?: 'decline' | 'cancellation';
+  calendarSync?: { status: 'synced' | 'failed'; reason?: string }; zoomLink?: string; zoomInstructions?: string;
+  zoomSentRevision?: number; deletedAt?: string; rtEligibilityVerified?: boolean; remoteIacraAcknowledged?: boolean;
+}
+type Call = (suffix: string, data: object, method?: 'POST' | 'PUT') => Promise<{ warning?: string; calendarWarning?: string }>;
+const inputStyle = 'min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-slate-950 focus-visible:outline-2 focus-visible:outline-emerald-800';
+const textAction = 'min-h-11 rounded px-1 text-sm font-semibold text-emerald-900 underline underline-offset-4 focus-visible:outline-2';
+const statusLabels: Record<Communication['status'], string> = {
+  'not-sent': 'Not Sent', unverified: 'Provider Outcome Unverified', accepted: 'Accepted by Email Provider',
+  failed: 'Failed', fallback: 'Fallback Copy Sent to Ryan',
+};
+const proposalLabels = {
+  awaiting: 'Awaiting Applicant Acceptance', accepted: 'Proposal Accepted', declined: 'Proposal Declined',
+  withdrawn: 'Proposal Withdrawn', superseded: 'Proposal Superseded',
+};
+
+export function AppointmentOperationsPanel({ booking: b, call }: { booking: AppointmentOperationsData; call: Call }) {
+  const p = b.proposal;
+  const proposed = p && !p.applied ? p : undefined;
+  const admin = usesAdministrativeLocation(b.serviceType);
+  const legacy = !b.approvedLocation && !b.requestedLocationChoice && !b.requestedAppointmentMode;
+  const canReview = !b.deletedAt && ['pending', 'confirmed'].includes(b.status);
+  const upcoming = b.status === 'confirmed' && Date.parse(bookingRange(b.selectedDate, b.selectedTime)?.start ?? '') > Date.now() && !b.deletedAt;
+  const canZoom = upcoming && b.appointmentMode === 'remote' && getService(b.serviceType)?.remote;
+  const [kind, setKind] = useState<ApprovedLocation['kind'] | ''>(proposed?.approvedLocation.kind ?? b.approvedLocation?.kind ?? (b.requestedLocationChoice === 'wst' && !b.location ? 'WST' : ''));
+  const savedLocation = proposed?.approvedLocation ?? b.approvedLocation;
+  const [airport, setAirport] = useState(savedLocation?.airport ?? (b.requestedLocationChoice === 'alternate' ? b.requestedAirport : '') ?? '');
+  const [address, setAddress] = useState(savedLocation?.address ?? '');
+  const [instructions, setInstructions] = useState(savedLocation?.instructions ?? '');
+  const [day, setDay] = useState(proposed?.selectedDate ?? b.selectedDate);
+  const [time, setTime] = useState(proposed?.selectedTime ?? (bookingRange(b.selectedDate, b.selectedTime) ? b.selectedTime : ''));
+  const [fee, setFee] = useState(proposed?.examFee ?? b.examFee ?? '');
+  const [travel, setTravel] = useState(proposed?.travelFeeCents ? String(proposed.travelFeeCents / 100) : b.travelFeeCents ? String(b.travelFeeCents / 100) : '');
+  const [remarks, setRemarks] = useState(proposed?.remarks ?? '');
+  const [expirationEastern, setExpirationEastern] = useState('');
+  const [legacyMeetingLocation, setLegacyMeetingLocation] = useState(b.appointmentMode === 'remote' ? ZOOM_LOCATION : b.location ?? '');
+  const [zoomLink, setZoomLink] = useState(b.zoomLink ?? '');
+  const [zoomInstructions, setZoomInstructions] = useState(b.zoomInstructions ?? '');
+  const [sendEmail, setSendEmail] = useState(true);
+  const [pending, setPending] = useState('');
+  const [status, setStatus] = useState<{ text: string; warning: boolean }>();
+  const lock = useRef(false);
+  const actionToken = useRef<{ signature: string; id: string } | undefined>(undefined);
+  const base = serviceFeeCents(fee);
+  const travelCents = serviceFeeCents(travel);
+  const entries = [...(b.communications || [])].reverse();
+  const latest = entries.find(entry => entry.type === b.latestNotificationType &&
+    (entry.id.endsWith(`/${b.revision ?? 0}`) || entry.id.includes(`/${b.revision ?? 0}/resend-`)));
+  const notificationAlert = b.latestNotificationType && latest?.status !== 'accepted';
+  const zoomDirty = zoomLink !== (b.zoomLink ?? '') || zoomInstructions !== (b.zoomInstructions ?? '');
+  const proposedStart = Date.parse(bookingRange(day, time)?.start ?? '');
+  const defaultDeadline = Math.min(Date.now() + PROPOSAL_VALIDITY_MS, proposedStart);
+
+  const run = async (label: string, suffix: string, data: object, method: 'POST' | 'PUT' = 'POST', track = false) => {
+    if (lock.current) return;
+    lock.current = true;
+    setPending(label);
+    setStatus(undefined);
+    const signature = JSON.stringify([suffix, data]);
+    if (track && actionToken.current?.signature !== signature) actionToken.current = { signature, id: crypto.randomUUID() };
+    try {
+      const reply = await call(suffix, { ...data, ...(track && { actionId: actionToken.current?.id }) }, method);
+      actionToken.current = undefined;
+      const warnings = [reply.warning, reply.calendarWarning].filter(Boolean).join(' ');
+      setStatus({ text: warnings || label, warning: Boolean(warnings) });
+    } catch (error) {
+      setStatus({ text: error instanceof Error ? error.message : 'The action could not be verified.', warning: true });
+    } finally { lock.current = false; setPending(''); }
+  };
+  function saveLocation(event: FormEvent) {
+    event.preventDefault();
+    if (!kind) return;
+    const approvedLocation = { kind, airport, address, instructions };
+    if (kind === 'other') {
+      if (base === undefined || !travelCents) {
+        setStatus({ text: 'Enter the service fee and a positive travel fee.', warning: true }); return;
+      }
+      void run('Proposal saved.', '/proposal', { action: 'send', approvedLocation, selectedDate: day, selectedTime: time, examFee: fee, travelFeeCents: travelCents, remarks, expirationEastern }, 'POST', true);
+    } else void run('Approved location saved.', '', { approvedLocation, sendEmail }, 'PUT');
+  }
+  const canResend = (type: MessageType) => (b.deletedAt || b.status === 'cancelled') ? type === b.closeType :
+    b.status === 'pending' ? ['receipt', 'pending-update', 'request-alert'].includes(type) :
+    upcoming && ['confirmation', 'reschedule', 'reminder', ...(canZoom && b.zoomLink ? ['zoom'] : [])].includes(type);
+  const resendTypes = [...new Set([
+    ...(b.latestNotificationType ? [b.latestNotificationType] : []),
+    ...(upcoming ? ['confirmation' as const] : []),
+    ...entries.map(entry => entry.type),
+  ])].filter(canResend);
+
+  return <div className="mb-4 space-y-4">
+    {status && <p role={status.warning ? 'alert' : 'status'} className={`rounded-lg p-3 ${status.warning ? 'bg-amber-50 text-amber-950' : 'bg-emerald-50 text-emerald-950'}`}>{status.text}</p>}
+    {notificationAlert && <p role="status" className="rounded-lg bg-amber-50 p-3 font-semibold text-amber-950">{messageLabels[b.latestNotificationType!]}: {latest ? statusLabels[latest.status] : 'Not Sent'}. Verify applicant notification.</p>}
+    {b.calendarSync?.status === 'failed' && <div className="rounded-lg bg-amber-50 p-3 text-amber-950">
+      <p>{b.calendarSync.reason || 'Calendar synchronization needs attention.'}</p>
+      <button type="button" className={textAction} disabled={!!pending} onClick={() => run('Calendar synchronization verified.', '/calendar-sync', {})}>Retry Calendar Synchronization</button>
+    </div>}
+    {legacy && <details className="rounded-lg border border-stone-200 bg-white px-4">
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Legacy Meeting Location</summary>
+      <p className="whitespace-pre-wrap break-words"><strong>Saved Location:</strong> {b.location?.trim() ? b.location : 'Not recorded'}</p>
+      {canReview && <form className="space-y-3 pb-4 pt-2" onSubmit={event => {
+        event.preventDefault();
+        void run('Meeting location verified. No applicant email was sent.', '', { legacyMeetingLocation, sendEmail: false }, 'PUT');
+      }}>
+        <p>{locationReady(b) ? 'Confirm or correct the existing meeting information.' : 'Unrelated edits can be saved. Confirmations, update notices, reminders and Zoom emails are withheld until the meeting location or format is verified.'}</p>
+        <label className="block space-y-1 font-semibold">Verified Meeting Location
+          <textarea className={inputStyle} required maxLength={500} rows={2} value={legacyMeetingLocation} onChange={event => setLegacyMeetingLocation(event.target.value)} />
+        </label>
+        <button type="submit" className={secondaryLink} disabled={!!pending}>Save Verified Location</button>
+      </form>}
+    </details>}
+    {!admin && <details className="rounded-lg border border-stone-200 bg-white px-4">
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Testing Location {p && !p.applied && (kind === 'other' || p.status === 'awaiting') && `· ${proposalLabels[p.status]}`}</summary>
+      <div className="space-y-4 pb-4">
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <div><dt className="font-semibold">Applicant’s Requested Testing Location</dt><dd className="break-words">{b.requestedAirport || 'Not recorded'}</dd>{b.requestedLocationNotes && <dd className="whitespace-pre-wrap break-words text-sm">{b.requestedLocationNotes}</dd>}</div>
+          <div><dt className="font-semibold">{locationReady(b) ? 'Examiner-Approved Testing Location' : 'Saved Testing Location'}</dt><dd className="break-words">{b.location || 'Not recorded'}</dd>{!!b.travelFeeCents && <dd>Travel fee: {money(b.travelFeeCents)}</dd>}</div>
+        </dl>
+        {p && !p.applied && canReview && <>
+          <div className="space-y-1 rounded-lg bg-[#f3f1e9] p-3 text-slate-900">
+            <p><strong>{proposalLabels[p.status]}</strong> · Version {p.version}</p>
+            <p className="break-words">{p.approvedLocation.airport} · {appointmentDate(p.selectedDate)} · {p.selectedTime} ET · Total {money((serviceFeeCents(p.examFee) ?? 0) + p.travelFeeCents)}</p>
+            {p.respondedAt && <p className="text-sm">Response recorded {easternTimestamp(p.respondedAt)}</p>}
+            <p className="text-sm">Proposal expiration: {easternTimestamp(p.expiresAt)}</p>
+            {p.status === 'awaiting' && Date.parse(p.expiresAt) <= Date.now() && <p>Link expired; send a revised proposal.</p>}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {p.status === 'accepted' && <button type="button" className={primaryLink} disabled={!!pending}
+              onClick={() => run('Accepted proposal applied.', '', { status: 'confirmed', applyProposal: true, proposalVersion: p.version, sendEmail }, 'PUT')}>
+              {b.status === 'confirmed' ? 'Apply Accepted Reschedule' : 'Confirm Accepted Proposal'}</button>}
+            {['awaiting', 'accepted', 'declined'].includes(p.status) && <button type="button" className={secondaryLink} disabled={!!pending} onClick={() => run('Proposal withdrawn.', '/proposal', { action: 'withdraw' })}>Withdraw Proposal</button>}
+          </div>
+        </>}
+        {!!b.proposalHistory?.length && <details>
+          <summary className="min-h-11 cursor-pointer py-2 font-semibold">Previous Proposal Versions</summary>
+          <ul className="divide-y divide-stone-200">{b.proposalHistory.map(previous => <li key={previous.version} className="py-2 text-sm">
+            <strong>Version {previous.version}</strong> · {proposalLabels[previous.status]} · {appointmentDate(previous.selectedDate)} · {previous.selectedTime} ET
+            <p className="break-words">{previous.approvedLocation.airport} · Service {money(serviceFeeCents(previous.examFee) ?? 0)} · Travel {money(previous.travelFeeCents)}
+            {previous.respondedAt && ` · Responded ${easternTimestamp(previous.respondedAt)}`}</p>
+          </li>)}</ul>
+        </details>}
+        {canReview && <form onSubmit={saveLocation} className="space-y-3">
+          <label className="block space-y-1 font-semibold">Examiner Location Selection
+            <select className={inputStyle} value={kind} onChange={event => {
+              const next = event.target.value as typeof kind;
+              setKind(next); setAddress(''); setInstructions('');
+              if (next === 'other') setAirport(b.requestedLocationChoice === 'alternate' ? b.requestedAirport ?? '' : '');
+            }}>
+              <option value="">{b.location ? 'Keep Existing Location' : 'Select Final Location'}</option><option value="WST">{WST_NAME}</option>
+              <option value="GON">{GON_NAME}</option><option value="other">Other Airport or Location</option>
+            </select>
+          </label>
+          {kind === 'WST' && <p>{WST_TERMINAL}</p>}
+          {(kind === 'GON' || kind === 'other') && <div className="grid gap-3 sm:grid-cols-2">
+            {kind === 'other' && <label className="block space-y-1 font-semibold">Airport Name and Identifier<input className={inputStyle} required value={airport} onChange={event => setAirport(event.target.value)} /></label>}
+            <label className="block space-y-1 font-semibold">Meeting Address<input className={inputStyle} value={address} onChange={event => setAddress(event.target.value)} /></label>
+            <label className="block space-y-1 font-semibold sm:col-span-2">Meeting Instructions<textarea className={inputStyle} rows={2} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
+          </div>}
+          {kind === 'other' && <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1 font-semibold">Proposed Date<input type="date" className={inputStyle} required value={day} onChange={event => setDay(event.target.value)} /></label>
+            <label className="block space-y-1 font-semibold">Proposed Time (Eastern)<input className={inputStyle} required placeholder="9:00 AM - 11:00 AM" value={time} onChange={event => setTime(event.target.value)} /></label>
+            <label className="block space-y-1 font-semibold sm:col-span-2">Proposal Expiration (Eastern, optional)
+              <input type="datetime-local" className={inputStyle} max={Number.isFinite(proposedStart) ? easternDateTimeInput(proposedStart) : undefined} value={expirationEastern} onChange={event => setExpirationEastern(event.target.value)} />
+              <span className="block text-sm font-normal">Leave blank for 72 hours from sending, or the proposed start if sooner.{Number.isFinite(defaultDeadline) && ` If sent now: ${easternTimestamp(new Date(defaultDeadline).toISOString())}.`}</span>
+            </label>
+            <label className="block space-y-1 font-semibold">Practical Test Fee ($)<input className={inputStyle} inputMode="decimal" required value={fee} onChange={event => setFee(event.target.value)} /></label>
+            <label className="block space-y-1 font-semibold">Travel Fee ($)<input className={inputStyle} inputMode="decimal" required value={travel} onChange={event => setTravel(event.target.value)} /></label>
+            <p className="sm:col-span-2">Total Appointment Fee: <strong>{base !== undefined && travelCents ? money(base + travelCents) : 'Enter both fees'}</strong></p>
+            <label className="block space-y-1 font-semibold sm:col-span-2">Remarks (optional)<textarea className={inputStyle} rows={2} value={remarks} onChange={event => setRemarks(event.target.value)} /></label>
+          </div>}
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={sendEmail} onChange={event => setSendEmail(event.target.checked)} /> Notify applicant when applying or changing an appointment</label>
+          {kind && <button type="submit" className={primaryLink} disabled={!!pending}>{kind === 'other' ? (p ? 'Send Revised Appointment Proposal' : 'Send Appointment Proposal') : 'Save Approved Location'}</button>}
+        </form>}
+      </div>
+    </details>}
+    {admin && canReview && !legacy && <p><strong>Administrative Location:</strong> {b.location || 'Not recorded'}</p>}
+    {canZoom && <details className="rounded-lg border border-stone-200 bg-white px-4">
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">{b.zoomSentRevision === (b.revision ?? 0) ? 'Zoom Details Sent to Provider' : 'Zoom Details Not Sent for This Appointment Version'}</summary>
+      <div className="space-y-3 pb-4">
+        <p className="text-sm">After rescheduling, verify the link and send updated details. Saving does not send email.</p>
+        <label className="block space-y-1 font-semibold">Zoom Meeting Link<input type="url" className={inputStyle} value={zoomLink} onChange={event => setZoomLink(event.target.value)} /></label>
+        <label className="block space-y-1 font-semibold">Meeting Instructions (optional)<textarea className={inputStyle} value={zoomInstructions} onChange={event => setZoomInstructions(event.target.value)} rows={2} /></label>
+        <div className="flex flex-wrap gap-3">
+          <button className={secondaryLink} type="button" disabled={!!pending || !zoomDirty} onClick={() => run('Zoom details saved. No email was sent.', '/zoom', { action: 'save', zoomLink, zoomInstructions })}>Save Zoom Details</button>
+          <button className={primaryLink} type="button" disabled={!!pending || zoomDirty || !b.zoomLink} onClick={() => {
+            if (b.zoomSentRevision === (b.revision ?? 0)) void run('Resend processed. Check communications for the outcome.', '/resend', { type: 'zoom' }, 'POST', true);
+            else void run('Zoom details accepted by email provider.', '/zoom', { action: 'send' });
+          }}>{b.zoomSentRevision === (b.revision ?? 0) ? 'Resend Zoom Meeting Details' : 'Send Zoom Meeting Details'}</button>
+        </div>
+      </div>
+    </details>}
+    <details className="rounded-lg border border-stone-200 bg-white px-4">
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Applicant Communications {entries.length > 0 && `(${entries.length})`}</summary>
+      <div className="space-y-3 pb-4">
+        <p className="text-sm text-slate-700">Provider acceptance does not verify inbox delivery. Delivered and bounced events are not tracked.</p>
+        {!entries.length && <p>No tracked attempts for this record.</p>}
+        <ul className="divide-y divide-stone-200">{entries.map(entry => <li className="space-y-1 py-3" key={entry.id}>
+          <p><strong>{messageLabels[entry.type]}</strong> · {statusLabels[entry.status]}</p>
+          <p className="break-words text-sm">{entry.recipient} · {easternTimestamp(entry.at)}</p>
+          {entry.reason && <p className="text-sm">{entry.reason}</p>}
+          {entry.fallbackToRyan && <p className="text-sm">Fallback copy sent to Ryan.</p>}
+        </li>)}</ul>
+        {resendTypes.length > 0 && <details><summary className="min-h-11 cursor-pointer py-2 font-semibold">Intentionally Resend a Message</summary>
+          <div className="flex flex-wrap gap-3">{resendTypes.map(type => <button key={type} className={secondaryLink} type="button" disabled={!!pending}
+            onClick={() => run('Resend processed. Check communications for the outcome.', '/resend', { type }, 'POST', true)}>Resend {messageLabels[type]}</button>)}</div>
+        </details>}
+      </div>
+    </details>
+  </div>;
+}

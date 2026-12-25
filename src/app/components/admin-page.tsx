@@ -5,7 +5,9 @@ import { EmailConfirmationModal } from './email-confirmation-modal';
 import { BookingEditForm } from './booking-edit-form';
 import { BaeServiceDetails } from './bae-service-details';
 import { BAE_SERVICES, getBaeService } from '../supabase/functions/server/bae-services';
-import { APPOINTMENT_FORMAT, getService, isAdministrative } from '../supabase/functions/server/scheduling';
+import { APPOINTMENT_FORMAT, bookingRange, getService, isAdministrative } from '../supabase/functions/server/scheduling';
+import { ADMIN_OFFICE, applicantCalendarUrl, WST_TERMINAL } from '../appointment-policy';
+import { AppointmentOperationsPanel, type AppointmentOperationsData } from './appointment-operations-panel';
 
 interface HistoryEntry {
   timestamp: string;
@@ -13,7 +15,7 @@ interface HistoryEntry {
   details: string;
 }
 
-interface Booking {
+interface Booking extends AppointmentOperationsData {
   bookingId: string;
   name: string;
   email: string;
@@ -107,7 +109,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
     examFee: '',
     startTime: '',
     endTime: '',
-    location: 'Westerly State Airport (WST) - 56 Airport Road, Westerly, RI 02891'
+    location: WST_TERMINAL
   });
   const [creatingBooking, setCreatingBooking] = useState(false);
   const manualBaeService = getBaeService(manualBookingData.serviceType);
@@ -309,11 +311,11 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
       // Update local state
       setBookings(prevBookings =>
         prevBookings.map(b =>
-          b.bookingId === bookingId ? { ...b, status: newStatus, location: location || b.location, selectedDate: selectedDate || b.selectedDate, selectedTime: selectedTime || b.selectedTime } : b
+          b.bookingId === bookingId ? data.booking : b
         )
       );
 
-      alert('Booking status updated successfully!');
+      alert([data.warning, data.calendarWarning].filter(Boolean).join(' ') || 'Booking status updated.');
     } catch (err) {
       console.error('Error updating booking status:', err);
       alert(err instanceof Error ? err.message : 'Failed to update booking status');
@@ -343,18 +345,31 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
         throw new Error(data.error || 'Failed to update booking');
       }
 
-      // Refresh bookings to get updated data with history
-      await fetchBookings();
+      setBookings(list => list.map(booking => booking.bookingId === bookingId ? data.booking : booking));
 
       setEditingBookingId('');
       setEditingBookingData(null);
-      alert('Booking updated successfully!');
+      alert([data.warning, data.calendarWarning].filter(Boolean).join(' ') || 'Booking updated.');
     } catch (err) {
       console.error('Error updating booking:', err);
       alert(err instanceof Error ? err.message : 'Failed to update booking');
     } finally {
       setSavingBooking(false);
     }
+  };
+
+  const bookingOperation = (bookingId: string) => async (suffix: string, payload: object, method: 'POST' | 'PUT' = 'POST') => {
+    const response = await adminFetch(
+      `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/bookings/${encodeURIComponent(bookingId)}${suffix}`,
+      { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify(payload) },
+    );
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Booking action failed. Refresh before retrying.');
+    if (data.booking) {
+      setBookings(list => list.map(booking => booking.bookingId === bookingId ? data.booking : booking));
+      setDeletedBookings(list => list.map(booking => booking.bookingId === bookingId ? data.booking : booking));
+    }
+    return data;
   };
 
   const sendEmailReminder = async (bookingId: string) => {
@@ -376,7 +391,8 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
         throw new Error(data.error || 'Failed to send email reminder');
       }
 
-      alert('Email reminder sent successfully!');
+      setBookings(list => list.map(booking => booking.bookingId === bookingId ? data.booking : booking));
+      alert(data.warning || 'The reminder was accepted by the email provider. Use Applicant Communications to intentionally resend it.');
     } catch (err) {
       console.error('Error sending email reminder:', err);
       alert(err instanceof Error ? err.message : 'Failed to send email reminder');
@@ -426,7 +442,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
           setSelectedBooking(null);
         }
 
-        alert('Booking deleted successfully!');
+        alert([data.warning, data.calendarWarning].filter(Boolean).join(' ') || 'Booking moved to trash.');
       } catch (err) {
         console.error('Error deleting booking:', err);
         alert(err instanceof Error ? err.message : 'Failed to delete booking');
@@ -470,16 +486,15 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
       }
 
       // Update local state
-      setBookings(prevBookings =>
-        [...prevBookings, booking]
-      );
+      setBookings(prevBookings => [...prevBookings, data.booking]);
+      setDeletedBookings(list => list.filter(item => item.bookingId !== bookingId));
       
       // Close the details panel if this booking was selected
       if (selectedBooking?.bookingId === bookingId) {
         setSelectedBooking(null);
       }
 
-      alert('Booking restored successfully!');
+      alert(data.calendarWarning || 'Booking record restored.');
     } catch (err) {
       console.error('Error restoring booking:', err);
       alert(err instanceof Error ? err.message : 'Failed to restore booking');
@@ -538,37 +553,6 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
     } finally {
       setPermanentlyDeleting('');
     }
-  };
-
-  const generateGoogleCalendarUrl = (booking: Booking) => {
-    const appointmentDate = new Date(booking.selectedDate + 'T00:00:00');
-    const [hours, minutes] = booking.selectedTime.match(/(\d+):(\d+)/)?.slice(1) || [];
-    const isPM = booking.selectedTime.includes('PM') && hours !== '12';
-    const isAM = booking.selectedTime.includes('AM') && hours === '12';
-    
-    let hour = parseInt(hours);
-    if (isPM) hour += 12;
-    if (isAM) hour = 0;
-    
-    appointmentDate.setHours(hour, parseInt(minutes), 0, 0);
-    
-    const startTime = appointmentDate.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-    
-    // Assume 6 hour duration
-    const endDate = new Date(appointmentDate.getTime() + 6 * 60 * 60 * 1000);
-    const endTime = endDate.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-    
-    const title = encodeURIComponent(`DPE Appointment - ${booking.name}`);
-    const details = encodeURIComponent(
-      `Service: ${getServiceTypeLabel(booking.serviceType)}\n` +
-      `IACRA FTN: ${booking.iacraFtn}\n` +
-      `Aircraft: ${booking.aircraftMakeModel}\n` +
-      `Email: ${booking.email}\n` +
-      `Phone: ${booking.phone}`
-    );
-    const location = encodeURIComponent('Westerly State Airport (WST), 58 Airport Road, Westerly, RI 02891');
-    
-    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${startTime}/${endTime}&details=${details}&location=${location}`;
   };
 
   const exportToCSV = () => {
@@ -692,7 +676,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
         examFee: '',
         startTime: '',
         endTime: '',
-        location: 'Westerly State Airport (WST) - 56 Airport Road, Westerly, RI 02891'
+        location: WST_TERMINAL
       });
 
       // Hide form after 2 seconds
@@ -1099,19 +1083,9 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
                   </div>
                 </div>
 
-                <div className="md:col-span-2">
-                  <label htmlFor="booking-location" className="block font-semibold mb-2 text-gray-700">
-                    Meeting Location <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    id="booking-location"
-                    value={manualBookingData.location}
-                    onChange={(e) => setManualBookingData({ ...manualBookingData, location: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    placeholder="e.g., Westerly State Airport (WST) - 56 Airport Road, Westerly, RI 02891"
-                  />
-                </div>
+                <p className="md:col-span-2 text-sm text-gray-700">{isAdministrative(manualBookingData.serviceType)
+                  ? `In-person administrative appointments meet at ${ADMIN_OFFICE}. Eligible Remote Technology can be set in the booking record.`
+                  : 'Approve the testing location from the booking record after saving.'}</p>
 
                 <div className="md:col-span-2">
                   <label htmlFor="booking-notes" className="block font-semibold mb-2 text-gray-700">
@@ -1154,7 +1128,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
                       examFee: '',
                       startTime: '',
                       endTime: '',
-                      location: 'Westerly State Airport (WST) - 56 Airport Road, Westerly, RI 02891'
+                      location: WST_TERMINAL
                     });
                   }}
                   className="px-6 py-3 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition-colors font-semibold"
@@ -1328,8 +1302,9 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
                                 const updatedData = {
                                   selectedDate: editingBookingData.selectedDate,
                                   selectedTime: editingBookingData.selectedTime,
-                                  location: editingBookingData.location,
                                   examFee: editingBookingData.examFee,
+                                  appointmentMode: editingBookingData.appointmentMode,
+                                  rtEligibilityVerified: editingBookingData.rtEligibilityVerified,
                                   notes: editingBookingData.notes
                                 };
                                 setPendingUpdateBookingId(booking.bookingId);
@@ -1438,6 +1413,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
                             </div>
                           )}
 
+                          {!editingBookingId && <AppointmentOperationsPanel key={booking.bookingId} booking={booking} call={bookingOperation(booking.bookingId)} />}
                           {/* Action Buttons */}
                           <div className="flex flex-wrap gap-3 pt-4 border-t border-gray-200">
                             <button
@@ -1480,26 +1456,26 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
                                 <option value="pending">Pending</option>
                                 <option value="confirmed">Confirmed</option>
                                 <option value="completed">Completed</option>
-                                <option value="cancelled">Cancelled</option>
+                                <option value="cancelled">{booking.status === 'pending' ? 'Decline Request' : 'Cancelled'}</option>
                               </select>
                             </div>
-                            <a
-                              href={generateGoogleCalendarUrl(booking)}
+                            {booking.status === 'confirmed' && applicantCalendarUrl(booking) && <a
+                              href={applicantCalendarUrl(booking)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors flex items-center gap-2"
                             >
                               <ExternalLink className="w-4 h-4" />
                               Add to Google Calendar
-                            </a>
-                            <button
+                            </a>}
+                            {booking.status === 'confirmed' && Date.parse(bookingRange(booking.selectedDate, booking.selectedTime)?.start ?? '') > Date.now() && <button
                               onClick={() => sendEmailReminder(booking.bookingId)}
                               disabled={sendingReminder === booking.bookingId}
                               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                               <Send className="w-4 h-4" />
                               {sendingReminder === booking.bookingId ? 'Sending...' : 'Send Email Reminder'}
-                            </button>
+                            </button>}
                             <button
                               onClick={() => deleteBooking(booking.bookingId)}
                               disabled={deletingBooking === booking.bookingId}
@@ -1582,8 +1558,9 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
                                 const updatedData = {
                                   selectedDate: editingBookingData.selectedDate,
                                   selectedTime: editingBookingData.selectedTime,
-                                  location: editingBookingData.location,
                                   examFee: editingBookingData.examFee,
+                                  appointmentMode: editingBookingData.appointmentMode,
+                                  rtEligibilityVerified: editingBookingData.rtEligibilityVerified,
                                   notes: editingBookingData.notes
                                 };
                                 setPendingUpdateBookingId(booking.bookingId);
@@ -1695,6 +1672,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
                           {/* Action Buttons for Past Appointments */}
                           {selectedBooking?.bookingId === booking.bookingId && !editingBookingId && (
                             <div className="flex flex-wrap gap-3 pt-4 border-t border-gray-200 mt-4">
+                              <div className="w-full"><AppointmentOperationsPanel booking={booking} call={bookingOperation(booking.bookingId)} /></div>
                               <button
                                 onClick={() => {
                                   setEditingBookingId(booking.bookingId);
@@ -1821,6 +1799,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
                           </div>
                         </div>
 
+                        <AppointmentOperationsPanel key={booking.bookingId} booking={booking} call={bookingOperation(booking.bookingId)} />
                         {/* Action Buttons for Deleted Bookings */}
                         <div className="flex flex-wrap gap-3 pt-4 border-t border-red-300">
                           <button
