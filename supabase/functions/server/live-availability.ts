@@ -1,6 +1,6 @@
 import { getGoogleAccessToken } from './google-auth.tsx';
-import { bookingRange, easternTime, isDate, overlaps, type BusyRange } from './scheduling.ts';
-import * as kv from './kv_store.tsx';
+import { bookingRange, easternDate, easternTime, isDate, overlaps, type BusyRange } from './scheduling.ts';
+import { bookingPage } from './booking-storage.ts';
 
 export async function calendarBusy(start: Date, end: Date): Promise<BusyRange[]> {
   const calendar = Deno.env.get('GOOGLE_CALENDAR_ID');
@@ -35,18 +35,26 @@ export async function calendarBusy(start: Date, end: Date): Promise<BusyRange[]>
 }
 
 export async function combinedBusy(start: Date, end: Date, bookingId?: string, calendarEventId?: string) {
-  const [events, bookings] = await Promise.all([calendarBusy(start, end), kv.getByPrefix('booking_')]);
-  const confirmed: BusyRange[] = [];
-  for (const booking of bookings) {
-    if (booking.status !== 'confirmed' || (bookingId && booking.bookingId === bookingId)) continue;
-    const date = booking.selectedDate;
-    const range = bookingRange(date, booking.selectedTime);
-    if (range) confirmed.push(range);
-    else if (isDate(date)) {
-      const day = easternTime(date);
-      confirmed.push({ start: new Date(day).toISOString(), end: new Date(easternTime(date, 24 * 60)).toISOString() });
-    }
-  }
+  const stored = async () => {
+    const confirmed: BusyRange[] = [];
+    let cursor = '';
+    const scope = { from: easternDate(start), to: easternDate(end) };
+    do {
+      const page = await bookingPage(false, cursor, scope);
+      for (const booking of page.values) {
+        if (booking.bookingId === bookingId) continue;
+        const date = booking.selectedDate;
+        const range = bookingRange(date, booking.selectedTime);
+        if (range) confirmed.push(range);
+        else if (isDate(date)) {
+          confirmed.push({ start: new Date(easternTime(date)).toISOString(), end: new Date(easternTime(date, 24 * 60)).toISOString() });
+        }
+      }
+      cursor = page.next ?? '';
+    } while (cursor);
+    return confirmed;
+  };
+  const [events, confirmed] = await Promise.all([calendarBusy(start, end), stored()]);
   return [...events.filter(event => !calendarEventId || event.id !== calendarEventId), ...confirmed];
 }
 

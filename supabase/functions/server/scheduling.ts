@@ -72,9 +72,11 @@ export function isDate(value: unknown): value is string {
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 }
 
-export function bookingDays(now = new Date()) {
+export const DEFAULT_BOOKING_WINDOW = 59;
+export const MAX_BOOKING_WINDOW = 120;
+export function bookingDays(now = new Date(), windowDays = DEFAULT_BOOKING_WINDOW) {
   const start = Date.parse(easternDate(now));
-  return Array.from({ length: 55 }, (_, index) => new Date(start + (index + 5) * 86400000))
+  return Array.from({ length: Math.max(0, windowDays - 4) }, (_, index) => new Date(start + (index + 5) * 86400000))
     .filter(date => date.getUTCDay() !== 0 && date.getUTCDay() !== 6)
     .map(date => date.toISOString().slice(0, 10));
 }

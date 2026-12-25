@@ -14,6 +14,7 @@ let calendarEvents = [];
 let calendarAvailable = true;
 let failCalendarWrite = false;
 let rejectSender = false;
+let uncertainSend = false;
 let handler;
 const leases = new Map();
 const env = { SUPABASE_URL: 'https://db.example.test', SUPABASE_SERVICE_ROLE_KEY: 'fixture', SUPABASE_ANON_KEY: 'anon', DPE_ADMIN_EMAILS: 'admin@example.test', GOOGLE_CALENDAR_ID: 'fixture', GOOGLE_SERVICE_ACCOUNT_EMAIL: 'fixture', GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: 'fixture', RESEND_API_KEY: 'fixture' };
@@ -27,6 +28,7 @@ const mockFetch = async (input, options) => {
   const url = new URL(input);
   if (url.hostname === 'api.resend.com') {
     const envelope = JSON.parse(options.body);
+    if (uncertainSend && envelope.to.includes('uncertain@example.test')) throw new Error('Synthetic provider timeout');
     if (rejectSender && envelope.from.includes('@dperyan.com')) return Response.json({ message: 'Domain not verified' }, { status: 403 });
     sent.push(envelope);
     return Response.json({ id: 'synthetic-email' });
@@ -78,7 +80,25 @@ function load(file) {
       if (name === './kv_store.tsx') return store;
       if (name === './google-auth.tsx') return { getGoogleAccessToken: async () => 'mock-token' };
       if (name === 'npm:@supabase/supabase-js@2') return { createClient: () => ({
-        rpc: async (name, { p_booking, p_owner, p_release }) => {
+        from: () => {
+          let prefix = '', after = '';
+          const filters = [];
+          return { select() { return this; }, like(_key, pattern) { prefix = pattern.replaceAll('\\_', '_').slice(0, -1); return this; },
+            gt(_key, cursor) { after = cursor; return this; }, order() { return this; },
+            eq(key, value) { filters.push(b => b[key.split('->>')[1]] === value); return this; },
+            gte(key, value) { filters.push(b => b[key.split('->>')[1]] >= value); return this; },
+            lte(key, value) { filters.push(b => b[key.split('->>')[1]] <= value); return this; },
+            async limit(n) { return { data: [...records.keys()].filter(key => key.startsWith(prefix) && key > after && filters.every(f => f(records.get(key)))).sort().slice(0, n).map(key => ({ key, value: structuredClone(records.get(key)) })) }; } };
+        },
+        rpc: async (name, { p_booking, p_owner, p_release, p_to_trash, p_value }) => {
+          if (name === 'dpe_move_booking') {
+            const source = p_to_trash ? p_booking : `deleted_${p_booking}`;
+            const destination = p_to_trash ? `deleted_${p_booking}` : p_booking;
+            if (!records.has(source) || records.has(destination)) return { error: new Error('Conflict') };
+            records.delete(source);
+            records.set(destination, structuredClone(p_value));
+            return { data: null };
+          }
           assert.equal(name, 'dpe_booking_lease');
           if (p_release) return { data: leases.get(p_booking) === p_owner && leases.delete(p_booking) };
           if (leases.has(p_booking)) return { data: false };
@@ -136,9 +156,16 @@ for (const { id } of SERVICE_GROUPS[4].items) assert.equal(applicantResource(id)
 assert.equal(applicantResource('unknown').href, '/preparation');
 
 load('index.tsx');
-const request = (method, route, data, token = 'anon') => handler(new Request(`http://localhost/make-server-e4d9f7d7${route}`, {
+const request = (method, route, data, token = 'anon') => {
+  const editing = method === 'PUT' && /^\/bookings\/booking_[^/]+(?:\/update-full)?$/.test(route);
+  if (editing && data && !Object.hasOwn(data, 'expectedVersion')) {
+    const b = records.get(route.split('/')[2]);
+    if (b) data = { ...data, expectedVersion: b.recordVersion ?? `legacy:${b.updatedAt ?? b.createdAt ?? ''}:${b.revision ?? 0}` };
+  }
+  return handler(new Request(`http://localhost/make-server-e4d9f7d7${route}`, {
   method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(data && { body: JSON.stringify(data) }),
-}));
+  }));
+};
 const [day1, day2, day3, day4] = bookingDays();
 const fixture = { name: 'Synthetic Applicant', email: 'applicant@example.test', phone: '555-0102', selectedDate: day2, selectedTime: '9:00 AM - 10:00 AM', serviceType: 'soe' };
 const last = () => [...records.entries()].filter(([key]) => key.startsWith('booking_')).at(-1);
@@ -376,6 +403,86 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.match(sent.at(-1).html, /Fictional Historic Hangar/);
   assert.equal((await atAdmin('POST', `${incompleteRoute}/send-reminder`)).status, 200);
   assert.equal(sent.length, count + 1);
+  assert.equal((await request('GET', '/operations-settings')).status, 401);
+  const settings = (await (await atAdmin('GET', '/operations-settings')).json()).settings;
+  assert.equal(settings.bookingWindowDays, 59);
+  const noticeText = 'Fictional temporary response notice';
+  const historicBefore = structuredClone(records.get(legacy.bookingId));
+  const expiredSettings = { ...settings, bookingWindowDays: 7, noticeEnabled: true, noticeText, startsAt: '', endsAt: new Date(Date.now() - 1000).toISOString() };
+  let reply = await atAdmin('PUT', '/operations-settings', expiredSettings);
+  assert.equal(reply.status, 200, await reply.clone().text());
+  const updated = (await reply.json()).settings;
+  assert.equal((await (await request('GET', '/calendar/busy-times')).json()).responseNotice, null);
+  assert.equal((await request('POST', '/bookings', { ...fixture, requestId: randomUUID(), selectedDate: bookingDays()[15] })).status, 400);
+  assert.deepEqual(records.get(legacy.bookingId), historicBefore);
+  assert.equal((await atAdmin('PUT', '/operations-settings', expiredSettings)).status, 409);
+  assert.equal((await atAdmin('PUT', '/operations-settings', { ...updated, startsAt: '', endsAt: new Date(Date.now() + 600000).toISOString(), bookingWindowDays: 59 })).status, 200);
+  assert.equal((await (await request('GET', '/calendar/busy-times')).json()).responseNotice, noticeText);
+  assert.equal((await request('POST', '/bookings', { ...fixture, email: 'notice@example.test', requestId: randomUUID() })).status, 200);
+  assert.ok(sent.some(mail => mail.to.includes('notice@example.test') && mail.html.includes(noticeText)));
+
+  const manualDraft = { ...fixture, email: 'manual@example.test', requestId: randomUUID(), selectedDate: bookingDays()[20] };
+  reply = await atAdmin('POST', '/bookings/manual', manualDraft);
+  assert.equal(reply.status, 200, await reply.clone().text());
+  const manualBooking = (await reply.json()).booking, manualRoute = `/bookings/${manualBooking.bookingId}`;
+  assert.equal(manualBooking.status, 'pending');
+  assert.equal(manualBooking.aircraftMakeModel, '');
+  assert.equal((await atAdmin('PUT', manualRoute, { expectedVersion: null, notes: 'No editor version' })).status, 409);
+  assert.equal((await (await atAdmin('POST', '/bookings/manual', manualDraft)).json()).booking.bookingId, manualBooking.bookingId);
+  assert.equal((await atAdmin('POST', '/bookings/manual', { ...manualDraft, requestId: randomUUID(), appointmentMode: 'remote' })).status, 400);
+  assert.equal((await atAdmin('POST', '/bookings/manual', { ...manualDraft, requestId: randomUUID(), serviceType: 'pp-initial-asel' })).status, 400);
+  const concurrent = await Promise.all(['First edit', 'Second edit'].map(notes => atAdmin('PUT', manualRoute, { expectedVersion: manualBooking.recordVersion, notes })));
+  assert.deepEqual(concurrent.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await atAdmin('PUT', manualRoute, { expectedVersion: manualBooking.recordVersion, notes: 'Stale edit' })).status, 409);
+  const corrected = (await (await atAdmin('GET', manualRoute)).json()).booking;
+  assert.notEqual(corrected.notes, 'Stale edit');
+  assert.ok(corrected.history.some(e => e.action === 'Booking Record Corrected'));
+  assert.equal((await atAdmin('PUT', manualRoute, { status: 'cancelled', sendEmail: false, expectedVersion: corrected.recordVersion })).status, 200);
+  assert.equal(records.get(manualBooking.bookingId).closeType, 'decline');
+  assert.equal((await atAdmin('DELETE', `${manualRoute}?sendEmail=false`)).status, 200);
+  assert.equal(records.has(manualBooking.bookingId), false);
+  assert.equal(records.has(`deleted_${manualBooking.bookingId}`), true);
+  const calendarBeforeRestore = calendarWrites.length;
+  assert.equal((await atAdmin('POST', `${manualRoute}/restore`, {})).status, 200);
+  assert.equal(calendarWrites.length, calendarBeforeRestore);
+  assert.equal(records.get(manualBooking.bookingId).closeType, 'decline');
+  assert.equal((await atAdmin('DELETE', manualRoute)).status, 200);
+  assert.equal((await atAdmin('DELETE', `${manualRoute}/permanent`, {})).status, 400);
+  assert.equal((await atAdmin('DELETE', `${manualRoute}/permanent`, { confirmation: 'DELETE' })).status, 200);
+  assert.equal(records.has(`deleted_${manualBooking.bookingId}`), false);
+
+  const original = { ...past, serviceType: 'pp-initial-asel', bookingId: 'booking_original_test' };
+  const retest = { ...original, serviceType: 'retest-flight-only', bookingId: 'booking_follow_up' };
+  await store.set(original.bookingId, original);
+  await store.set(retest.bookingId, retest);
+  assert.equal((await (await atAdmin('GET', `/bookings/${original.bookingId}`)).json()).booking.outcome, undefined);
+  reply = await atAdmin('POST', `/bookings/${original.bookingId}/outcome`, { outcome: 'satisfactory' });
+  assert.equal(reply.status, 200);
+  assert.equal((await reply.json()).booking.status, 'confirmed');
+  assert.equal((await atAdmin('POST', `/bookings/${retest.bookingId}/original`, { original: original.bookingId })).status, 200);
+  assert.equal(records.get(retest.bookingId).originalBookingId, original.bookingId);
+  assert.equal((await atAdmin('POST', `/bookings/${retest.bookingId}/original`, { original: 'external' })).status, 200);
+  assert.equal(records.get(retest.bookingId).originalOutsideSystem, true);
+
+  uncertainSend = true;
+  reply = await request('POST', '/bookings', { ...fixture, email: 'uncertain@example.test', requestId: randomUUID() });
+  assert.equal(reply.status, 200, await reply.clone().text());
+  const uncertain = (await reply.json()).bookingId;
+  const attempt = records.get(uncertain).communications.find(e => e.type === 'receipt');
+  assert.equal(attempt.status, 'unverified');
+  assert.equal((await atAdmin('POST', `/bookings/${uncertain}/resend`, { type: 'receipt', actionId: randomUUID() })).status, 409);
+  assert.equal((await atAdmin('POST', `/bookings/${uncertain}/review-communication`, { messageId: attempt.id })).status, 200);
+  uncertainSend = false;
+  assert.equal((await atAdmin('POST', `/bookings/${uncertain}/resend`, { type: 'receipt', actionId: randomUUID() })).status, 200);
+  for (let i = 0; i < 205; i++) await store.set(`booking_page_${i}`, { ...past, bookingId: `booking_page_${i}` });
+  const page = (await (await atAdmin('GET', '/bookings')).json());
+  assert.equal(page.bookings.length, 200);
+  assert.ok(page.next);
+  const next = (await (await atAdmin('GET', `/bookings?after=${page.next}`)).json());
+  assert.ok(next.bookings.length > 5);
+  assert.ok(next.bookings.every(b => !page.bookings.some(first => first.bookingId === b.bookingId)));
+  for (let i = 0; i < 205; i++) await store.del(`booking_page_${i}`);
+
   calendarAvailable = false;
   assert.equal((await request('GET', '/calendar/busy-times')).status, 503);
   assert.equal((await request('POST', '/bookings', { ...fixture, selectedDate: day4 })).status, 503);

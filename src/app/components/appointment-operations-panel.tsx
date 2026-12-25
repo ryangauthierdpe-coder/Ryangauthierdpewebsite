@@ -10,14 +10,14 @@ export interface AppointmentOperationsData {
   travelFeeCents?: number; proposal?: ProposalView & { applied?: boolean }; proposalHistory?: ProposalView[];
   requestedAppointmentMode?: string; verifiedLegacyLocation?: boolean;
   communications?: Communication[]; latestNotificationType?: MessageType; revision?: number; closeType?: 'decline' | 'cancellation';
-  calendarSync?: { status: 'synced' | 'failed'; reason?: string }; zoomLink?: string; zoomInstructions?: string;
+  calendarEventId?: string; calendarSync?: { status: 'synced' | 'failed'; reason?: string }; zoomLink?: string; zoomInstructions?: string; reviewedCommunications?: string[];
   zoomSentRevision?: number; deletedAt?: string; rtEligibilityVerified?: boolean; remoteIacraAcknowledged?: boolean;
 }
 type Call = (suffix: string, data: object, method?: 'POST' | 'PUT') => Promise<{ warning?: string; calendarWarning?: string }>;
 const inputStyle = 'min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-slate-950 focus-visible:outline-2 focus-visible:outline-emerald-800';
 const textAction = 'min-h-11 rounded px-1 text-sm font-semibold text-emerald-900 underline underline-offset-4 focus-visible:outline-2';
 const statusLabels: Record<Communication['status'], string> = {
-  'not-sent': 'Not Sent', unverified: 'Provider Outcome Unverified', accepted: 'Accepted by Email Provider',
+  'not-sent': 'Skipped or Held', unverified: 'Provider Outcome Unverified', accepted: 'Accepted by Email Provider',
   failed: 'Failed', fallback: 'Fallback Copy Sent to Ryan',
 };
 const proposalLabels = {
@@ -25,7 +25,7 @@ const proposalLabels = {
   withdrawn: 'Proposal Withdrawn', superseded: 'Proposal Superseded',
 };
 
-export function AppointmentOperationsPanel({ booking: b, call }: { booking: AppointmentOperationsData; call: Call }) {
+export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey }: { booking: AppointmentOperationsData; call: Call; reveal?: string; revealKey?: number }) {
   const p = b.proposal;
   const proposed = p && !p.applied ? p : undefined;
   const admin = usesAdministrativeLocation(b.serviceType);
@@ -57,7 +57,7 @@ export function AppointmentOperationsPanel({ booking: b, call }: { booking: Appo
   const entries = [...(b.communications || [])].reverse();
   const latest = entries.find(entry => entry.type === b.latestNotificationType &&
     (entry.id.endsWith(`/${b.revision ?? 0}`) || entry.id.includes(`/${b.revision ?? 0}/resend-`)));
-  const notificationAlert = b.latestNotificationType && latest?.status !== 'accepted';
+  const notificationAlert = b.latestNotificationType && latest?.status !== 'accepted' && (!latest || !b.reviewedCommunications?.includes(latest.id));
   const zoomDirty = zoomLink !== (b.zoomLink ?? '') || zoomInstructions !== (b.zoomInstructions ?? '');
   const proposedStart = Date.parse(bookingRange(day, time)?.start ?? '');
   const defaultDeadline = Math.min(Date.now() + PROPOSAL_VALIDITY_MS, proposedStart);
@@ -100,12 +100,15 @@ export function AppointmentOperationsPanel({ booking: b, call }: { booking: Appo
 
   return <div className="mb-4 space-y-4">
     {status && <p role={status.warning ? 'alert' : 'status'} className={`rounded-lg p-3 ${status.warning ? 'bg-amber-50 text-amber-950' : 'bg-emerald-50 text-emerald-950'}`}>{status.text}</p>}
-    {notificationAlert && <p role="status" className="rounded-lg bg-amber-50 p-3 font-semibold text-amber-950">{messageLabels[b.latestNotificationType!]}: {latest ? statusLabels[latest.status] : 'Not Sent'}. Verify applicant notification.</p>}
-    {b.calendarSync?.status === 'failed' && <div className="rounded-lg bg-amber-50 p-3 text-amber-950">
-      <p>{b.calendarSync.reason || 'Calendar synchronization needs attention.'}</p>
-      <button type="button" className={textAction} disabled={!!pending} onClick={() => run('Calendar synchronization verified.', '/calendar-sync', {})}>Retry Calendar Synchronization</button>
-    </div>}
-    {legacy && <details className="rounded-lg border border-stone-200 bg-white px-4">
+    <details key={`calendar-${reveal === 'calendar' ? revealKey : ''}`} data-operation="calendar" open={reveal === 'calendar' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Calendar Sync · {b.calendarSync?.status === 'failed' || (b.deletedAt && b.calendarEventId) ? 'Needs Attention' : b.calendarSync?.status === 'synced' ? 'Verified' : 'Not Recorded'}</summary>
+      <div className="space-y-2 pb-4 text-sm">
+        <p>The system manages the booking’s linked Google Calendar event. An applicant’s separate Add to Google Calendar link creates an independent copy, which the system cannot update or remove.</p>
+        {(b.calendarSync?.status === 'failed' || (b.deletedAt && b.calendarEventId)) && <><p className="text-amber-950">{b.calendarSync?.reason || 'Reconcile the linked Calendar event before restoring or permanently deleting this record.'}</p>
+          <button type="button" className={textAction} disabled={!!pending} onClick={() => run('Calendar synchronization verified.', '/calendar-sync', {})}>Retry Calendar Sync</button></>}
+      </div>
+    </details>
+    {legacy && <details key={`legacy-${reveal === 'location' ? revealKey : ''}`} data-operation="location" open={reveal === 'location' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
       <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Legacy Meeting Location</summary>
       <p className="whitespace-pre-wrap break-words"><strong>Saved Location:</strong> {b.location?.trim() ? b.location : 'Not recorded'}</p>
       {canReview && <form className="space-y-3 pb-4 pt-2" onSubmit={event => {
@@ -119,7 +122,7 @@ export function AppointmentOperationsPanel({ booking: b, call }: { booking: Appo
         <button type="submit" className={secondaryLink} disabled={!!pending}>Save Verified Location</button>
       </form>}
     </details>}
-    {!admin && <details className="rounded-lg border border-stone-200 bg-white px-4">
+    {!admin && <details key={`location-${reveal === 'location' ? revealKey : ''}`} data-operation={legacy ? undefined : 'location'} open={reveal === 'location' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
       <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Testing Location {p && !p.applied && (kind === 'other' || p.status === 'awaiting') && `· ${proposalLabels[p.status]}`}</summary>
       <div className="space-y-4 pb-4">
         <dl className="grid gap-3 sm:grid-cols-2">
@@ -184,7 +187,7 @@ export function AppointmentOperationsPanel({ booking: b, call }: { booking: Appo
       </div>
     </details>}
     {admin && canReview && !legacy && <p><strong>Administrative Location:</strong> {b.location || 'Not recorded'}</p>}
-    {canZoom && <details className="rounded-lg border border-stone-200 bg-white px-4">
+    {canZoom && <details key={`zoom-${reveal === 'zoom' ? revealKey : ''}`} data-operation="zoom" open={reveal === 'zoom' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
       <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">{b.zoomSentRevision === (b.revision ?? 0) ? 'Zoom Details Sent to Provider' : 'Zoom Details Not Sent for This Appointment Version'}</summary>
       <div className="space-y-3 pb-4">
         <p className="text-sm">After rescheduling, verify the link and send updated details. Saving does not send email.</p>
@@ -193,26 +196,44 @@ export function AppointmentOperationsPanel({ booking: b, call }: { booking: Appo
         <div className="flex flex-wrap gap-3">
           <button className={secondaryLink} type="button" disabled={!!pending || !zoomDirty} onClick={() => run('Zoom details saved. No email was sent.', '/zoom', { action: 'save', zoomLink, zoomInstructions })}>Save Zoom Details</button>
           <button className={primaryLink} type="button" disabled={!!pending || zoomDirty || !b.zoomLink} onClick={() => {
-            if (b.zoomSentRevision === (b.revision ?? 0)) void run('Resend processed. Check communications for the outcome.', '/resend', { type: 'zoom' }, 'POST', true);
+            if (b.zoomSentRevision === (b.revision ?? 0)) {
+              if (window.confirm('Intentionally send another copy of these Zoom details to the applicant?')) void run('Resend processed. Check communications for the outcome.', '/resend', { type: 'zoom' }, 'POST', true);
+            }
             else void run('Zoom details accepted by email provider.', '/zoom', { action: 'send' });
           }}>{b.zoomSentRevision === (b.revision ?? 0) ? 'Resend Zoom Meeting Details' : 'Send Zoom Meeting Details'}</button>
         </div>
       </div>
     </details>}
-    <details className="rounded-lg border border-stone-200 bg-white px-4">
+    <details key={`communications-${reveal === 'communications' ? revealKey : ''}`} data-operation="communications" open={reveal === 'communications' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
       <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Applicant Communications {entries.length > 0 && `(${entries.length})`}</summary>
       <div className="space-y-3 pb-4">
         <p className="text-sm text-slate-700">Provider acceptance does not verify inbox delivery. Delivered and bounced events are not tracked.</p>
+        {notificationAlert && <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          <p>{messageLabels[b.latestNotificationType!]}: {latest ? statusLabels[latest.status] : 'No Attempt Recorded for This Version'}.</p>
+          {!latest && <button className={textAction} type="button" disabled={!!pending} onClick={() => run('Issue reviewed. No message was sent.', '/review-communication', { missing: true })}>Resolve Outstanding Issue</button>}
+        </div>}
         {!entries.length && <p>No tracked attempts for this record.</p>}
         <ul className="divide-y divide-stone-200">{entries.map(entry => <li className="space-y-1 py-3" key={entry.id}>
           <p><strong>{messageLabels[entry.type]}</strong> · {statusLabels[entry.status]}</p>
           <p className="break-words text-sm">{entry.recipient} · {easternTimestamp(entry.at)}</p>
           {entry.reason && <p className="text-sm">{entry.reason}</p>}
           {entry.fallbackToRyan && <p className="text-sm">Fallback copy sent to Ryan.</p>}
+          {b.reviewedCommunications?.includes(entry.id) ? <p className="text-sm font-semibold text-slate-700">Reviewed by Examiner</p> : entry.status !== 'accepted' && <>
+            {entry.status === 'unverified' && <p className="text-sm">Check the provider activity first. This may already have been sent.</p>}
+            <button type="button" className={textAction} disabled={!!pending} onClick={() => {
+              if (entry.status !== 'unverified' || window.confirm('Have you reviewed the provider activity? Marking this reviewed does not send an email.')) void run('Issue reviewed. No message was sent.', '/review-communication', { messageId: entry.id });
+            }}>{entry.status === 'unverified' ? 'Mark Unverified Send Reviewed' : 'Resolve Outstanding Issue'}</button>
+          </>}
         </li>)}</ul>
         {resendTypes.length > 0 && <details><summary className="min-h-11 cursor-pointer py-2 font-semibold">Intentionally Resend a Message</summary>
           <div className="flex flex-wrap gap-3">{resendTypes.map(type => <button key={type} className={secondaryLink} type="button" disabled={!!pending}
-            onClick={() => run('Resend processed. Check communications for the outcome.', '/resend', { type }, 'POST', true)}>Resend {messageLabels[type]}</button>)}</div>
+            onClick={() => {
+              const previous = entries.find(entry => entry.type === type);
+              if (previous?.status === 'unverified' && !b.reviewedCommunications?.includes(previous.id)) {
+                setStatus({ text: 'Review the unverified send before resending. A previous attempt may already have reached the provider.', warning: true }); return;
+              }
+              if (window.confirm(`Intentionally send ${messageLabels[type]}? A prior copy might already exist.`)) void run('Resend processed. Check communications for the outcome.', '/resend', { type }, 'POST', true);
+            }}>Resend {messageLabels[type]}</button>)}</div>
         </details>}
       </div>
     </details>

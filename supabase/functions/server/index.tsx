@@ -1,9 +1,10 @@
 import { Hono } from "npm:hono";
 import { cors } from "npm:hono/cors";
-import * as kv from "./kv_store.tsx";
 import { combinedBusy } from "./live-availability.ts";
 import { registerBookingOperations, safeBooking } from "./booking-operations.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { bookingPage } from "./booking-storage.ts";
+import { activeNotice, getOperationsSettings } from "./operations-settings.ts";
 
 const app = new Hono();
 const API = '/make-server-e4d9f7d7';
@@ -12,13 +13,6 @@ const authClient = () => createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.e
 function isBookingAdmin(user: { email?: string; app_metadata?: Record<string, unknown> }) {
   const emails = (Deno.env.get('DPE_ADMIN_EMAILS') ?? '').split(',').map(email => email.trim().toLowerCase()).filter(Boolean);
   return user.app_metadata?.role === 'admin' || Boolean(user.email && emails.includes(user.email.toLowerCase()));
-}
-
-function activeResponseNotice() {
-  const message = Deno.env.get('BOOKING_RESPONSE_NOTICE')?.trim();
-  const until = Deno.env.get('BOOKING_RESPONSE_NOTICE_UNTIL')?.trim();
-  if (!message || (until && (!Number.isFinite(Date.parse(until)) || Date.parse(until) <= Date.now()))) return null;
-  return message;
 }
 
 // Helper function to safely parse JSON
@@ -58,7 +52,7 @@ app.use('*', async (c, next) => {
   const bookings = `${API}/bookings`;
   const protectedRoute = ((path === bookings || path.startsWith(`${bookings}/`)) &&
     !(path === bookings && c.req.method === 'POST')) ||
-    path === `${API}/create-admin`;
+    path === `${API}/create-admin` || path === `${API}/operations-settings`;
   if (!protectedRoute) return next();
 
   c.header('Cache-Control', 'private, no-store');
@@ -164,48 +158,22 @@ app.post("/make-server-e4d9f7d7/admin-login", async (c) => {
 // Get all bookings
 app.get("/make-server-e4d9f7d7/bookings", async (c) => {
   try {
-    const bookings = await kv.getByPrefix('booking_');
-    
-    // Sort by creation date (newest first)
-    const sortedBookings = bookings.sort((a, b) => {
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-    });
-    
-    return c.json({ bookings: sortedBookings.map(safeBooking) });
+    const after = c.req.query('after') || '';
+    if (after && !/^booking_[a-zA-Z0-9_-]{4,100}$/.test(after)) return c.json({ error: 'Invalid page cursor.' }, 400);
+    const page = await bookingPage(false, after);
+    return c.json({ bookings: page.values.map(safeBooking), next: page.next });
   } catch {
     return c.json({ error: 'Failed to fetch bookings' }, 500);
-  }
-});
-
-// Get a specific booking by ID
-app.get("/make-server-e4d9f7d7/bookings/:id", async (c) => {
-  try {
-    const bookingId = c.req.param('id');
-    if (!/^booking_[a-zA-Z0-9_-]{4,100}$/.test(bookingId)) return c.json({ error: 'Booking not found' }, 404);
-    const booking = await kv.get(bookingId);
-    
-    if (!booking) {
-      return c.json({ error: 'Booking not found' }, 404);
-    }
-    
-    return c.json({ booking: safeBooking(booking) });
-  } catch {
-    return c.json({ error: 'Failed to fetch booking' }, 500);
   }
 });
 
 // Get all deleted bookings
 app.get("/make-server-e4d9f7d7/bookings/deleted/all", async (c) => {
   try {
-    const deletedBookings = await kv.getByPrefix('deleted_booking_');
-    
-    // Sort by deletion date (newest first)
-    const sortedBookings = deletedBookings.sort((a, b) => {
-      return new Date(b.deletedAt).getTime() - new Date(a.deletedAt).getTime();
-    });
-    
-    
-    return c.json({ bookings: sortedBookings.map(safeBooking) });
+    const after = c.req.query('after') || '';
+    if (after && !/^deleted_booking_[a-zA-Z0-9_-]{4,100}$/.test(after)) return c.json({ error: 'Invalid page cursor.' }, 400);
+    const page = await bookingPage(true, after);
+    return c.json({ bookings: page.values.map(safeBooking), next: page.next });
   } catch {
     return c.json({ error: 'Failed to fetch deleted bookings' }, 500);
   }
@@ -215,13 +183,18 @@ app.get("/make-server-e4d9f7d7/bookings/deleted/all", async (c) => {
 app.get("/make-server-e4d9f7d7/calendar/busy-times", async (c) => {
   c.header('Cache-Control', 'no-store');
   try {
+    const settings = await getOperationsSettings();
     const now = new Date();
-    const busyTimes = await combinedBusy(now, new Date(now.getTime() + 90 * 86400000));
-    return c.json({ busyTimes: busyTimes.map(({ start, end }) => ({ start, end, summary: 'Busy' })), responseNotice: activeResponseNotice() });
+    const responseNotice = activeNotice(settings);
+    const busyTimes = await combinedBusy(now, new Date(now.getTime() + (settings.bookingWindowDays + 2) * 86400000)).catch(() => null);
+    const nextNoticeUpdate = settings.noticeEnabled ? [settings.startsAt, settings.endsAt].map(t => Date.parse(t))
+      .filter(t => t > Date.now()).sort((a, b) => a - b)[0] : undefined;
+    if (!busyTimes) return c.json({ error: 'Live availability is temporarily unavailable.', responseNotice, nextNoticeUpdate }, 503);
+    return c.json({ busyTimes: busyTimes.map(({ start, end }) => ({ start, end, summary: 'Busy' })), responseNotice, nextNoticeUpdate, bookingWindowDays: settings.bookingWindowDays });
   } catch {
-    return c.json({ error: 'Live availability is temporarily unavailable.', responseNotice: activeResponseNotice() }, 503);
+    return c.json({ error: 'Live availability is temporarily unavailable.' }, 503);
   }
 });
 
-registerBookingOperations(app, API, activeResponseNotice);
+registerBookingOperations(app, API);
 Deno.serve(app.fetch);

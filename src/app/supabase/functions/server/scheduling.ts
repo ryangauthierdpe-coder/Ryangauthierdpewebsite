@@ -36,12 +36,7 @@ export function isDate(value: unknown): value is string {
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 }
 
-export function bookingDays(now = new Date()) {
-  const start = Date.parse(easternDate(now));
-  return Array.from({ length: 55 }, (_, index) => new Date(start + (index + 5) * 86400000))
-    .filter(date => date.getUTCDay() !== 0 && date.getUTCDay() !== 6)
-    .map(date => date.toISOString().slice(0, 10));
-}
+export { bookingDays, DEFAULT_BOOKING_WINDOW, MAX_BOOKING_WINDOW } from '../../../../../supabase/functions/server/scheduling.ts';
 
 function timeLabel(hour: number) {
   return `${hour % 12 || 12}:00 ${hour < 12 ? 'AM' : 'PM'}`;

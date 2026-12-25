@@ -5,7 +5,9 @@ import { stableCalendarId, synchronizeCalendar } from './appointment-calendar.ts
 import { ADMIN_OFFICE, boundedText, GON_NAME, locationReady, parseEasternDeadline, PROPOSAL_VALIDITY_MS, serviceFeeCents, serviceLabel, usesAdministrativeLocation as adminService, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type ProposalTerms, type ProposalView } from './appointment-policy.ts';
 import { fallbackEnvelope, mailbox, renderAppointmentMail, renderWebsiteMessage, sendEnvelope } from './appointment-mail.ts';
 import { combinedBusy, confirmationProblem } from './live-availability.ts';
-import { availableSlots, bookingDays, bookingRange, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, isDate } from './scheduling.ts';
+import { availableSlots, bookingDays, bookingRange, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, isDate, MAX_BOOKING_WINDOW } from './scheduling.ts';
+import { activeNotice, getOperationsSettings, SETTINGS_KEY } from './operations-settings.ts';
+import { moveBooking } from './booking-storage.ts';
 
 const timestamp = () => new Date().toISOString();
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -39,8 +41,9 @@ function guarded(run: (c: Context) => Promise<Response>) {
     }
   };
 }
-async function body(c: Context) {
+async function body(c: Context, optional = false) {
   const raw = await c.req.text();
+  if (optional && !raw) return {};
   if (raw.length > 16000) throw new Problem('Request is too long.');
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -69,10 +72,20 @@ async function getBooking(id: string, allowTrash = false) {
   const deleted = !active && allowTrash ? await kv.get(`deleted_${id}`) : null;
   const booking = active || deleted;
   if (!booking) throw new Problem('Booking not found.', 404);
-  return { booking, key: active ? id : `deleted_${id}` };
+  return { booking: { ...booking, bookingId: id, ...(!active && !booking.deletedAt && { deletedAt: 'legacy-trash' }) }, key: active ? id : `deleted_${id}` };
 }
 function logHistory(b: any, action: string, details: string) {
   b.history = [...(b.history || []), { timestamp: timestamp(), action, details }];
+}
+const versionOf = (b: any) => b.recordVersion ?? `legacy:${b.updatedAt ?? b.createdAt ?? ''}:${b.revision ?? 0}`;
+function checkVersion(b: any, expected: unknown) {
+  if (expected !== undefined && expected !== versionOf(b)) {
+    throw new Problem('This booking changed after you opened it. Review the latest record before saving again.', 409);
+  }
+}
+async function persist(key: string, b: any) {
+  b.recordVersion = crypto.randomUUID();
+  await kv.set(key, b);
 }
 function safeBooking(b: any) {
   const summarize = (proposal: StoredProposal) => {
@@ -80,7 +93,7 @@ function safeBooking(b: any) {
     return view;
   };
   const { proposal, proposalHistory, ...rest } = b;
-  return { ...rest, ...(proposal && { proposal: summarize(proposal) }), ...(proposalHistory && { proposalHistory: proposalHistory.map(summarize) }) };
+  return { ...rest, recordVersion: versionOf(b), ...(proposal && { proposal: summarize(proposal) }), ...(proposalHistory && { proposalHistory: proposalHistory.map(summarize) }) };
 }
 function lastMessage(b: any, type: MessageType): Communication | undefined {
   return b.communications?.findLast((entry: Communication) => entry.type === type);
@@ -98,7 +111,7 @@ async function dispatch(b: any, storageKey: string, type: MessageType, key: stri
   entries.push(entry);
   // Write the claim before making any provider call; never auto-repeat a claim
   // after a crash or lost response. Ryan can verify and intentionally resend.
-  await kv.set(storageKey, b);
+  await persist(storageKey, b);
   if (!enabled || hold) return entry;
   const result = mailbox(entry.recipient)
     ? await sendEnvelope(mail, id)
@@ -121,7 +134,7 @@ async function dispatch(b: any, storageKey: string, type: MessageType, key: stri
       }
     }
   }
-  await kv.set(storageKey, b);
+  await persist(storageKey, b);
   return entry;
 }
 function warning(entry?: Communication) {
@@ -136,10 +149,10 @@ async function sync(b: any, key: string, remove: boolean) {
   if (remove && !b.calendarEventId && !b.calendarSync) return;
   if (!remove && !b.calendarEventId && locationReady(b)) b.calendarEventId = await stableCalendarId(b.bookingId, b.calendarGeneration);
   b.calendarSync = { status: 'failed', at: timestamp(), reason: 'Calendar change has not been verified. Retry synchronization.' };
-  await kv.set(key, b);
+  await persist(key, b);
   try { await synchronizeCalendar(b, remove); }
   catch { b.calendarSync.reason = 'Google Calendar could not be synchronized. Retry from the booking record.'; }
-  await kv.set(key, b);
+  await persist(key, b);
 }
 
 function approvedLocation(input: any): ApprovedLocation {
@@ -250,6 +263,8 @@ function appointmentSignature(b: any) {
 }
 
 async function update(c: Context, id: string, b: any, input: Record<string, any>) {
+  if (typeof input.expectedVersion !== 'string') throw new Problem('Refresh the dashboard to load the record version before saving.', 409);
+  checkVersion(b, input.expectedVersion);
   const status = input.status ?? b.status;
   if (!['pending', 'confirmed', 'completed', 'cancelled'].includes(status)) throw new Problem('Choose a valid booking status.');
   if ((b.status === 'confirmed' && status === 'pending') || (b.status === 'pending' && status === 'completed')) {
@@ -262,20 +277,27 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
       examFee: p.examFee, travelFeeCents: p.travelFeeCents };
   }
   const next = applyFields(b, input);
+  if (input.name !== undefined && !next.name) throw new Problem('Enter the applicant’s name.');
+  if (input.phone !== undefined && !next.phone) throw new Problem('Enter the applicant’s phone number.');
+  if (input.selectedTime !== undefined && next.selectedTime !== b.selectedTime && next.selectedTime !== FOLLOW_UP_TIME && !bookingRange(next.selectedDate, next.selectedTime)) throw new Problem('Enter a valid Eastern Time range.');
+  if ((input.iacraFtn !== undefined || input.appointmentMode === 'remote') && (!adminService(next.serviceType) || next.appointmentMode === 'remote') && !next.iacraFtn) throw new Problem('Enter the applicant’s IACRA FTN for this service.');
+  if (input.aircraftMakeModel !== undefined && !adminService(next.serviceType) && !next.aircraftMakeModel) throw new Problem('Enter the aircraft make and model.');
   next.status = status;
   const statusChanged = status !== b.status;
   const contactChanged = b.email !== next.email || b.serviceType !== next.serviceType;
+  if (contactChanged && input.applyProposal) throw new Problem('Correct applicant contact information separately before applying a proposal.');
   const confirm = statusChanged && status === 'confirmed';
   const cancel = statusChanged && status === 'cancelled';
   if (confirm && !next.location && next.requestedLocationChoice === 'wst') {
     next.approvedLocation = approvedLocation({ kind: 'WST' });
     next.location = approvedLabel(next.approvedLocation);
   }
+  if (confirm && next.travelFeeCents === undefined && (adminService(next.serviceType) || ['WST', 'GON'].includes(next.approvedLocation?.kind))) next.travelFeeCents = 0;
   const changed = appointmentSignature(next) !== appointmentSignature(b);
   const slotChanged = next.selectedDate !== b.selectedDate || next.selectedTime !== b.selectedTime;
   // An accepted reschedule offer never affects the active slot until the examiner applies it.
   if (status === 'confirmed' && (confirm || changed)) {
-    if (next.appointmentMode === 'remote' && (!getService(next.serviceType)?.remote || !next.rtEligibilityVerified) && (confirm || next.appointmentMode !== b.appointmentMode)) {
+    if (next.appointmentMode === 'remote' && (!getService(next.serviceType)?.remote || !next.rtEligibilityVerified || !next.iacraFtn) && (confirm || next.appointmentMode !== b.appointmentMode)) {
       throw new Problem('Verify the applicant’s IACRA and Remote Technology eligibility in Edit Booking before confirming.');
     }
     if (confirm && !locationReady(next)) throw new Problem('Verify the meeting location or format before confirming.');
@@ -287,7 +309,7 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
     }
   }
   if (next.proposal && (cancel || contactChanged || (changed && !matchingProposal(next, next.proposal)))) {
-    if (status !== 'confirmed' || !requiresProposal(next)) archiveProposal(next, cancel ? 'withdrawn' : 'superseded');
+    if (contactChanged || status !== 'confirmed' || !requiresProposal(next)) archiveProposal(next, cancel ? 'withdrawn' : 'superseded');
   }
   if (next.approvedLocation && matchingProposal(next, next.proposal) && status === 'confirmed' && (confirm || changed || input.applyProposal)) {
     next.proposal = { ...next.proposal, applied: true };
@@ -295,6 +317,9 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   if (changed || statusChanged || contactChanged) {
     next.revision = (b.revision ?? 0) + 1;
     logHistory(next, 'Booking Updated', statusChanged ? `Status changed from ${b.status} to ${status}.` : 'Appointment details updated.');
+  }
+  if (['name', 'email', 'phone', 'iacraFtn', 'aircraftMakeModel', 'notes'].some(key => b[key] !== next[key])) {
+    logHistory(next, 'Booking Record Corrected', 'Applicant details or booking notes updated.');
   }
   if (status === 'cancelled' && cancel) next.closeType = b.status === 'confirmed' || b.status === 'completed' ? 'cancellation' : 'decline';
   else if (status !== 'cancelled') delete next.closeType;
@@ -304,7 +329,7 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   // Record a Not Sent state before external calls so a timeout does not hide pending work.
   const version = String(next.revision ?? 0);
   if (type) next.latestNotificationType = type;
-  await kv.set(id, next);
+  await persist(id, next);
   if (status === 'confirmed' && (confirm || (changed && isFuture(next)))) await sync(next, id, false);
   else if ((cancel || (b.status === 'confirmed' && status === 'pending')) && (next.calendarEventId || next.calendarSync)) await sync(next, id, true);
   const entry = type ? await dispatch(next, id, type, version, input.sendEmail !== false) : undefined;
@@ -319,8 +344,32 @@ function proposalPublic(p: StoredProposal) {
   };
 }
 
-export function registerBookingOperations(app: Hono, api: string, notice: () => string | null) {
+export function registerBookingOperations(app: Hono, api: string) {
   const root = `${api}/bookings`;
+  const settingsRoute = `${api}/operations-settings`;
+  app.get(settingsRoute, guarded(async c => c.json({ settings: await getOperationsSettings() })));
+  app.put(settingsRoute, guarded(async c => {
+    const input = await body(c);
+    return lease('booking_operations_settings', async () => {
+      const current = await getOperationsSettings();
+      if (input.version !== current.version) throw new Problem('Settings changed. Reload before saving again.', 409);
+      if (!Number.isInteger(input.bookingWindowDays) || input.bookingWindowDays < 7 || input.bookingWindowDays > MAX_BOOKING_WINDOW ||
+        typeof input.noticeEnabled !== 'boolean') throw new Problem(`Enter a booking window of 7 to ${MAX_BOOKING_WINDOW} days.`);
+      const noticeText = trim(input.noticeText, 1200);
+      if (input.noticeEnabled && !noticeText) throw new Problem('Enter notice text before enabling the notice.');
+      const optionalTime = (value: unknown) => {
+        if (value === '') return '';
+        if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) ||
+          !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value) throw new Problem('Enter valid notice dates and times.');
+        return value;
+      };
+      const startsAt = optionalTime(input.startsAt), endsAt = optionalTime(input.endsAt);
+      if (startsAt && endsAt && endsAt <= startsAt) throw new Problem('The notice must expire after it starts.');
+      const settings = { bookingWindowDays: input.bookingWindowDays, noticeEnabled: input.noticeEnabled, noticeText, startsAt, endsAt, version: crypto.randomUUID() };
+      await kv.set(SETTINGS_KEY, settings);
+      return c.json({ settings });
+    });
+  }));
   app.post(root, guarded(async c => {
     const input = await body(c);
     const service = getService(input.serviceType);
@@ -362,18 +411,19 @@ export function registerBookingOperations(app: Hono, api: string, notice: () => 
     const id = `booking_${fingerprint}`;
     return await lease(id, async () => {
       if (supplied && (await kv.get(id) || await kv.get(`deleted_${id}`))) return c.json({ success: true, bookingId: id });
-      if (!bookingDays().includes(selectedDate)) throw new Problem('Choose a date within the displayed booking window.');
+      const settings = await getOperationsSettings();
+      if (!bookingDays(new Date(), settings.bookingWindowDays).includes(selectedDate)) throw new Problem('Choose a date within the displayed booking window.');
       const now = new Date();
       let busy;
-      try { busy = await combinedBusy(now, new Date(now.getTime() + 90 * 86400000)); }
+      try { busy = await combinedBusy(now, new Date(now.getTime() + (settings.bookingWindowDays + 2) * 86400000)); }
       catch { throw new Problem('Live availability could not be verified. Please try again.', 503); }
       const open = service.hours === undefined ? hasOpenTime(selectedDate, busy, now) :
         availableSlots(selectedDate, service.hours, busy, now).some(slot => slot.label === draft.selectedTime);
       if (!open) throw new Problem('That appointment is no longer available. Refresh availability and choose again.', 409);
       const booking = { ...draft, bookingId: id, createdAt: timestamp(), status: 'pending', revision: 0, history: [], communications: [] };
-      await kv.set(id, booking);
+      await persist(id, booking);
       await dispatch(booking, id, 'request-alert', 'intake');
-      await dispatch(booking, id, 'receipt', 'intake', true, { notice: notice() ?? undefined });
+      await dispatch(booking, id, 'receipt', 'intake', true, { notice: activeNotice(settings) ?? undefined });
       return c.json({ success: true, bookingId: id });
     });
   }));
@@ -381,15 +431,36 @@ export function registerBookingOperations(app: Hono, api: string, notice: () => 
   app.post(`${root}/manual`, guarded(async c => {
     const input = await body(c);
     const service = getService(input.serviceType);
-    if (!service || !trim(input.name) || !mailbox(input.email) || !isDate(input.selectedDate) || !trim(input.selectedTime)) throw new Problem('Enter the applicant, service, date, and time.');
-    const bookingId = `booking_${crypto.randomUUID()}`;
+    if (!service || !uuid.test(input.requestId ?? '') || !trim(input.name) || !mailbox(input.email) || !trim(input.phone) || !isDate(input.selectedDate)) throw new Problem('Enter the applicant, service, date, and phone number.');
+    const admin = adminService(service.id), remote = input.appointmentMode === 'remote', followUp = service.hours === undefined;
+    if ((remote && (!service.remote || input.rtEligibilityVerified !== true)) || ((!admin || remote) && !trim(input.iacraFtn)) ||
+      (!admin && !trim(input.aircraftMakeModel))) throw new Problem('Complete the required aircraft, FTN and Remote Technology eligibility details.');
+    if (followUp && (!isDate(input.originalTestDate) || input.originalTestDate > easternDate() || !getService(input.retestCertificationType)?.hours ||
+      adminService(input.retestCertificationType) || !trim(input.portionsRemaining))) throw new Problem('Enter the original test date, rating and remaining portions.');
+    const selectedTime = followUp && !trim(input.selectedTime) ? FOLLOW_UP_TIME : trim(input.selectedTime);
+    if (!(followUp && selectedTime === FOLLOW_UP_TIME) && !bookingRange(input.selectedDate, selectedTime)) throw new Problem('Enter an explicit appointment start and end time.');
+    const choice = input.requestedLocationChoice === 'alternate' ? 'alternate' : 'wst';
+    const airport = choice === 'alternate' ? trim(input.requestedAirport) : WST_NAME;
+    if (!admin && !airport) throw new Problem('Enter the requested alternate airport.');
+    const bookingId = `booking_manual_${input.requestId.toLowerCase()}`;
     const fee = trim(input.examFee) || (service.fee === undefined ? '' : String(service.fee));
-    const start = { bookingId, serviceType: service.id, status: 'pending', appointmentMode: 'in-person', requestedAppointmentMode: 'in-person',
-      ...(adminService(service.id) ? { location: ADMIN_OFFICE } : { requestedLocationChoice: 'wst' }),
+    const mode = remote ? 'remote' : 'in-person';
+    const start = { bookingId, serviceType: service.id, status: 'pending', appointmentMode: mode, requestedAppointmentMode: mode,
+      ...(admin ? { location: remote ? ZOOM_LOCATION : ADMIN_OFFICE } : { requestedLocationChoice: choice, requestedAirport: airport }),
       history: [], createdAt: timestamp(), revision: 0, manuallyCreated: true, isManualBooking: true };
-    const booking = applyFields(start, { ...input, location: undefined, status: undefined, examFee: fee });
-    await kv.set(bookingId, booking);
-    return c.json({ success: true, bookingId, booking: safeBooking(booking) });
+    return lease(bookingId, async () => {
+      const existing = await kv.get(bookingId) ?? await kv.get(`deleted_${bookingId}`);
+      if (existing) return result(c, existing);
+      const booking = applyFields(start, { ...input, selectedTime, aircraftMakeModel: admin ? '' : input.aircraftMakeModel, appointmentMode: mode,
+        approvedLocation: undefined, travelFeeCents: undefined, legacyMeetingLocation: undefined, location: undefined, status: undefined, examFee: fee });
+      if (selectedTime !== FOLLOW_UP_TIME) {
+        const problem = await confirmationProblem(booking);
+        if (problem) throw new Problem(problem.error, problem.status);
+      } else if (booking.selectedDate < easternDate()) throw new Problem('Choose a future request date.');
+      logHistory(booking, 'Manual Request Created', 'Examiner entered a pending request without reserving a slot or sending mail.');
+      await persist(bookingId, booking);
+      return c.json({ success: true, bookingId, booking: safeBooking(booking) });
+    });
   }));
 
   const mutate = (run: (c: Context, id: string) => Promise<Response>) => guarded(c => {
@@ -397,11 +468,71 @@ export function registerBookingOperations(app: Hono, api: string, notice: () => 
     return lease(id, () => run(c, id));
   });
   const revise = mutate(async (c, id) => update(c, id, (await getBooking(id)).booking, await body(c)));
+  app.get(`${root}/:id`, guarded(async c => {
+    const id = c.req.param('id') || '';
+    if (!validId.test(id)) throw new Problem('Booking not found.', 404);
+    return result(c, (await getBooking(id, true)).booking);
+  }));
   app.put(`${root}/:id`, revise);
   app.put(`${root}/:id/update-full`, revise);
+  app.post(`${root}/:id/outcome`, mutate(async (c, id) => {
+    const { booking: b } = await getBooking(id);
+    const input = await body(c);
+    checkVersion(b, input.expectedVersion);
+    const admin = adminService(b.serviceType);
+    if (!['confirmed', 'completed'].includes(b.status) || (!admin && !getService(b.serviceType) && !/^checkride(?:-|$)/.test(b.serviceType)) ||
+      (b.status !== 'completed' && !(Date.parse(bookingRange(b.selectedDate, b.selectedTime)?.end ?? '') <= Date.now()))) {
+      throw new Problem('Record an outcome after the appointment.', 409);
+    }
+    if (!(admin ? ['', 'administrative-completed'] : ['', 'satisfactory', 'unsatisfactory', 'discontinued']).includes(input.outcome)) throw new Problem('Choose an eligible outcome.');
+    if (input.outcome) b.outcome = input.outcome; else delete b.outcome;
+    logHistory(b, 'Outcome Updated', 'Examiner updated the separately recorded appointment outcome.');
+    await persist(id, b);
+    return result(c, b);
+  }));
+  app.post(`${root}/:id/original`, mutate(async (c, id) => {
+    const { booking: b } = await getBooking(id);
+    const input = await body(c);
+    checkVersion(b, input.expectedVersion);
+    if (!['retest-flight-only', 'retest-ground-flight', 'continuation'].includes(b.serviceType)) throw new Problem('Only retests and continuations can link to an original test.');
+    if (input.original === 'external') { b.originalOutsideSystem = true; delete b.originalBookingId; }
+    else if (input.original === '') { delete b.originalOutsideSystem; delete b.originalBookingId; }
+    else {
+      if (!validId.test(input.original ?? '') || input.original === id) throw new Problem('Select a valid original appointment.');
+      const original = (await getBooking(input.original)).booking;
+      const service = getService(original.serviceType);
+      const sameApplicant = b.iacraFtn && original.iacraFtn ? String(b.iacraFtn).trim() === String(original.iacraFtn).trim() :
+        !!mailbox(b.email) && mailbox(b.email)?.toLowerCase() === mailbox(original.email)?.toLowerCase();
+      if ((!service?.hours && !/^checkride(?:-|$)/.test(original.serviceType)) || !sameApplicant || adminService(original.serviceType) || !isDate(original.selectedDate) || original.selectedDate > b.selectedDate ||
+        !['confirmed', 'completed'].includes(original.status)) throw new Problem('Select an earlier practical test record.');
+      b.originalBookingId = original.bookingId; delete b.originalOutsideSystem;
+    }
+    logHistory(b, 'Original Test Link Updated', 'Examiner reviewed the original appointment association.');
+    await persist(id, b);
+    return result(c, b);
+  }));
+  app.post(`${root}/:id/review-communication`, mutate(async (c, id) => {
+    const { booking: b, key } = await getBooking(id, true);
+    const input = await body(c);
+    checkVersion(b, input.expectedVersion);
+    let entry: Communication | undefined = b.communications?.find((item: Communication) => item.id === input.messageId);
+    if (input.missing === true && b.latestNotificationType &&
+      !b.communications?.some((item: Communication) => item.type === b.latestNotificationType &&
+        (item.id.endsWith(`/${b.revision ?? 0}`) || item.id.includes(`/${b.revision ?? 0}/resend-`)))) {
+      entry = { id: `${id}/${b.latestNotificationType}/${b.revision ?? 0}`, type: b.latestNotificationType, recipient: b.email, at: timestamp(),
+        status: 'not-sent', reason: 'No attempt was recorded for this version. Examiner reviewed the outstanding issue.' };
+      (b.communications ??= []).push(entry);
+    }
+    if (!entry || entry.status === 'accepted') throw new Problem('That communication does not require review.');
+    b.reviewedCommunications = [...new Set([...(b.reviewedCommunications ?? []), entry.id])];
+    logHistory(b, 'Communication Reviewed', 'Examiner reviewed the provider outcome; no message was sent.');
+    await persist(key, b);
+    return result(c, b);
+  }));
   app.delete(`${root}/:id`, mutate(async (c, id) => {
     const { booking: b, key } = await getBooking(id, true);
     if (key !== id) return result(c, b);
+    checkVersion(b, c.req.query('version'));
     const before = b.status;
     let entry: Communication | undefined;
     if (before !== 'cancelled' && before !== 'completed') {
@@ -409,39 +540,42 @@ export function registerBookingOperations(app: Hono, api: string, notice: () => 
       b.closeType = before === 'confirmed' ? 'cancellation' : 'decline';
       b.latestNotificationType = b.closeType;
       archiveProposal(b, 'withdrawn');
-      await kv.set(id, b);
+      await persist(id, b);
       entry = await dispatch(b, id, b.closeType, String(b.revision), c.req.query('sendEmail') !== 'false');
     }
     if (b.calendarEventId || b.calendarSync?.status === 'failed') await sync(b, id, true);
     b.deletedAt = timestamp();
     logHistory(b, 'Moved to Trash', 'Appointment record moved to trash.');
-    await kv.set(`deleted_${id}`, b);
-    await kv.del(id);
+    b.recordVersion = crypto.randomUUID();
+    await moveBooking(id, true, b);
     return result(c, b, entry);
   }));
   app.post(`${root}/:id/restore`, mutate(async (c, id) => {
     const { booking: b, key } = await getBooking(id, true);
     if (key === id) return result(c, b);
-    if (b.status === 'confirmed') {
-      const problem = await confirmationProblem(b, b.calendarEventId);
-      if (problem) throw new Problem(problem.error, problem.status);
-    }
+    checkVersion(b, (await body(c, true)).expectedVersion);
+    if (b.calendarEventId || b.calendarSync?.status === 'failed') throw new Problem('Reconcile the calendar event before restoring this record.', 409);
+    if (b.status === 'confirmed') b.status = 'pending';
     delete b.deletedAt;
     b.restoredAt = timestamp();
-    await kv.set(id, b);
-    if (b.status === 'confirmed') await sync(b, id, false);
-    await kv.del(key);
+    logHistory(b, 'Booking Restored', 'Record restored without reactivating a calendar slot.');
+    b.recordVersion = crypto.randomUUID();
+    await moveBooking(id, false, b);
     return result(c, b);
   }));
   app.delete(`${root}/:id/permanent`, mutate(async (c, id) => {
     const { booking: b, key } = await getBooking(id, true);
+    const input = await body(c);
+    checkVersion(b, input.expectedVersion);
+    if (input.confirmation !== 'DELETE') throw new Problem('Explicit permanent deletion confirmation is required.');
     if (key === id) throw new Problem('Move the booking to trash first.', 409);
-    if (b.calendarSync?.status === 'failed') throw new Problem('Reconcile the calendar event before permanently deleting this record.', 409);
+    if (b.calendarEventId || b.calendarSync?.status === 'failed') throw new Problem('Reconcile the calendar event before permanently deleting this record.', 409);
     await kv.del(key);
     return c.json({ success: true });
   }));
   app.post(`${root}/:id/calendar-sync`, mutate(async (c, id) => {
     const { booking: b, key } = await getBooking(id, true);
+    checkVersion(b, (await body(c, true)).expectedVersion);
     if (key === id && b.status === 'confirmed') {
       const problem = await confirmationProblem(b, b.calendarEventId);
       if (problem) throw new Problem(problem.error, problem.status);
@@ -451,6 +585,7 @@ export function registerBookingOperations(app: Hono, api: string, notice: () => 
   }));
   app.post(`${root}/:id/send-reminder`, mutate(async (c, id) => {
     const { booking: b } = await getBooking(id);
+    checkVersion(b, (await body(c, true)).expectedVersion);
     requireUpcoming(b);
     return result(c, b, await dispatch(b, id, 'reminder', String(b.revision ?? 0)));
   }));
@@ -458,11 +593,12 @@ export function registerBookingOperations(app: Hono, api: string, notice: () => 
     const { booking: b } = await getBooking(id);
     if (!['pending', 'confirmed'].includes(b.status)) throw new Problem('This booking cannot receive a new proposal.', 409);
     const input = await body(c);
+    checkVersion(b, input.expectedVersion);
     if (input.action === 'withdraw') {
       if (!b.proposal || b.proposal.applied) throw new Problem('There is no outstanding proposal to withdraw.', 409);
       archiveProposal(b, 'withdrawn');
       logHistory(b, 'Proposal Withdrawn', `Version ${b.proposal.version}.`);
-      await kv.set(id, b);
+      await persist(id, b);
       return result(c, b);
     }
     if (input.action !== 'send' || !uuid.test(input.actionId ?? '')) throw new Problem('Select a valid proposal action.');
@@ -496,7 +632,7 @@ export function registerBookingOperations(app: Hono, api: string, notice: () => 
     b.proposal = { ...terms, version, tokenHash: await digest(token), serviceType: b.serviceType, recipient: b.email, actionId: input.actionId,
       status: 'awaiting', remarks, customDeadline, expiresAt: new Date(deadline).toISOString() };
     logHistory(b, 'Appointment Proposal Created', `Version ${version}; appointment status unchanged.`);
-    await kv.set(id, b);
+    await persist(id, b);
     const entry = await dispatch(b, id, version > 1 ? 'revised-proposal' : 'proposal', String(version), true, {
       proposal: b.proposal, reviewUrl: `${origin}/appointment-proposal#${id}.${version}.${token}`,
     });
@@ -528,7 +664,7 @@ export function registerBookingOperations(app: Hono, api: string, notice: () => 
       proposal.status = input.action === 'accept' ? 'accepted' : 'declined';
       proposal.respondedAt = timestamp();
       logHistory(booking, proposal.status === 'accepted' ? 'Proposal Accepted' : 'Proposal Declined', `Applicant responded to version ${proposal.version}. Booking status unchanged.`);
-      await kv.set(id, booking);
+      await persist(id, booking);
       await dispatch(booking, id, proposal.status === 'accepted' ? 'proposal-accepted' : 'proposal-declined', String(proposal.version), true, { proposal });
       return c.json({ proposal: proposalPublic(proposal) });
     });
@@ -539,6 +675,7 @@ export function registerBookingOperations(app: Hono, api: string, notice: () => 
     requireUpcoming(b);
     if (b.appointmentMode !== 'remote' || !getService(b.serviceType)?.remote) throw new Problem('Zoom details are only for eligible Remote Technology appointments.');
     const input = await body(c);
+    checkVersion(b, input.expectedVersion);
     if (input.action === 'save') {
       const candidate = trim(input.zoomLink, 2000);
       if (candidate) {
@@ -552,28 +689,31 @@ export function registerBookingOperations(app: Hono, api: string, notice: () => 
       if (candidate !== (b.zoomLink ?? '') || instructions !== (b.zoomInstructions ?? '')) {
         b.zoomLink = candidate; b.zoomInstructions = instructions; b.zoomVersion = (b.zoomVersion ?? 0) + 1;
         delete b.zoomSentRevision;
-        await kv.set(id, b);
+        await persist(id, b);
       }
       return result(c, b);
     }
     if (input.action !== 'send' || !b.zoomLink) throw new Problem('Save a Zoom joining link before sending details.');
     const entry = await dispatch(b, id, 'zoom', `${b.revision ?? 0}-${b.zoomVersion ?? 0}`);
-    if (entry.status === 'accepted') { b.zoomSentRevision = b.revision ?? 0; await kv.set(id, b); }
+    if (entry.status === 'accepted' && b.zoomSentRevision !== (b.revision ?? 0)) { b.zoomSentRevision = b.revision ?? 0; await persist(id, b); }
     return result(c, b, entry);
   }));
 
   app.post(`${root}/:id/resend`, mutate(async (c, id) => {
     const { booking: b, key } = await getBooking(id, true);
-    const { type, actionId } = await body(c);
+    const { type, actionId, expectedVersion } = await body(c);
+    checkVersion(b, expectedVersion);
     if (!uuid.test(actionId ?? '')) throw new Problem('A resend action ID is required.');
     const eligible: MessageType[] = key !== id || b.status === 'cancelled' ? [b.closeType ?? 'cancellation'] :
       b.status === 'pending' ? ['receipt', 'pending-update', 'request-alert'] : b.status === 'confirmed' && isFuture(b) ?
         ['confirmation', 'reschedule', 'reminder', ...(b.appointmentMode === 'remote' && b.zoomLink ? ['zoom' as const] : [])] : [];
     if (!eligible.includes(type)) throw new Problem('That message is not applicable to the current booking.', 409);
     const latest = lastMessage(b, type);
+    if (latest?.status === 'unverified' && !b.reviewedCommunications?.includes(latest.id)) throw new Problem('Review the unverified send before intentionally resending.', 409);
     const recentlyResent = latest?.id.includes('/resend-') && Date.now() - Date.parse(latest.at) < 30000;
-    const entry = recentlyResent ? latest : await dispatch(b, key, type, `${b.revision ?? 0}/resend-${actionId}`, true, { notice: notice() ?? undefined });
-    if (type === 'zoom' && entry?.status === 'accepted') { b.zoomSentRevision = b.revision ?? 0; await kv.set(key, b); }
+    const entry = recentlyResent ? latest : await dispatch(b, key, type, `${b.revision ?? 0}/resend-${actionId}`, true,
+      { notice: type === 'receipt' ? activeNotice(await getOperationsSettings()) ?? undefined : undefined });
+    if (type === 'zoom' && entry?.status === 'accepted' && b.zoomSentRevision !== (b.revision ?? 0)) { b.zoomSentRevision = b.revision ?? 0; await persist(key, b); }
     return result(c, b, entry);
   }));
 

@@ -43,6 +43,9 @@ pg -q --single-transaction -f - < "$migration"
 lease_migration="$root/supabase/migrations/20261226000000_booking_operation_leases.sql"
 pg -q --single-transaction -f - < "$lease_migration"
 pg -q --single-transaction -f - < "$lease_migration"
+move_migration="$root/supabase/migrations/20261227000000_admin_booking_movement.sql"
+pg -q --single-transaction -f - < "$move_migration"
+pg -q --single-transaction -f - < "$move_migration"
 pg -q <<'SQL'
 DO $$
 BEGIN
@@ -59,6 +62,10 @@ BEGIN
   IF has_function_privilege('anon','public.dpe_booking_lease(text,uuid,boolean)','EXECUTE')
      OR has_function_privilege('authenticated','public.dpe_booking_lease(text,uuid,boolean)','EXECUTE') THEN
     RAISE EXCEPTION 'Booking lease RPC is publicly callable';
+  END IF;
+  IF has_function_privilege('anon','public.dpe_move_booking(text,boolean,jsonb)','EXECUTE')
+     OR has_function_privilege('authenticated','public.dpe_move_booking(text,boolean,jsonb)','EXECUTE') THEN
+    RAISE EXCEPTION 'Booking move RPC is publicly callable';
   END IF;
 END $$;
 SET ROLE service_role;
@@ -141,5 +148,22 @@ BEGIN
   UPDATE public.kv_store_e4d9f7d7 SET value = value || '{"status":"cancelled"}' WHERE key = 'booking_one';
   UPDATE public.kv_store_e4d9f7d7 SET value = value || '{"status":"confirmed"}' WHERE key = 'booking_two';
 END $$;
+DO $$
+DECLARE
+  payload jsonb := '{"bookingId":"booking_move_test","status":"cancelled","history":[{"action":"fictional"}]}';
+BEGIN
+  INSERT INTO public.kv_store_e4d9f7d7 VALUES ('booking_move_test', payload), ('deleted_booking_move_test', payload);
+  BEGIN
+    PERFORM public.dpe_move_booking('booking_move_test', true, payload);
+    RAISE EXCEPTION 'Duplicate destination was overwritten';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  IF NOT EXISTS (SELECT 1 FROM public.kv_store_e4d9f7d7 WHERE key='booking_move_test') THEN RAISE EXCEPTION 'Failed move lost source'; END IF;
+  DELETE FROM public.kv_store_e4d9f7d7 WHERE key='deleted_booking_move_test';
+  PERFORM public.dpe_move_booking('booking_move_test', true, payload);
+  IF EXISTS (SELECT 1 FROM public.kv_store_e4d9f7d7 WHERE key='booking_move_test') THEN RAISE EXCEPTION 'Move left two copies'; END IF;
+  PERFORM public.dpe_move_booking('booking_move_test', false, payload);
+  IF NOT EXISTS (SELECT 1 FROM public.kv_store_e4d9f7d7 WHERE key='booking_move_test' AND value=payload) THEN RAISE EXCEPTION 'History not preserved'; END IF;
+END $$;
 SQL
-echo 'PostgreSQL migrations passed: backup/restore, unchanged legacy rows, RLS/grants, service-role leases, simultaneous confirmations, reschedule/restore conflicts, and cancellation releasing the slot.'
+echo 'PostgreSQL migrations passed: backup/restore, unchanged legacy rows, RLS/grants, leases, simultaneous confirmations, conflicting reschedules, slot release, and atomic Trash/restore.'

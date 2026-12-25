@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import { ArrowRight, Check, CheckCircle } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { projectId, publicAnonKey } from '../utils/supabase/config';
-import { APPOINTMENT_FORMAT, appointmentOptions, availableSlots, bookingDays, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS, type BusyRange } from '../supabase/functions/server/scheduling';
+import { APPOINTMENT_FORMAT, appointmentOptions, availableSlots, bookingDays, DEFAULT_BOOKING_WINDOW, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, MAX_BOOKING_WINDOW, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS, type BusyRange } from '../supabase/functions/server/scheduling';
 import { RETEST_POLICY } from '../retest-policy';
 import { APPOINTMENT_LABELS, BOOKING_POLICIES, CONFIRMATION_FOLLOW_UP_HOURS, RETEST_FEES_HEADING, WAIT_FOR_CONFIRMATION } from '../booking-copy';
 import { examinerEmail, EXAMINER_LOCATION } from '../site-metadata';
@@ -43,6 +43,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   const admin = isAdministrative(serviceId);
   const followUp = Boolean(service && service.hours === undefined);
   const [busy, setBusy] = useState<BusyRange[]>([]);
+  const [windowDays, setWindowDays] = useState(DEFAULT_BOOKING_WINDOW);
   const [availability, setAvailability] = useState<'loading' | 'ready' | 'error'>('loading');
   const [notice, setNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -72,23 +73,28 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
 
   useEffect(() => {
     const abort = new AbortController();
+    let noticeTimer: ReturnType<typeof setTimeout> | undefined;
     setAvailability('loading');
     fetch(`${api}/calendar/busy-times`, { headers: { Authorization: `Bearer ${publicAnonKey}` }, cache: 'no-store', signal: abort.signal })
       .then(async response => {
         const data = await response.json();
         if (abort.signal.aborted) return;
         setNotice(typeof data.responseNotice === 'string' ? data.responseNotice : '');
+        if (Number.isFinite(data.nextNoticeUpdate)) {
+          noticeTimer = setTimeout(() => setRefresh(value => value + 1), Math.max(25, Math.min(2147483647, data.nextNoticeUpdate - Date.now() + 50)));
+        }
+        if (Number.isInteger(data.bookingWindowDays) && data.bookingWindowDays >= 7 && data.bookingWindowDays <= MAX_BOOKING_WINDOW) setWindowDays(data.bookingWindowDays);
         if (!response.ok || !Array.isArray(data.busyTimes)) throw new Error('Availability unavailable');
         setBusy(data.busyTimes);
         setAvailability('ready');
       }).catch(() => { if (!abort.signal.aborted) setAvailability('error'); });
-    return () => abort.abort();
+    return () => { abort.abort(); clearTimeout(noticeTimer); };
   }, [refresh]);
 
-  const days = useMemo(() => service && availability === 'ready' ? bookingDays().map(day => {
+  const days = useMemo(() => service && availability === 'ready' ? bookingDays(new Date(), windowDays).map(day => {
     const slots = service.hours === undefined ? [] : availableSlots(day, service.hours, busy);
     return { day, slots, hasAvailability: service.hours === undefined ? hasOpenTime(day, busy) : slots.length > 0 };
-  }) : [], [service, availability, busy]);
+  }) : [], [service, availability, busy, windowDays]);
   const first = days.find(item => item.hasAvailability);
   const current = days.find(item => item.day === date);
   const validSelection = availability === 'ready' && Boolean(current?.hasAvailability && (followUp || current.slots.some(slot => slot.label === time)));

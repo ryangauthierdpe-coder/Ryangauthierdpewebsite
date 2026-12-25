@@ -9,7 +9,7 @@ import { APPOINTMENT_LABELS } from '../booking-copy';
 import { resourceNavigation as resourceLinks } from '../applicant-links';
 
 const navLink = 'flex min-h-11 items-center gap-1 rounded-md px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-emerald-300';
-const AdminPage = lazy(async () => ({ default: (await import('./admin-page')).AdminPage }));
+const AdminPage = lazy(async () => ({ default: (await import('./admin-workspace')).AdminPage }));
 const AdminLogin = lazy(async () => ({ default: (await import('./admin-login')).AdminLogin }));
 
 function readAdminToken() {
