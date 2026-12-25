@@ -41,6 +41,10 @@ for (const [query, id] of [
 ]) assert.ok(found(query).includes(id), `Expected "${query}" to find ${id}`);
 assert.equal(found('query without a match ubxzz').length, 0);
 assert.ok(found('ACS', 'private').includes('private-pilot-acs'));
+assert.ok(found('PTS').includes('pts-directory'));
+assert.ok(found('PTS', 'instructor').includes('pts-directory'));
+for (const audience of ['private', 'instrument', 'commercial']) assert.ok(!found('', audience).includes('pts-directory'));
+assert.equal(referenceResources.find(item => item.id === 'pts-directory')?.href, 'https://www.faa.gov/training_testing/testing/test_standards');
 assert.ok(!found('ACS', 'private').includes('commercial-pilot-acs'));
 assert.ok(found('PHAK', 'commercial').includes('phak'));
 assert.ok(found('foreign license', 'administrative').includes('foreign-license-verification'));

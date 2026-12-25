@@ -11,6 +11,11 @@ export const publicResources = {
 } as const;
 
 export const referenceLibraryName = 'FAA Reference Library';
+export const resourceNavigation = [
+  ['Debrief Digest', publicResources.digest],
+  ['FAA References', publicResources.references],
+  ['FAQ', publicResources.faq],
+] as const;
 
 export const referenceCategories = {
   tools: 'faa-resources',

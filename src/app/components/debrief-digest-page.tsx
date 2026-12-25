@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowDown, BookOpen, ChevronDown, Clock3, Link2, Search, SlidersHorizontal } from 'lucide-react';
 import { Link, useLocation, useNavigate, type To } from 'react-router';
-import { digestTopic, PREPARATION_CENTER, publicResources, referenceCategory, referenceLibraryName } from '../applicant-links';
+import { digestTopic, PREPARATION_CENTER, publicResources, referenceCategory, resourceNavigation } from '../applicant-links';
 import { SITE_URL } from '../site-metadata';
 import { type DigestObservation } from './digest-observations';
 import { aircraftClasses, applicabilityLabels, digestFilterSearch, emptyFilters, filterDigest, isNewObservation, latestCount, observationById, ratingChoices, readDigestFilters, type DigestFilters } from './digest-search';
@@ -246,7 +246,7 @@ export function DebriefDigestPage() {
         </div>}
         <footer className="mt-8 border-t border-stone-200 pt-3">
           <nav aria-label="Related resources" className="flex flex-wrap gap-x-5">
-            {[['Preparation Center', PREPARATION_CENTER], ['FAQ', publicResources.faq], [referenceLibraryName, publicResources.references], ['Schedule', publicResources.schedule]].map(([label, to]) => <Link key={to} to={to} className={textLink}>{label}</Link>)}
+            {[['Preparation Center', PREPARATION_CENTER], ...resourceNavigation.filter(([, path]) => path !== publicResources.digest), ['Schedule', publicResources.schedule]].map(([label, to]) => <Link key={to} to={to} className={textLink}>{label}</Link>)}
           </nav>
         </footer>
       </div>

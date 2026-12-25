@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router';
-import { publicResources, referenceLibraryName } from '../applicant-links';
+import { resourceNavigation } from '../applicant-links';
 
 export const siteWidth = 'mx-auto w-full max-w-6xl px-5 sm:px-8';
 export const readingWidth = 'mx-auto w-full max-w-[53rem] px-5 sm:px-8';
@@ -25,7 +25,7 @@ export function PageLoading() {
 }
 
 const resources = [
-  ['Preparation', '/preparation'], ['FAQ', publicResources.faq], [referenceLibraryName, publicResources.references], ['Debrief Digest', publicResources.digest],
+  ['Preparation', '/preparation'], ...resourceNavigation,
 ];
 
 export function ResourceLinks() {
