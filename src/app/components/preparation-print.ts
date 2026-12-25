@@ -32,6 +32,7 @@ export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: s
   content.querySelectorAll('table').forEach(table => {
     if (mode === 'all' || (completed && table.querySelector('[data-worksheet-field] [data-entered]'))) {
       table.querySelectorAll<HTMLElement>('[data-worksheet-field]').forEach(cell => { cell.hidden = false; });
+      table.querySelectorAll<HTMLTableCellElement>('[data-worksheet-guidance] td').forEach(cell => { cell.colSpan = 4; });
     }
   });
   content.querySelectorAll('.pp-table-head').forEach(node => node.classList.remove('sr-only'));
@@ -162,7 +163,7 @@ function textBlocks(root: HTMLElement) {
   function visit(node: Node) {
     if (node.nodeType === Node.TEXT_NODE) { carry += node.textContent ?? ''; return; }
     if (!(node instanceof HTMLElement) || node.hidden || node.classList.contains('sr-only')) return;
-    if (node instanceof HTMLTableRowElement) {
+    if (node instanceof HTMLTableRowElement && !node.hasAttribute('data-worksheet-guidance')) {
       push();
       const cells = [...node.cells].filter(cell => !cell.hidden).map(cell => cell.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean);
       blocks.push({ text: cells.join('  |  '), level: 0 });

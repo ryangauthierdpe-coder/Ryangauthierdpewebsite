@@ -1,6 +1,6 @@
 import { forwardRef } from 'react';
-import { commercialAcsLabel, commercialAmelRows, commercialAselRows, commercialContact, commercialScope, commercialServices, commercialTitle, commercialTotals } from './commercial-guide-content';
-import { appliesTo, reviewId, slug, type Block, type ExperienceRow, type GuideSection, type Pathway } from './preparation-guide-model';
+import { commercialAcsLabel, commercialAmelRows, commercialAselRows, commercialContact, commercialEndorsementItems, commercialInstrumentCreditSummary, commercialScope, commercialServices, commercialSoloGuidance, commercialTitle, commercialTotals } from './commercial-guide-content';
+import { appliesTo, reviewId, slug, type Block, type ExperienceRow, type GuideSection, type Item, type Pathway } from './preparation-guide-model';
 import { airplaneClasses, appointmentTypes, type Progress } from './preparation-progress';
 import { fieldClass, StatusControl, useWorkspace } from './preparation-worksheets';
 import { PracticalTestFee } from './preparation-pathway-controls';
@@ -110,8 +110,13 @@ export function commercialReviewKeys(section: GuideSection, tags: ReadonlySet<Pa
 }
 
 const from = (section: string, ...subjects: string[]) => subjects.map(label => ({ id: reviewId(section, label), label }));
-const experience = (rows: ExperienceRow[]) => rows.map(([subject, minimum], i) => ({ id: `${experiencePrefix(rows)}.${i}`, label: `${subject} — ${minimum}` }));
-const quickGroups = [
+type QuickItem = { id: string; label: string; note?: string };
+const endorsement = (section: string, [subject, , label = subject]: Item): QuickItem => ({ id: reviewId(section, subject), label });
+const experience = (rows: ExperienceRow[]): QuickItem[] => rows.map(([subject, minimum], i) => ({
+  id: `${experiencePrefix(rows)}.${i}`, label: `${subject} — ${minimum}`,
+  note: rows !== commercialTotals ? i === 1 ? commercialInstrumentCreditSummary : i === 6 ? commercialSoloGuidance : undefined : undefined,
+}));
+const quickGroups: { title: string; items: QuickItem[] }[] = [
   { title: 'Applicant eligibility and documents', items: [
     ...from('eligibility', 'Government-issued photo identification', 'Pilot certificate', 'Medical qualification and limitations (if applicable)', 'IACRA application', 'FAA Airman Knowledge Test Report (if required)', 'Applicable instrument privileges and certificate limitations'),
     ...from('packing', 'Applicant credentials and records available', 'Foreign-license documents available (if applicable)', 'Device documentation available'),
@@ -122,8 +127,8 @@ const quickGroups = [
     ...from('timeline', 'Approved program basis and completion records'),
   ] },
   { title: 'Endorsements and appointment requirements', items: [
-    ...from('endorsements', 'Commercial training and practical test recommendation', 'Additional category training and endorsement', 'Additional class endorsement', 'Practical test prerequisites and recent preparation'),
-    ...from('retest', 'Additional training and retest endorsement'),
+    ...[commercialEndorsementItems.initial, commercialEndorsementItems.category, commercialEndorsementItems.class, commercialEndorsementItems.prerequisites].map(item => endorsement('endorsements', item)),
+    endorsement('retest', commercialEndorsementItems.retest),
     ...from('continuation', 'Remaining requirements and continuation credit'),
     ...from('packing', 'Original Notice of Disapproval available', 'Original Letter of Discontinuance available'),
   ] },
@@ -158,6 +163,9 @@ export const CommercialQuickReview = forwardRef<HTMLDivElement, { acs: string; v
         <h2 className="pt-2 font-display text-xl text-slate-950">{group.title}</h2>
         <ul className="pp-checks divide-y divide-stone-200">{group.items.map(item => <li key={item.id}>
           <StatusControl {...item} inputPrefix="quick-review"><strong className="text-slate-950">{item.label}</strong></StatusControl>
+          {item.note && <p className="pb-2">{item.note}</p>}
+          {item.id === reviewId('endorsements', commercialEndorsementItems.prerequisites[0]) && visibleIds.has(reviewId('eligibility', 'FAA Airman Knowledge Test Report (if required)')) &&
+            <p className="pb-2">Include review of knowledge test deficiencies, if applicable (A.2).</p>}
           {item.id === 'packing.practical-test-fee' && <CommercialPracticalTestFee />}
           {item.id === 'planning.actual-practical-test-flight-calculations' && <p>{PRACTICAL_TEST_FLIGHT_PLANNING}</p>}
         </li>)}</ul>

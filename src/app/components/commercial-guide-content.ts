@@ -1,6 +1,7 @@
 import { COMMERCIAL_ACS, ENDORSEMENTS_AC, PART_61 } from '../official-references';
 import type { Block, ExperienceRow, Group, GuideSection, Item, Pathway, Reference } from './preparation-guide-model';
 import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
+import { commercialSamplePdf, commercialSamples } from './commercial-endorsement-samples';
 
 export const commercialTitle = 'Commercial Pilot — Airplane Preparation Guide';
 export const commercialIntro = 'This guide is designed to help you and your instructor verify that you have everything necessary for your commercial pilot practical test. You are encouraged to complete it in advance, either independently or with your instructor. Your progress is saved privately on your device and is not submitted to Ryan. If you have any questions regarding your preparation or eligibility, you are always welcome to reach out in advance.';
@@ -22,7 +23,52 @@ const policy: Reference = ['Published payment and appointment policies', '/faq#b
 const arrival: Reference = ['Practical test meeting location and arrival instructions', '/preparation#meeting-location'];
 const acs: Reference = [commercialAcsLabel, COMMERCIAL_ACS];
 const ac: Reference = ['Current FAA AC 61-65', ENDORSEMENTS_AC];
+const acPdf: Reference = ['AC 61-65K, Appendix A (PDF)', commercialSamplePdf];
+const instrumentInterpretations: Reference[] = [
+  ['FAA Hartzell interpretation — December 17, 2010', 'https://www.faa.gov/media/14131'],
+  ['FAA Oord interpretation — August 2, 2018', 'https://www.faa.gov/media/11141'],
+  ['FAA Jablecki interpretation — June 30, 2016', 'https://www.faa.gov/media/11531'],
+];
+const grannis: Reference = ['FAA Grannis interpretation (PDF)', 'https://www.faa.gov/sites/faa.gov/files/faa_migrate/interps/2016/Grannis_2016_Legal_Interpretation.pdf'];
 const creditWindow = 'To receive credit for previously passed areas, pass the remainder within 60 days after discontinuance, present the original notice or letter, complete any required additional training and endorsements, and present a properly completed and signed application (§ 61.43(f)).';
+
+export const commercialInstrumentCreditSummary = 'An instrument rating or logged instrument time alone does not establish § 61.129 compliance. Verify the required content, airplane-class time and instructor qualifications in the training records.';
+export const commercialSoloGuidance = 'Important: Under § 61.129(a)(4) or (b)(4), all ten qualifying hours must be completed using one of the two permitted alternatives: solo flight or performing the duties of pilot in command with an authorized instructor. The qualifying long cross-country and night experience must be accomplished under the same alternative.';
+
+function classGuidance(subpart: 'a' | 'b'): NonNullable<Extract<Block, { kind: 'experience-rows' }>['rowGuidance']> {
+  const operations = subpart === 'a' ? '61.127(b)(1)' : '61.127(b)(2)';
+  const experience = `61.129(${subpart})(3)(i)`;
+  return {
+    1: [
+      text('Verify that you have received and logged ten hours of qualifying instrument training in accordance with the applicable commercial pilot aeronautical experience requirements, including at least five hours in the airplane class for which you are applying.'),
+      text('The training must use a view-limiting device and include:'),
+      { kind: 'bullets', items: ['Attitude instrument flying.', 'Partial panel skills.', 'Recovery from unusual flight attitudes.', 'Intercepting and tracking navigational systems.'] },
+      text('The applicable training must have been provided by an appropriately qualified instrument flight instructor. Verify the instructor’s applicable ratings under § 61.195(c).'),
+      { kind: 'callout-group', title: 'Important — Previously completed instrument rating training', paragraphs: [
+        'Instrument training previously completed toward an instrument rating under § 61.65 may be credited toward the commercial pilot requirements under § 61.129, provided that the training satisfies the applicable commercial training requirements and is properly documented.',
+        'Possession of an instrument rating, or a logbook showing sufficient instrument time alone, does not establish that these requirements have been met.',
+        'Review your training records with your instructor to ensure that the entries clearly establish the applicable commercial training content and the experience being credited toward § 61.129.',
+      ] },
+      text(`§ ${operations} identifies the commercial areas of operation for the airplane class. § ${experience} specifies the instrument training within the commercial aeronautical experience. Your records must show that the credited training satisfies both.`),
+      details('Recommended logbook documentation', text(`“Instrument training applicable to §§ ${operations} and ${experience}, including attitude instrument flying, partial panel skills, recovery from unusual flight attitudes, and intercepting and tracking navigational systems.”`),
+        text('This is an illustrative entry only. Identify the actual qualifying training, including when it is also credited toward the instrument rating. Do not certify training that was not accomplished. The regulations do not prescribe a mandatory phrase or a separate standardized endorsement solely to establish this experience; the signed records must substantiate compliance.'),
+        text('If earlier entries are incomplete, work with the instructor who provided the training to substantiate what was actually completed, or complete the remaining requirements.'), links(rule('61.51'), rule('61.127'), rule('61.129'), rule('61.195'))),
+      links(...instrumentInterpretations),
+    ],
+    ...(subpart === 'a' ? { 2: [details('Does this airplane qualify as a technically advanced airplane (TAA)?',
+      text('A glass cockpit or GPS alone does not qualify. Unless otherwise authorized by the FAA, § 61.129(j) requires the following installed, integrated equipment and display features:'),
+      { kind: 'bullets', items: [
+        'An electronic primary flight display with airspeed, turn coordinator, attitude, heading, altitude and vertical-speed indications.',
+        'An electronic multifunction display with a GPS moving map that shows aircraft position.',
+        'A two-axis autopilot integrated with the navigation and heading guidance system.',
+        'The required PFD and MFD display elements must remain continuously visible.',
+      ] }, links(rule('61.129')))] } : {}),
+    6: [
+      { kind: 'callout', text: commercialSoloGuidance },
+      details('Performing PIC duties is not ordinary dual instruction', text('Under the instructor-on-board alternative, the applicant performs the pilot-in-command duties and the authorized instructor oversees the flight. The instructor’s presence alone does not make ordinary dual instruction eligible. Have the records identify the alternative actually completed and verify logging and any PIC credit with your instructor under §§ 61.51 and 61.129.'), links(grannis, rule('61.51'), rule('61.129'))),
+    ],
+  };
+}
 
 // Common totals keep their review status when switching class. Class-specific
 // training and flights have separate worksheet prefixes.
@@ -36,7 +82,7 @@ function classRows(aircraft: 'single-engine' | 'multiengine', subpart: 'a' | 'b'
   const ref = `61.129(${subpart})`;
   return [
     [`Training in the applicable ${aircraft} areas of operation`, '20 hours', `${ref}(3)`],
-    [`Instrument training using a view-limiting device, including at least 5 hours in a ${aircraft} airplane`, '10 hours', `${ref}(3)(i)`],
+    ['Commercial instrument training', '10 hours', `${ref}(3)(i)`],
     [subpart === 'a' ? 'Training in a complex, turbine-powered or qualifying technically advanced airplane, or a combination, appropriate to the land rating' :
       'Training in a multiengine complex or turbine-powered airplane', '10 hours', `${ref}(3)(ii)`],
     [`Daytime training cross-country in a ${aircraft} airplane, more than 100 NM straight-line from the original departure point`, 'One 2-hour flight', `${ref}(3)(iii)`],
@@ -49,7 +95,23 @@ function classRows(aircraft: 'single-engine' | 'multiengine', subpart: 'a' | 'b'
 }
 export const commercialAselRows = classRows('single-engine', 'a');
 export const commercialAmelRows = classRows('multiengine', 'b');
-const rows = (values: ExperienceRow[]): Block => ({ kind: 'experience-rows', rows: values });
+const rows = (values: ExperienceRow[], subpart?: 'a' | 'b'): Block => ({ kind: 'experience-rows', rows: values, rowGuidance: subpart ? classGuidance(subpart) : undefined });
+
+type SampleId = keyof typeof commercialSamples;
+function sample(id: SampleId, ...extra: Block[]): Block {
+  const [purpose, citation, quotation] = commercialSamples[id];
+  return details(`${id} — ${purpose} (${citation})`, text(`“${quotation}”`), ...extra);
+}
+
+// The first tuple member is the existing review key source, independent of the displayed title.
+export const commercialEndorsementItems = {
+  initial: ['Commercial training and practical test recommendation', 'Verify that the recommending instructor has certified completion of the applicable commercial training requirements and readiness for the practical test under §§ 61.123(e), 61.127, and 61.129. If using approved course credit, confirm the applicable training basis with your school.', 'Commercial flight proficiency and practical test recommendation — A.39'],
+  category: ['Additional category training and endorsement', 'Verify applicable training and the signed endorsement attesting competence in the appropriate knowledge areas and proficiency in the areas of operation under § 61.63(b).', 'Additional category training and endorsement — A.78'],
+  class: ['Additional class endorsement', 'Verify the signed instructor endorsement attesting competence and proficiency for the class sought under § 61.63(c). Do not apply initial commercial hour minimums.', 'Additional class endorsement — A.78'],
+  prerequisites: ['Practical test prerequisites and recent preparation', 'Verify the applicable recent practical test preparation and readiness endorsement under § 61.39(a)(6)(i) and (ii): logged preparation within the two calendar months preceding the month of application. This is distinct from the three hours of commercial preparation under § 61.129(a)(3)(v) or (b)(3)(v), which are measured from the month of the test. The same training may support both if it meets both rules.', 'Practical test prerequisites — A.1'],
+  retest: ['Additional training and retest endorsement', 'Complete the additional training and obtain the applicable § 61.49 endorsement from the instructor who provided it.', 'Additional training and retest endorsement — A.77'],
+} as const satisfies Record<string, Item>;
+const addOnSample = sample('A.78', text('The published sample ends with “type rating.” For an airplane category or class add-on, identify the actual rating sought and make sure the endorsement attests to the competence and proficiency required by § 61.63(b) or (c).'));
 
 export const commercialSections: GuideSection[] = [
   { id: 'timeline', short: 'Timeline & logistics', title: 'Preparation Timeline & Logistics', groups: [
@@ -88,11 +150,10 @@ export const commercialSections: GuideSection[] = [
   ] },
   { id: 'experience', short: 'Part 61 experience', title: 'Part 61 Aeronautical Experience', only: ['cp-asel-part61', 'cp-amel-part61'], groups: [
     group('Flight time and PIC totals', rows(commercialTotals), text('Airplane and cross-country amounts are subsets of the listed totals, not additional hours. Verify the applicable § 61.1 cross-country definition and the underlying logbook entries.')),
-    when('cp-asel-part61', 'Single-engine land training and flights — § 61.129(a)', rows(commercialAselRows)),
-    when('cp-amel-part61', 'Multiengine land training and flights — § 61.129(b)', rows(commercialAmelRows)),
+    when('cp-asel-part61', 'Single-engine land training and flights — § 61.129(a)', rows(commercialAselRows, 'a')),
+    when('cp-amel-part61', 'Multiengine land training and flights — § 61.129(b)', rows(commercialAmelRows, 'b')),
     group(undefined, details('How to review commercial training records',
-      text('The specified instrument, specialized-airplane, cross-country and recent preparation items are included in the 20-hour training requirement. Prior instrument instruction may count only if the records establish the required commercial training content and conditions; an instrument rating alone does not verify it.'),
-      text('Use either 10 hours solo or 10 hours performing PIC duties with an authorized instructor aboard, not a mix to make up 10 hours. The qualifying long cross-country and night VFR flights belong within the selected 10-hour option. Verify instructor documentation and how time is credited; performing PIC duties is not blanket authorization to log PIC under § 61.51.'),
+      text('The specified instrument, specialized-airplane, training cross-country and recent preparation items are included in the 20-hour training requirement, not additional hours on top of it.'),
       links(rule('61.1'), rule('61.51'), rule('61.127'), rule('61.129')))),
   ] },
   { id: 'part141', short: 'Part 141 course', title: 'Part 141 Approved Course', only: ['part141'], groups: [
@@ -102,8 +163,18 @@ export const commercialSections: GuideSection[] = [
       ['Approved curriculum and training records', 'Verify training, stage checks, end-of-course tests and any authorized credit with your school. Use the approved course and signed records rather than applying the standard Part 61 minimums.'],
     ), links(rule('61.71'), contact)),
     when('cp-initial-141', 'Initial Commercial Pilot airplane course', details('Standard Appendix D requirements',
-      text('The standard airplane course includes 35 hours of ground training and 120 hours of flight training, including the applicable 55-hour instructor flight training component. Review required instrument and specialized-airplane training, day and night cross-countries, and three hours of practical test preparation within 60 days before the test against the approved syllabus. Verify the applicable 10-hour solo or instructor-on-board PIC-duty block and its cross-country and night requirements under Appendix D.'),
-      text('Before enrolling in the flight portion, the student must hold at least a Private Pilot certificate and must hold the appropriate instrument rating or be enrolled concurrently in the appropriate instrument course and pass its practical test before completing the commercial course.'), links(appendix('D')))),
+      text('The standard airplane course includes 35 hours of ground training and 120 hours of flight training, including the applicable 55-hour instructor flight training component. Review required instrument and specialized-airplane training, day and night training cross-countries, and three hours of practical test preparation within 60 days before the test against the approved syllabus.'),
+      text('Before enrolling in the flight portion, the student must hold at least a Private Pilot certificate and must hold the appropriate instrument rating or be enrolled concurrently in the appropriate instrument course and pass its practical test before completing the commercial course.')),
+      { kind: 'notes', items: [
+        ['Standard Appendix D long cross-country', 'Outside Hawaii, land at a minimum of three points and complete at least one segment of 250 NM or more straight-line distance. In Hawaii, the qualifying segment is at least 150 NM straight-line, with the same three-point minimum. Complete the flight within the applicable 10-hour solo or instructor-on-board PIC-duty alternative.'],
+        ['Night VFR experience', 'Within the same applicable alternative, verify five hours of night VFR with ten takeoffs and ten landings at an airport with an operating control tower. Each landing must involve a flight in the traffic pattern.'],
+      ] },
+      details('Compare the long cross-country rules (outside Hawaii)',
+        { kind: 'notes', items: [
+          ['Minimum total flight distance', 'Part 61: 300 NM. Part 141 Appendix D: no separate 300 NM minimum specified.'],
+          ['Minimum qualifying distance', 'Part 61: a landing point at least 250 NM straight-line from the original departure point. Part 141 Appendix D: one segment of at least 250 NM straight-line distance.'],
+          ['Minimum landing points', 'Three for either pathway.'],
+        ] }, text('This comparison is for reference only. Use your school’s approved curriculum and confirmed variations when claiming Part 141 credit.'), links(rule('61.129'), appendix('D')))),
     when('cp-additional-141', 'Additional category or class course', text('Confirm the school’s approved add-on course under Appendix I. Its standard commercial ground course is 20 hours for an additional category and class, or 15 hours for an additional class. Review the applicable class-specific flight training and any permitted credit with the school; do not use the initial Appendix D course totals as add-on minimums.'), links(appendix('I'))),
   ] },
   { id: 'device', short: 'Simulator & FTD credit', title: 'Simulator & Flight Training Device Credit', only: ['cp-device'], groups: [
@@ -116,18 +187,23 @@ export const commercialSections: GuideSection[] = [
   ] },
   { id: 'endorsements', short: 'Endorsements', title: 'Instructor Endorsements', groups: [
     when('cp-initial', 'Initial commercial certificate', checks(
-      ['Commercial training and practical test recommendation', 'Verify applicable ground and flight training records and the instructor’s signed practical test recommendation under §§ 61.123 and 61.127.'],
-    )),
+      commercialEndorsementItems.initial,
+    ), sample('A.39')),
     when('category', 'Additional aircraft category', checks(
-      ['Additional category training and endorsement', 'Verify applicable training and the signed endorsement attesting competence in the appropriate knowledge areas and proficiency in the areas of operation under § 61.63(b).'],
-    )),
+      commercialEndorsementItems.category,
+    ), addOnSample),
     when('class', 'Additional airplane class', checks(
-      ['Additional class endorsement', 'Verify the signed instructor endorsement attesting competence and proficiency for the class sought under § 61.63(c). Do not apply initial commercial hour minimums.'],
-    )),
+      commercialEndorsementItems.class,
+    ), addOnSample),
+    group(undefined, checks(commercialEndorsementItems.prerequisites), sample('A.1')),
+    when('cp-knowledge', undefined,
+      { kind: 'notes', items: [['Knowledge test deficiencies (if applicable) — A.2', 'Verify that the instructor has documented satisfactory knowledge of the deficient subject areas identified on the Airman Knowledge Test Report under § 61.39(a)(6)(iii). Review this with the practical test prerequisites above; no separate checklist action is needed.']] },
+      sample('A.2'), sample('A.38', text('Historical prerequisite when a commercial knowledge test was required. Do not obtain a new knowledge-test endorsement merely because the practical test is next.'))),
     group(undefined, checks(
-      ['Practical test prerequisites and recent preparation', 'Verify applicable recent training, readiness and endorsement under § 61.39. If a knowledge test was required, confirm satisfactory review of any deficient areas and the applicable endorsement.'],
-      ['Aircraft or operating endorsements (if applicable)', 'Verify only endorsements required for the actual aircraft and privileges exercised; complex, high-performance and tailwheel endorsements are not universal test prerequisites.'],
-    ), details('FAA endorsement references', text('Use current AC 61-65 Appendix A for practical test prerequisites, the commercial recommendation, additional aircraft ratings, and the applicable retest endorsement. The knowledge-test endorsement is for taking the knowledge test, not a new practical test requirement. One legally sufficient endorsement may cover multiple requirements; the samples are guidance.'), links(ac, rule('61.39'), rule('61.63'), rule('61.123')))),
+      ['Aircraft or operating endorsements (if applicable)', 'Verify only endorsements required for the aircraft and privileges exercised. Examples: A.76 for solo PIC without the appropriate category or class rating; A.72 complex, A.73 high-performance, A.74 qualifying pressurized aircraft and A.75 tailwheel. These are not universal test prerequisites.'],
+    ), sample('A.76'), details('Aircraft-specific AC 61-65K samples (if applicable)',
+      ...(['A.72', 'A.73', 'A.74', 'A.75'] as const).map(id => sample(id)), links(rule('61.31'))),
+    text('AC 61-65K samples are guidance, not prescribed wording. One legally sufficient entry may cover multiple requirements; verify its actual content rather than asking for duplicate endorsements.'), links(acPdf, rule('61.39'), rule('61.63'), rule('61.123'))),
   ] },
   { id: 'airworthiness', short: 'Airworthiness', title: 'Aircraft Airworthiness & Maintenance', groups: [
     group('Aircraft documents and records', checks(
@@ -151,9 +227,9 @@ export const commercialSections: GuideSection[] = [
   ] },
   { id: 'retest', short: 'Retest', title: 'Retest Following Disapproval', only: ['retest'], groups: [
     group(undefined, checks(
-      ['Additional training and retest endorsement', 'Complete the additional training and obtain the applicable § 61.49 endorsement from the instructor who provided it.'],
+      commercialEndorsementItems.retest,
       ['Remaining requirements, application and credit window', `Review remaining areas against the Notice of Disapproval, verify current eligibility and complete the updated IACRA application as required. ${creditWindow}`],
-    ), links(rule('61.43'), rule('61.49'), policy)),
+    ), sample('A.77'), links(rule('61.43'), rule('61.49'), policy)),
   ] },
   { id: 'continuation', short: 'Continuation', title: 'Continuation Following Discontinuance', only: ['continuation'], groups: [
     group(undefined, checks(['Remaining requirements and continuation credit', `Review the Letter of Discontinuance and confirm current eligibility, signatures and applicable documents. ${creditWindow}`]),
@@ -177,6 +253,7 @@ export const commercialSections: GuideSection[] = [
   ] },
   { id: 'references', short: 'FAA & Digest resources', title: 'FAA References & Debrief Digest', groups: [
     group(undefined, text('Use the ACS and your instructor’s feedback to assess proficiency. This guide helps you prepare records, equipment, and planning materials, not rehearse individual ACS tasks.'),
-      links(acs, ac, ['14 CFR Part 61', PART_61], appendix('D'), appendix('I'), ['Debrief Digest — Commercial Pilot', '/debrief-digest?rating=commercial'])),
+      links(acs, ac, acPdf, ['14 CFR Part 61', PART_61], appendix('D'), appendix('I'), ['Debrief Digest — Commercial Pilot', '/debrief-digest?rating=commercial']),
+      links(...instrumentInterpretations, grannis)),
   ] },
 ];

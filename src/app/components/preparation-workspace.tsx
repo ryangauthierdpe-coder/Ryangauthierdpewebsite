@@ -28,16 +28,16 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
   const commercial = rating === 'commercial';
   switch (block.kind) {
     case 'checks': return <ul className={section === 'timeline' && !commercial ? 'list-disc space-y-1 pl-5' : 'pp-checks divide-y divide-stone-200'}>
-      {block.items.map(([subject, description]) => {
+      {block.items.map(([subject, description, displayLabel = subject]) => {
         const id = reviewId(section, subject);
         const show = !privatePath || itemApplies(id, privatePath);
         const printNote = privatePath && itemPathwayNote(id);
         const tailored = privatePath && section === 'packing' ? packingDescription(subject, description, privatePath) : description;
-        const words = <><strong className="text-slate-950">{subject}</strong>{description && (tailored === description ? <> — {description}</> :
+        const words = <><strong className="text-slate-950">{displayLabel}</strong>{description && (tailored === description ? <> — {description}</> :
           <><span data-print-not-all> — {tailored}</span><span data-print-all hidden> — {description}</span></>)}</>;
         return <li key={id} hidden={!show} data-inactive={!show ? '' : undefined} className="min-w-0">
           {!commercial && isGuidance(section, subject) ? <p className={section === 'timeline' ? undefined : 'py-2'}>{words}</p>
-            : <StatusControl id={id} label={subject}>{words}</StatusControl>}
+            : <StatusControl id={id} label={displayLabel}>{words}</StatusControl>}
           {printNote && <p data-print-all hidden>{printNote}</p>}
           {id === 'packing.practical-test-fee' && (commercial ? <CommercialPracticalTestFee /> : instrument ? <InstrumentPracticalTestFee /> : privatePath && <PracticalTestFee />)}
         </li>;
@@ -53,6 +53,10 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
       </aside> : items;
     }
     case 'callout': return <p className="pp-callout rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 p-4 text-emerald-950">{block.text}</p>;
+    case 'callout-group': return <aside className="pp-callout space-y-2 rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 p-4 text-emerald-950">
+      <p className="font-semibold">{block.title}</p>
+      {block.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+    </aside>;
     case 'text': return <p>{block.text}</p>;
     case 'bullets': return <ul className="list-disc space-y-1 pl-6">{block.items.map(item => <li key={item}>{item}</li>)}</ul>;
     case 'links': return <ul className="flex flex-wrap gap-x-5">{block.links.map(([label, href]) => <li key={href} className="max-w-full">
@@ -62,7 +66,8 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
       {block.labels.map(label => <Field key={label} id={`${section}.${slug(label)}`} label={label} type={label.toLowerCase().endsWith('date') ? 'date' : 'text'} />)}
     </div>;
     case 'experience': return <ExperienceAudit aircraft={block.aircraft} prefix={`experience.${block.aircraft}`} rows={experienceRows(block.aircraft)} />;
-    case 'experience-rows': return <ExperienceAudit aircraft={commercial ? 'commercial-airplane' : 'instrument-airplane'} prefix={commercial ? commercialExperiencePrefix(block) : instrumentExperiencePrefix(block)} rows={block.rows} />;
+    case 'experience-rows': return <ExperienceAudit aircraft={commercial ? 'commercial-airplane' : 'instrument-airplane'} prefix={commercial ? commercialExperiencePrefix(block) : instrumentExperiencePrefix(block)} rows={block.rows}
+      renderGuidance={block.rowGuidance ? index => block.rowGuidance?.[index]?.map((part, key) => <GuideBlock key={key} block={part} section={section} rating={rating} />) : undefined} />;
     case 'supplement': return <details data-print-expand={!block.optional ? '' : undefined} data-print-if-filled={block.optional ? '' : undefined}
       className="rounded-md border border-stone-300 px-3">
       <summary className="min-h-11 cursor-pointer rounded py-2.5 font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">{block.title}</summary>

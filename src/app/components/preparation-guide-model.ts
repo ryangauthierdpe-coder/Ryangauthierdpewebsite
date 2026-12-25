@@ -1,7 +1,7 @@
 export type Pathway = 'asel' | 'amel' | 'initial' | 'part141' | 'class' | 'category' | 'retest' | 'continuation' | 'multiengine' | 'foreign-license' | 'foreign-address'
   | 'ir-part61' | 'ir-other-program' | 'ir-knowledge' | 'ir-other-rating' | 'ir-concurrent' | 'ir-standard-pic' | 'ir-device' | 'ir-multiengine'
   | 'cp-initial' | 'cp-knowledge' | 'cp-asel-part61' | 'cp-amel-part61' | 'cp-initial-141' | 'cp-additional-141' | 'cp-other' | 'cp-device' | 'cp-no-instrument';
-export type Item = readonly [subject: string, description?: string];
+export type Item = readonly [subject: string, description?: string, displayLabel?: string];
 export type ExperienceRow = readonly [subject: string, minimum: string, reference: string];
 export type MaintenanceRow = readonly [subject: string, description: string, reference: string, tracking?: 'date' | 'hours' | 'both'];
 export type Reference = readonly [label: string, href: string];
@@ -9,11 +9,12 @@ export type Aircraft = 'single-engine' | 'multiengine';
 export type Block =
   | { kind: 'checks' | 'notes' | 'observations'; items: Item[] }
   | { kind: 'text' | 'callout'; text: string }
+  | { kind: 'callout-group'; title: string; paragraphs: string[] }
   | { kind: 'bullets'; items: string[] }
   | { kind: 'links'; links: Reference[] }
   | { kind: 'fields'; labels: string[]; notes?: boolean }
   | { kind: 'experience'; aircraft: Aircraft }
-  | { kind: 'experience-rows'; rows: ExperienceRow[] }
+  | { kind: 'experience-rows'; rows: ExperienceRow[]; rowGuidance?: Readonly<Partial<Record<number, Block[]>>> }
   | { kind: 'supplement'; title: string; blocks: Block[]; optional?: boolean }
   | { kind: 'maintenance' | 'knowledge' | 'flights' }
   | { kind: 'reminders'; topic: 'eligibility' | 'training' | 'graduation' | 'credit' };
