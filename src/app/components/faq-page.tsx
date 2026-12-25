@@ -5,6 +5,7 @@ import { ENDORSEMENTS_AC } from '../official-references';
 import { RETEST_POLICY } from '../retest-policy';
 import { APPOINTMENT_LABELS, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, CONFIRMATION_FOLLOW_UP_HOURS, PRACTICAL_TEST_PAYMENT, WAIT_FOR_CONFIRMATION, WEATHER_RESCHEDULING } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
+import { RT_DESCRIPTION } from '../supabase/functions/server/scheduling';
 import { PRACTICAL_TEST_FLIGHT_PLANNING, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION } from './preparation-shared';
 import { HelpCircle, ChevronDown, BookOpen, ChevronRight, AlertCircle } from 'lucide-react';
 
@@ -368,6 +369,11 @@ export function FAQPage() {
               <p className="text-gray-800 leading-relaxed">4. For a practical test, review your individual briefing and the <Link className={textLink} to="/preparation">Preparation Center</Link>.</p>
             </div>
           )
+        },
+        {
+          question: "Which appointments can use Remote Technology (RT)?",
+          answer: `${RT_DESCRIPTION} Practical tests are in person.`,
+          customContent: <Link className={textLink} to="/#services-section">See appointment options by service</Link>
         },
         {
           question: "What happens if I need to cancel the night before or the morning of due to weather below my personal minimums?",

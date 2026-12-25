@@ -4,7 +4,7 @@ import { logger } from "npm:hono/logger";
 import * as kv from "./kv_store.tsx";
 import { getGoogleAccessToken } from "./google-auth.tsx";
 import { BAE_SERVICES, getBaeService } from "./bae-services.ts";
-import { availableSlots, bookingDays, bookingRange, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, isDate } from "./scheduling.ts";
+import { APPOINTMENT_FORMAT, appointmentOptions, availableSlots, bookingDays, bookingRange, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, isDate, RT_REQUIREMENTS } from "./scheduling.ts";
 import { combinedBusy, confirmationProblem } from "./live-availability.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -40,14 +40,13 @@ const SERVICE_TYPE_LABELS: { [key: string]: string } = {
 };
 
 function formatAdministrativeEmailDetails(serviceId: string, storedFee?: unknown) {
-  const fee = getService(serviceId)?.fee;
+  const service = getService(serviceId);
+  const fee = service?.fee;
   if (!isAdministrative(serviceId) || fee === undefined) return '';
 
   const savedAmount = typeof storedFee === 'string' ? storedFee.trim().replace(/^\$\s*/, '') : '';
   const amount = savedAmount || fee.toLocaleString('en-US');
-  const bae = getBaeService(serviceId);
-  return `<strong>Processing fee:</strong> $${escapeHtml(amount)}${bae ?
-    `<br><strong>Appointment Options:</strong> ${bae.appointment}${bae.note ? `<br>${bae.note}` : ''}` : ''}`;
+  return `<strong>Processing fee:</strong> $${escapeHtml(amount)}<br><strong>Appointment options:</strong> ${appointmentOptions(serviceId)}${service?.remote ? `<br>Remote Technology (RT): ${RT_REQUIREMENTS}` : ''}`;
 }
 
 // Administrative service types — no flight, so no arrival/prepare/weather in confirmation emails
@@ -280,7 +279,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
   const selectedDate = text('selectedDate');
   const appointmentMode = text('appointmentMode') || 'in-person';
   if (appointmentMode !== 'in-person' && !(appointmentMode === 'remote' && service.remote)) {
-    return c.json({ error: 'Remote Technology is not available for this service.' }, 400);
+    return c.json({ error: 'RT is not available for this service.' }, 400);
   }
   const followUp = service.hours === undefined;
   const originalTestDate = text('originalTestDate');
@@ -295,7 +294,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
     return c.json({ error: 'Please complete the contact and service-specific required fields.' }, 400);
   }
   if (appointmentMode === 'remote' && input.remoteIacraAcknowledged !== true) {
-    return c.json({ error: 'Please acknowledge the IACRA and FAA requirements for Remote Technology.' }, 400);
+    return c.json({ error: 'Please acknowledge the IACRA and FAA requirements for an RT appointment.' }, 400);
   }
   if (followUp && (!isDate(originalTestDate) || originalTestDate > easternDate() ||
     !getService(retestCertificationType)?.hours || isAdministrative(retestCertificationType) || !portionsRemaining)) {
@@ -323,7 +322,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
     notes: text('notes', 2000),
   };
   const requestDetails = [
-    `Requested format: ${appointmentMode === 'remote' ? 'Remote Technology (pending eligibility review)' : 'In Person'}`,
+    `Requested format: ${appointmentMode === 'remote' ? `${APPOINTMENT_FORMAT.rt} (pending eligibility review)` : APPOINTMENT_FORMAT.inPerson}`,
     ...(followUp ? [
       `Original practical test: ${originalTestDate}`,
       `Certificate or rating: ${getService(retestCertificationType)?.name ?? ''}`,

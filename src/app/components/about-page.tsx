@@ -4,7 +4,6 @@ import { EXAMINER_LOCATION, examinerEmail } from '../site-metadata';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { primaryLink, secondaryLink, siteWidth } from './site-ui';
 import headshotImage from '../../../assets/869c67142a44c408f4af5b566e66e752ffe63578.png';
-import cockpitImage from '../../../assets/10281e2ca80c3218bc10a843f71652a69564f84a.png';
 
 const experience = [
   { value: '20,000+', label: 'Total Flight Hours' },
@@ -19,7 +18,7 @@ const milestones = [
     paragraphs: ['I was born and raised in southeastern Connecticut and got my first introduction to aviation at age 11 through a local Aviation Career Education (ACE) Camp. No one in my family had an aviation background, and that experience sparked my lifelong passion for flying.'],
   },
   {
-    period: 'High school & college',
+    period: 'High School & College',
     title: 'Becoming a Pilot',
     paragraphs: ['I earned my Private Pilot Certificate while still in high school. I went on to attend the Florida Institute of Technology, where I earned a Bachelor of Science in Aviation Management with Flight.'],
   },
@@ -38,7 +37,7 @@ const milestones = [
     title: 'An Active Aviation Professional',
     paragraphs: [
       'I continue to fly as a Part 135 charter pilot, oversee flight training and commercial charter operations, and serve as an FAA Designated Pilot Examiner and FAA Safety Team Representative.',
-      'Over more than 20,000 hours of flying, including over 10,000 hours of flight instruction given, I’ve stayed committed to aviation safety, professional standards, and helping pilots develop at every stage of their training and careers.',
+      'Throughout my career, I’ve stayed committed to aviation safety, professional standards, and helping pilots develop at every stage of their training and careers.',
     ],
   },
 ];
@@ -111,32 +110,33 @@ export function AboutPage() {
     <section aria-labelledby="about-approach" className={`${siteWidth} ${sectionSpace}`}>
       <p className={eyebrow}>The examiner’s perspective</p>
       <h2 id="about-approach" className={`${heading} mt-2`}>My Approach to Practical Testing</h2>
-      <div className="mt-6 max-w-3xl md:mt-8">
-        <div className={prose}>
-          <p>“A practical test is a snapshot of your abilities on a particular day. My goal is to create an environment where you feel comfortable, at ease, and able to perform at your best, allowing that snapshot to accurately reflect where you are in your development as a pilot.”</p>
+      <div className="mt-6 grid items-center gap-7 md:mt-8 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-8 lg:gap-14">
+        <div className={`${prose} max-w-3xl`}>
           <p>I recognize the significant investment of time, effort, and dedication that goes into preparing for a practical test. My responsibility is to conduct a fair, consistent, and objective evaluation in accordance with the applicable Airman Certification Standards, while treating every applicant with professionalism and respect.</p>
           <p>Perfection is not the expectation. Demonstrating sound judgment, effectively managing risk, recognizing and correcting errors, and maintaining safe aircraft operation are fundamental qualities of a proficient pilot.</p>
           <p>A practical test is an important milestone, not the conclusion of one's aviation education. Regardless of the outcome, I hope every applicant walks away with valuable perspective and a renewed commitment to continued learning, proficiency, and aviation safety.</p>
         </div>
+        <figure className="border-l-2 border-emerald-700 bg-[#f1f3ed] px-5 py-6 sm:px-7 sm:py-8 lg:px-9 lg:py-9">
+          <span aria-hidden="true" className="mb-1 block h-9 font-display text-6xl leading-none text-emerald-800">“</span>
+          <blockquote className="font-display text-[clamp(1.375rem,2.25vw,1.875rem)] leading-[1.4] tracking-[-.02em] text-[#0f2034]">
+            <p>A practical test is a snapshot of your abilities on a particular day. My goal is to create an environment where you feel comfortable, at ease, and able to perform at your best, allowing that snapshot to accurately reflect where you are in your development as a pilot.</p>
+          </blockquote>
+          <figcaption className="mt-5 text-sm font-semibold text-emerald-900">— Ryan Gauthier</figcaption>
+        </figure>
       </div>
     </section>
 
     <section aria-labelledby="about-journey" className="border-y border-stone-200 bg-white">
-      <div className={`${siteWidth} ${sectionSpace} grid items-start gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.32fr)] lg:gap-16`}>
-        <div className="min-w-0">
-          <h2 id="about-journey" className={heading}>My Aviation Journey</h2>
-          <figure className="mt-5 sm:mt-7">
-            <div className="aspect-[3/2] overflow-hidden bg-stone-200">
-              <ImageWithFallback src={cockpitImage} alt="Aircraft instrument panel with a sunset visible through the windscreen" width={1536} height={1024} loading="lazy" decoding="async" className="size-full object-cover" />
+      <div className={`${siteWidth} ${sectionSpace}`}>
+        <h2 id="about-journey" className={heading}>My Aviation Journey</h2>
+        <ol className="ml-1.5 mt-7 max-w-5xl border-l border-[#b8c9be] sm:ml-0 sm:mt-9 sm:border-l-0">
+          {milestones.map(({ period, title, paragraphs }) => <li key={period} className="group relative pl-5 sm:grid sm:grid-cols-[9rem_minmax(0,1fr)] sm:pl-0 lg:grid-cols-[12rem_minmax(0,1fr)]">
+            <p className={`${eyebrow} pt-0.5 sm:pr-6 sm:pt-1 lg:pr-8`}>{period}</p>
+            <div className="pb-7 group-last:pb-0 sm:relative sm:border-l sm:border-[#b8c9be] sm:pb-8 sm:pl-8 lg:pl-10">
+              <span aria-hidden="true" className="absolute -left-[5px] top-1.5 size-[9px] rounded-full bg-emerald-700 ring-4 ring-white sm:top-2.5" />
+              <h3 className="mt-1 font-display text-2xl leading-snug text-[#0f2034] sm:mt-0 sm:text-[1.7rem]">{title}</h3>
+              {paragraphs.map(paragraph => <p key={paragraph} className="mt-2 max-w-[65ch] text-base leading-relaxed text-slate-700">{paragraph}</p>)}
             </div>
-          </figure>
-        </div>
-        <ol className="ml-1.5 border-l border-[#b8c9be]">
-          {milestones.map(({ period, title, paragraphs }) => <li key={period} className="relative pb-7 pl-6 last:pb-0 sm:pl-8">
-            <span aria-hidden="true" className="absolute -left-[5px] top-1.5 size-[9px] rounded-full bg-emerald-700 ring-4 ring-white" />
-            <p className={eyebrow}>{period}</p>
-            <h3 className="mt-1 font-display text-2xl leading-snug text-[#0f2034]">{title}</h3>
-            {paragraphs.map(paragraph => <p key={paragraph} className="mt-2 text-base leading-relaxed text-slate-700">{paragraph}</p>)}
           </li>)}
         </ol>
       </div>

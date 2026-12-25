@@ -5,7 +5,7 @@ import { EmailConfirmationModal } from './email-confirmation-modal';
 import { BookingEditForm } from './booking-edit-form';
 import { BaeServiceDetails } from './bae-service-details';
 import { BAE_SERVICES, getBaeService } from '../supabase/functions/server/bae-services';
-import { getService, isAdministrative } from '../supabase/functions/server/scheduling';
+import { APPOINTMENT_FORMAT, getService, isAdministrative } from '../supabase/functions/server/scheduling';
 
 interface HistoryEntry {
   timestamp: string;
@@ -1368,7 +1368,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
                                 <p className="text-gray-900">{getServiceTypeLabel(booking.serviceType)}</p>
                               </div>
                               {booking.appointmentMode && (
-                                <p className="text-sm text-gray-800"><strong>Requested format:</strong> {booking.appointmentMode === 'remote' ? 'Remote Technology (verify eligibility and coordinate location)' : 'In Person'}</p>
+                                <p className="text-sm text-gray-800"><strong>Requested format:</strong> {booking.appointmentMode === 'remote' ? `${APPOINTMENT_FORMAT.rt} (verify eligibility and coordinate location)` : APPOINTMENT_FORMAT.inPerson}</p>
                               )}
                               {booking.originalTestDate && (
                                 <p className="text-sm text-gray-800"><strong>Original practical test:</strong> {formatDate(booking.originalTestDate)}</p>
@@ -1622,7 +1622,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: AdminPage
                                 <p className="text-gray-700">{getServiceTypeLabel(booking.serviceType)}</p>
                               </div>
                               {booking.appointmentMode && (
-                                <p className="text-sm text-gray-800"><strong>Requested format:</strong> {booking.appointmentMode === 'remote' ? 'Remote Technology (verify eligibility and coordinate location)' : 'In Person'}</p>
+                                <p className="text-sm text-gray-800"><strong>Requested format:</strong> {booking.appointmentMode === 'remote' ? `${APPOINTMENT_FORMAT.rt} (verify eligibility and coordinate location)` : APPOINTMENT_FORMAT.inPerson}</p>
                               )}
                               {booking.originalTestDate && (
                                 <p className="text-sm text-gray-800"><strong>Original practical test:</strong> {formatDate(booking.originalTestDate)}</p>

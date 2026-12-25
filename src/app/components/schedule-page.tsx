@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { CheckCircle } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { projectId, publicAnonKey } from '../utils/supabase/config';
-import { getBaeService } from '../supabase/functions/server/bae-services';
-import { availableSlots, bookingDays, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, SERVICE_GROUPS, type BusyRange } from '../supabase/functions/server/scheduling';
+import { APPOINTMENT_FORMAT, appointmentOptions, availableSlots, bookingDays, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS, type BusyRange } from '../supabase/functions/server/scheduling';
 import { RETEST_POLICY } from '../retest-policy';
 import { APPOINTMENT_LABELS, BOOKING_POLICIES, CONFIRMATION_FOLLOW_UP_HOURS, WAIT_FOR_CONFIRMATION } from '../booking-copy';
 import { examinerEmail, EXAMINER_LOCATION } from '../site-metadata';
@@ -24,7 +23,6 @@ function BookingField({ name, label, type = 'text', required = true }: { name: s
 
 function BookingFlow({ serviceId }: { serviceId: string }) {
   const service = getService(serviceId);
-  const bae = getBaeService(serviceId);
   const admin = isAdministrative(serviceId);
   const followUp = Boolean(service && service.hours === undefined);
   const [busy, setBusy] = useState<BusyRange[]>([]);
@@ -35,6 +33,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [remote, setRemote] = useState(false);
+  const requestedFormat = remote ? `${APPOINTMENT_FORMAT.rt} · eligibility pending` : APPOINTMENT_FORMAT.inPerson;
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
@@ -106,6 +105,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   if (submitted) return <div className="space-y-4">{delay}<section className={`${panel} text-emerald-950`} role="status">
     <CheckCircle aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-700" /><h2 className="mb-3 text-2xl font-bold">{APPOINTMENT_LABELS.requestTitle} Submitted</h2>
     {admin && service?.fee !== undefined && <p className="mb-3"><strong>{service.name} processing fee:</strong> ${service.fee.toLocaleString('en-US')}</p>}
+    {admin && <p className="mb-3"><strong>Requested format:</strong> {requestedFormat}</p>}
     <p className="mb-2 font-semibold">{APPOINTMENT_LABELS.pending}</p>
     <p>{WAIT_FOR_CONFIRMATION}</p>
     {!notice && <p className="mt-3">If you don’t receive confirmation within {CONFIRMATION_FOLLOW_UP_HOURS} hours, email <a className="underline" href={examinerEmail()}>Ryan</a> to follow up.</p>}
@@ -120,7 +120,8 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
       <div><dt className="font-semibold">{admin ? 'Processing fee' : 'Practical test fee'}</dt><dd>{service.fee === undefined ? 'Confirmed after review' : `$${service.fee.toLocaleString('en-US')}`}</dd></div>
       <div><dt className="font-semibold">Duration</dt><dd>{service.hours === undefined ? 'Confirmed after review' : `${service.hours} ${service.hours === 1 ? 'hour' : 'hours'}`}</dd></div>
       <div><dt className="font-semibold">Date & time (Eastern Time)</dt><dd>{date ? `${labelDate(date)}${time ? ` · ${time}` : followUp ? ' · preferred date only' : ''}` : 'Not selected'}</dd></div>
-      <div><dt className="font-semibold">Appointment format</dt><dd>{remote ? 'Remote Technology · eligibility pending' : 'In person'}</dd></div>
+      {admin && <div><dt className="font-semibold">Appointment options</dt><dd>{appointmentOptions(serviceId)}</dd></div>}
+      <div><dt className="font-semibold">Requested format</dt><dd>{requestedFormat}</dd></div>
     </dl>
     <div className="mt-3 flex flex-wrap gap-x-3 border-t border-stone-300 pt-2"><Link className={textLink} to={BOOKING_POLICIES}>Fee & cancellation policies</Link>{!admin && <Link className={textLink} to="/preparation">Preparation guidance</Link>}</div>
   </aside>;
@@ -176,10 +177,10 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
         <h2 className="text-2xl font-semibold">Applicant details</h2>
         {admin && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-950">
           {service.remote ? <label className="block max-w-lg space-y-2 font-semibold">Requested appointment format
-            <select className={field} value={remote ? 'remote' : 'in-person'} onChange={event => setRemote(event.target.value === 'remote')}><option value="in-person">In Person</option><option value="remote">Remote Technology (RT)</option></select>
-          </label> : <strong>Appointment format: In Person</strong>}
-          {service.remote && <p className="mt-2 text-sm">{bae?.note ?? 'Remote Technology may be used only when the application is submitted through IACRA and applicable FAA requirements are satisfied.'} Ryan will confirm eligibility.</p>}
-          {remote && <label className="mt-2 flex min-h-11 items-center gap-2 text-sm"><input name="remoteIacraAcknowledged" type="checkbox" required /> I understand the IACRA and FAA requirements for a remote appointment.</label>}
+            <select className={field} value={remote ? 'remote' : 'in-person'} onChange={event => setRemote(event.target.value === 'remote')}><option value="in-person">{APPOINTMENT_FORMAT.inPerson}</option><option value="remote">{APPOINTMENT_FORMAT.rt}</option></select>
+          </label> : <strong>Appointment format: {APPOINTMENT_FORMAT.inPerson}</strong>}
+          {service.remote && <p className="mt-2 text-sm">{RT_REQUIREMENTS} Ryan will confirm eligibility.</p>}
+          {remote && <label className="mt-2 flex min-h-11 items-center gap-2 text-sm"><input name="remoteIacraAcknowledged" type="checkbox" required /> I understand the IACRA and FAA requirements for an RT appointment.</label>}
         </div>}
         <div className="grid gap-4 md:grid-cols-2">
           <BookingField name="name" label="Full Name" />
@@ -231,6 +232,7 @@ export function SchedulePage() {
             setParams(next);
           }}><option value="">Select a service…</option>{SERVICE_GROUPS.map(group => <optgroup key={group.label} label={group.label}>{group.items.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</optgroup>)}</select>
         </label>
+        {isAdministrative(serviceId) && <p className="mt-3 text-sm text-slate-700">{RT_DESCRIPTION}</p>}
       </section>
       <BookingFlow key={serviceId} serviceId={serviceId} />
     </div>

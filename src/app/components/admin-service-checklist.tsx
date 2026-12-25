@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { Link } from 'react-router';
 import { examinerEmail } from '../site-metadata';
+import { appointmentOptions } from '../supabase/functions/server/scheduling';
 import type { AdminChecklist } from './admin-checklist-content';
 import { primaryLink, secondaryLink, textLink } from './site-ui';
 
@@ -96,7 +97,7 @@ export function AdminServiceChecklist({ checklist, fee, serviceId }: { checklist
           14 CFR {regulation.map((reference, index) => <span key={reference.href}>
             {index > 0 && (index === regulation.length - 1 ? ' and ' : ', ')}{regulationLink(reference)}
           </span>)}
-        </> : regulationLink(regulation)} · {fee} · {checklist.appointment}</p>
+        </> : regulationLink(regulation)} · {fee} · {appointmentOptions(serviceId)}</p>
         <p className="mt-3">{checklist.intro}</p>
       </div>
       <div className="checklist-callout space-y-2 rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 px-4 py-3 text-emerald-950">

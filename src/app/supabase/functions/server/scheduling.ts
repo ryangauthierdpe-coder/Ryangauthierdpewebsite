@@ -1,5 +1,5 @@
 // The browser uses the Edge Function's current service catalog.
-export { SERVICE_GROUPS, getService, isAdministrative } from '../../../../../supabase/functions/server/scheduling.ts';
+export { SERVICE_GROUPS, getService, isAdministrative, APPOINTMENT_FORMAT, appointmentOptions, RT_DESCRIPTION, RT_REQUIREMENTS } from '../../../../../supabase/functions/server/scheduling.ts';
 
 export const ZONE = 'America/New_York';
 const clock = new Intl.DateTimeFormat('en-CA', {

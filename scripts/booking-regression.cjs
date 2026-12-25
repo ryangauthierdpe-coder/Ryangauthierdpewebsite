@@ -80,7 +80,7 @@ function load(file) {
   return exports;
 }
 
-const { availableSlots, bookingDays, bookingRange, easternDate, easternTime, hasOpenTime, overlaps, getService } = load('scheduling.ts');
+const { appointmentOptions, availableSlots, bookingDays, bookingRange, easternDate, easternTime, hasOpenTime, overlaps, getService, SERVICE_GROUPS } = load('scheduling.ts');
 assert.equal(easternDate(new Date('2026-08-04T03:30:00Z')), '2026-08-03');
 assert.equal(bookingRange('2026-07-06', '9:00 AM - 3:00 PM').start, '2026-07-06T13:00:00.000Z');
 assert.equal(bookingRange('2026-12-07', '9:00 AM - 3:00 PM').start, '2026-12-07T14:00:00.000Z');
@@ -95,6 +95,12 @@ assert.equal(overlaps(bookingRange('2026-07-06', '9:00 AM - 10:00 AM'), bookingR
 assert.equal(getService('sic').remote, false);
 assert.equal(getService('soe').fee, 250);
 assert.equal(getService('continuation').hours, undefined);
+const rtServices = new Set(['military', 'cfi-renewal', 'ground-instructor', 'soe']);
+for (const { items } of SERVICE_GROUPS) {
+  for (const { id } of items) {
+    assert.equal(appointmentOptions(id), rtServices.has(id) ? 'In Person / RT Available' : 'In Person', id);
+  }
+}
 
 load('index.tsx');
 const request = (method, route, data, token = 'anon') => handler(new Request(`http://localhost/make-server-e4d9f7d7${route}`, {

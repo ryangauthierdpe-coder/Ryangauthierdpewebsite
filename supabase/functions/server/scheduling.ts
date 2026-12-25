@@ -38,6 +38,11 @@ interface Service { id: string; name: string; fee?: number; hours?: number; remo
 export const getService = (id: unknown): Service | undefined =>
   SERVICE_GROUPS.reduce<Service[]>((all, group) => [...all, ...group.items], []).find(service => service.id === id);
 export const isAdministrative = (id: string) => SERVICE_GROUPS[4].items.some(service => service.id === id);
+export const RT_DESCRIPTION = 'Remote Technology (RT) is available for select administrative services, subject to applicable eligibility and FAA requirements.';
+export const RT_REQUIREMENTS = 'RT may be used only when the application is submitted through IACRA and applicable FAA requirements are satisfied.';
+export const APPOINTMENT_FORMAT = { inPerson: 'In Person', rt: 'RT', rtAvailable: 'In Person / RT Available' } as const;
+export const appointmentOptions = (serviceId: string) =>
+  getService(serviceId)?.remote ? APPOINTMENT_FORMAT.rtAvailable : APPOINTMENT_FORMAT.inPerson;
 export const FOLLOW_UP_TIME = 'Time to be arranged';
 
 export interface BusyRange { start: string; end: string; id?: string }

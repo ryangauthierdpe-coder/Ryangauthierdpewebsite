@@ -35,12 +35,12 @@ See the [booking service catalog](../../supabase/functions/server/scheduling.ts)
 - Flight Instructor Recent Experience / Renewal
 - Ground Instructor
 - Basic Administrative Functions:
-  - Second-in-Command (SIC) Type Rating — In Person
-  - Supervised Operating Experience (SOE) Limitation Removal — In Person / Remote Available. Remote appointments may be accommodated when the application is processed through IACRA and all applicable FAA requirements for the use of Remote Technology are satisfied.
-  - Remote Pilot Certificate (per §§ 107.61 and 107.63) — In Person
-  - Night Flight Limitation Removal (per § 61.110) — In Person
+  - Second-in-Command (SIC) Type Rating
+  - Supervised Operating Experience (SOE) Limitation Removal
+  - Remote Pilot Certificate (per §§ 107.61 and 107.63)
+  - Night Flight Limitation Removal (per § 61.110)
 
-The website and booking service use the [shared administrative fee schedule](../../supabase/functions/server/bae-services.ts).
+The website and booking service use the [shared administrative fee schedule](../../supabase/functions/server/bae-services.ts) and [service catalog](../../supabase/functions/server/scheduling.ts) for RT availability.
 
 ## Contact Information
 

@@ -9,7 +9,6 @@ type Part =
 
 export type AdminChecklist = {
   title: string;
-  appointment: string;
   intro: string;
   regulation: Reference | Reference[];
   steps: { title: string; parts: Part[] }[];
@@ -49,7 +48,6 @@ const droneGuide = { label: 'FAA Remote Pilot Certification Guide', href: 'https
 export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> = {
   foreign: {
     title: 'Foreign-Based Pilot Certification',
-    appointment: 'In-person appointment required',
     intro: 'This service is for applicants seeking an FAA Private Pilot Certificate based on a qualifying foreign pilot license. The FAA certificate includes the eligible ratings and remains subject to the limitations of the underlying foreign license.',
     regulation: rule('75'),
     steps: [
@@ -116,7 +114,6 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
   },
   sic: {
     title: 'Second-in-Command (SIC) Type Rating',
-    appointment: 'In-person appointment required',
     intro: 'This service provides for issuance of an aircraft type rating limited to SIC privileges after completion of the applicable aircraft-specific qualification training. No additional practical test is required for issuance of the SIC Privileges Only rating when the requirements are met.',
     regulation: rule('55'),
     steps: [
@@ -185,7 +182,6 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
   },
   military: {
     title: 'Military Competency Certification',
-    appointment: 'In person or Remote Technology (RT), when eligible',
     intro: 'Eligible current and former U.S. military pilots may obtain FAA Commercial Pilot certification and applicable aircraft category, class, instrument and type ratings based on documented military qualifications.',
     regulation: rule('73'),
     steps: [
@@ -246,16 +242,16 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         text('Contact Ryan first to confirm the pathway for initial issuance, additional ratings or reinstatement.'),
       ] },
       { title: 'Attend your final certification appointment', parts: [
-        text('Once your IACRA application and documents have been reviewed, Ryan can arrange the appointment. Eligible applications may be processed via Zoom under applicable FAA Remote Technology procedures.'),
+        text('Once your IACRA application and documents have been reviewed, Ryan can arrange the appointment. Eligible applications may be processed via Zoom under applicable FAA RT procedures.'),
         list([
           'Approximately 20–30 minutes available.',
           'Valid original government-issued photo identification.',
           'Existing FAA pilot certificate, if applicable.',
           'Original or official supporting documentation available for verification.',
           'Access to your own IACRA account.',
-          `${processingFee('military')}, payable at the appointment. Venmo or credit card is accepted for remote appointments.`,
+          `${processingFee('military')}, payable at the appointment. Venmo or credit card is accepted for RT appointments.`,
         ]),
-        text('For a remote appointment, use a device with a working camera, microphone, reliable internet connection and access to IACRA.'),
+        text('For an RT appointment, use a device with a working camera, microphone, reliable internet connection and access to IACRA.'),
         text('If you meet all eligibility requirements, a Temporary Airman Certificate may be issued following the meeting. Print and sign it as instructed. Before exercising privileges, satisfy applicable flight review, proficiency, medical and recent experience requirements.'),
       ] },
     ],
@@ -264,7 +260,6 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
   },
   'cfi-renewal': {
     title: 'Flight Instructor Recent Experience / Renewal',
-    appointment: 'In person or eligible Remote Technology (RT)',
     regulation: instructorRegulations,
     intro: 'Flight instructor certificates issued under the current FAA rules no longer carry an expiration date. However, flight instructors must continue to establish recent experience every 24 calendar months to exercise their instructor privileges. This service assists eligible instructors with documenting recent experience or applicable administrative reinstatement of instructor privileges.',
     steps: [
@@ -348,7 +343,6 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
   },
   'ground-instructor': {
     title: 'Ground Instructor Certification',
-    appointment: 'In person or eligible RT',
     regulation: groundRegulations,
     intro: 'This service provides for the issuance of an FAA Ground Instructor Certificate or the addition of ground instructor ratings based on completion of the applicable FAA knowledge tests.',
     steps: [
@@ -411,7 +405,6 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
   },
   soe: {
     title: 'Supervised Operating Experience (SOE) Limitation Removal',
-    appointment: 'In person or eligible RT',
     regulation: { ...rule('64'), label: '14 CFR § 61.64(g)' },
     intro: 'This service is intended for pilots seeking removal of a supervised operating experience limitation associated with a specific aircraft type rating issued under § 61.64(f)(2).',
     steps: [
@@ -453,14 +446,14 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
       ] },
       { title: 'Final appointment', parts: [
         text('Allow a few days for review and preparation of the completed package before scheduling the certification meeting.'),
-        text('Eligible SOE limitation removals may be completed via Zoom using Remote Technology.'),
+        text('Eligible SOE limitation removals may be completed via Zoom using RT.'),
         list([
           'Original FAA pilot certificate.',
           'Applicable medical certificate.',
           'Original valid government-issued photo ID.',
           'All supporting SOE letters, logbook entries, flight attestations and qualification documentation.',
           'Access to your own IACRA account.',
-          `${processingFee('soe')}, payable by credit card or Venmo for a remote appointment.`,
+          `${processingFee('soe')}, payable by credit card or Venmo for an RT appointment.`,
         ], 'Please have:'),
         text('Provided the documentation establishes compliance, a Temporary Airman Certificate may be issued reflecting removal of the applicable limitation.'),
       ] },
@@ -470,7 +463,6 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
   },
   remote: {
     title: 'Remote Pilot Certification (Part 107)',
-    appointment: 'In-person appointment required for this service',
     regulation: remotePilotRegulations.slice(0, 2),
     intro: 'This service is available to eligible individuals seeking initial issuance of a Remote Pilot Certificate with a small unmanned aircraft systems rating, particularly existing FAA Part 61 pilot certificate holders using the online training pathway.',
     steps: [
@@ -540,7 +532,6 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
   },
   night: {
     title: 'Night Flight Limitation Removal',
-    appointment: 'In-person appointment required',
     regulation: { ...nightRegulation, label: '14 CFR § 61.110' },
     intro: 'This service is intended for eligible pilots whose FAA pilot certificate bears a “Night Flying Prohibited” limitation issued under the provisions of § 61.110.',
     steps: [

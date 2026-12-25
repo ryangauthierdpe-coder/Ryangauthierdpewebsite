@@ -6,8 +6,7 @@ import { adminChecklists } from './admin-checklist-content';
 import { AdminServiceChecklist } from './admin-service-checklist';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { secondaryLink, siteWidth, textLink } from './site-ui';
-import { BAE_SERVICES } from '../supabase/functions/server/bae-services';
-import { SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
+import { appointmentOptions, getService, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
 import { RETEST_POLICY } from '../retest-policy';
 import { APPOINTMENT_LABELS, BOOKING_POLICIES, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, WAIT_FOR_CONFIRMATION } from '../booking-copy';
 import { EXAMINER, EXAMINER_LOCATION } from '../site-metadata';
@@ -86,7 +85,7 @@ export function HomePage() {
     </section>
     <section className={`${siteWidth} grid items-center gap-8 py-12 sm:py-16 md:grid-cols-2`}>
       <figure className="aspect-[4/3] overflow-hidden rounded-lg bg-stone-200"><ImageWithFallback className="size-full object-cover" src={examinerImage} alt="Ryan Gauthier with a pilot applicant" loading="lazy" /></figure>
-      <div><p className="text-sm font-semibold text-emerald-800">Meet your examiner</p><h2 className="mt-2 font-display text-3xl">Ryan Gauthier</h2><p className="mt-4 max-w-lg leading-relaxed text-slate-700">My goal is to provide a fair, thorough, and consistent evaluation in accordance with FAA regulations and the applicable Airman Certification Standards, while fostering a professional and supportive environment that allows applicants to demonstrate their proficiency, judgment, and commitment to safe flight.</p><div className="mt-5 flex flex-wrap gap-3"><Link className={secondaryLink} to="/about">About Ryan</Link><button type="button" className={textLink} onClick={() => setContactSubject('General Inquiry')}>Contact Ryan</button></div></div>
+      <div><p className="text-sm font-semibold text-emerald-800">Meet your examiner</p><h2 className="mt-2 font-display text-3xl">Ryan Gauthier</h2><p className="mt-4 max-w-lg leading-relaxed text-slate-700">My goal is to provide a fair, thorough, and consistent evaluation in accordance with the applicable Airman Certification Standards, while fostering a professional and supportive environment that allows applicants to demonstrate their proficiency, judgment, and commitment to safe flight.</p><div className="mt-5 flex flex-wrap gap-3"><Link className={secondaryLink} to="/about">About Ryan</Link><button type="button" className={textLink} onClick={() => setContactSubject('General Inquiry')}>Contact Ryan</button></div></div>
     </section>
     <section id="services-section" className="scroll-mt-20 border-y border-stone-200 bg-[#f2f0e9]">
       <div className={`${siteWidth} space-y-9 py-12 sm:py-16`}>
@@ -100,12 +99,11 @@ export function HomePage() {
           <details className="rounded-lg border border-stone-200 bg-white px-5"><summary className="min-h-12 cursor-pointer py-3 font-semibold">Retest fees and continuations</summary><ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">{RETEST_POLICY.map(rule => <li key={rule}>{rule}</li>)}</ul><div className="flex flex-wrap gap-x-4 pb-2">{SERVICE_GROUPS[3].items.map(service => <Link key={service.id} to={`/schedule?service=${service.id}`} className={textLink}>{service.name}</Link>)}</div></details>
           <details className="rounded-lg border border-stone-200 bg-white px-5"><summary className="min-h-12 cursor-pointer py-3 font-semibold">Cancellation and payment policies</summary><div className="space-y-2 pb-5 text-sm text-slate-700"><p>{CANCELLATION_FEE_NOTICE}</p><ul className="list-disc pl-5">{CANCELLATION_REASONS.map(reason=><li key={reason}>{reason}</li>)}</ul><Link to={BOOKING_POLICIES} className={textLink}>Read the complete policies</Link></div></details>
         </div>
-        <div><h2 className="font-display text-3xl">Administrative services</h2><p className="mt-3 max-w-2xl text-slate-700">Remote Technology is available only for eligible services, subject to applicable FAA requirements and IACRA processing.</p></div>
+        <div><h2 className="font-display text-3xl">Administrative services</h2><p className="mt-3 max-w-2xl text-slate-700">{RT_DESCRIPTION}</p></div>
         <div className="divide-y divide-stone-200 overflow-hidden rounded-lg border border-stone-200 bg-white">
           <div className="hidden grid-cols-[2fr_1fr_auto] items-center gap-5 bg-[#f7f5ef] px-5 py-3 text-sm font-semibold md:grid"><span>Service</span><span>Appointment options</span><span>Processing fee</span></div>
           {SERVICE_GROUPS[4].items.map(service => {
             const checklist = adminChecklists[service.id];
-            const bae = BAE_SERVICES.find(item => item.id === service.id);
             const fee = 'fee' in service ? currency(service.fee) : 'On review';
             return <details key={service.id} id={`service-${service.id}`} open={hash === `#service-${service.id}` ? true : undefined} className="group scroll-mt-24">
             <summary className="grid cursor-pointer list-none gap-2 px-5 py-4 hover:bg-stone-50 md:grid-cols-[2fr_1fr_auto] md:items-center md:gap-5 [&::-webkit-details-marker]:hidden">
@@ -113,12 +111,12 @@ export function HomePage() {
                 {checklist ? <ChevronDown className="mt-1 shrink-0 text-emerald-800 group-open:rotate-180" size={16} aria-hidden="true" /> : <Plus className="mt-1 shrink-0 text-emerald-800 group-open:rotate-45" size={16} aria-hidden="true" />}
                 <span>{service.name}{checklist && <span className="mt-1 block text-sm font-medium text-emerald-800 underline underline-offset-4">View requirements &amp; checklist</span>}</span>
               </span>
-              <span className="text-sm text-slate-700">{bae?.appointment ?? ('remote' in service && service.remote ? 'In person or RT eligible' : 'In person')}</span><span className="font-semibold text-emerald-900">{fee}</span>
+              <span className="text-sm text-slate-700">{appointmentOptions(service.id)}</span><span className="font-semibold text-emerald-900">{fee}</span>
             </summary>
             <div className="space-y-3 px-5 pb-5 text-sm leading-relaxed text-slate-700 md:pl-11">
               <div className="max-w-3xl space-y-3">
                 {adminNotes[service.id]?.map(note => <p key={note}>{note}</p>)}
-                {bae?.note && <p>{bae.note}</p>}
+                {getService(service.id)?.remote && <p>{RT_REQUIREMENTS}</p>}
               </div>
               {checklist && <AdminServiceChecklist checklist={checklist} fee={fee} serviceId={service.id} />}
               <div className="flex flex-wrap gap-3">{!checklist && <Link className={secondaryLink} to={`/schedule?service=${service.id}`}>{APPOINTMENT_LABELS.availability}</Link>}<button type="button" onClick={() => setContactSubject(`${service.name} Inquiry`)} className={textLink}>Contact Ryan</button></div>
