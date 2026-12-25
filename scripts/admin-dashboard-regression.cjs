@@ -16,7 +16,7 @@ function load(name) {
   });
   return result;
 }
-const { attention, blankFilters, compareAgenda, csvCell, formatLabel, locationName, match,
+const { attention, attentionGroups, blankFilters, calendarIssue, compareAgenda, csvCell, formatLabel, locationName, match,
   operationalCsv, outcomeLabel, recordedAmounts, scheduledHours, submissionDate, waiting } = load('admin-data.ts');
 const future = '2026-12-22', now = Date.parse('2026-12-21T16:00:00Z');
 const fixture = { bookingId: 'booking_fixture_example', name: 'Fictional Applicant', serviceType: 'pp-initial-asel', status: 'confirmed',
@@ -49,6 +49,34 @@ assert.ok(codes({ ...pending, proposal: { ...proposal, status: 'declined' } }).i
 assert.ok(codes({ ...pending, proposal: { ...proposal, expiresAt: '2026-12-21T15:00:00Z' } }).includes('expired'));
 assert.ok(codes({ ...fixture, calendarSync: { status: 'failed' }, appointmentMode: 'remote' }).includes('zoom-needed'));
 assert.ok(codes({ ...fixture, appointmentMode: 'remote', zoomLink: 'https://example.test/fixture', revision: 2, zoomSentRevision: 1 }).includes('zoom-review'));
+const old = { ...fixture, selectedDate: '2026-11-15', calendarSync: { status: 'failed' }, calendarEventId: 'fixture-event' };
+for (const status of ['confirmed', 'completed', 'cancelled']) {
+  const historic = { ...old, status };
+  assert.deepEqual(codes(historic), []);
+  assert.equal(locationName(historic), 'Unknown');
+  assert.equal(calendarIssue(historic, now), 'historical');
+  assert.ok(match(historic, { ...blankFilters, issue: 'historical-calendar' }, now));
+}
+const staleTrash = { ...old, deletedAt: '2026-12-20T12:00:00Z' };
+const currentTrash = { ...staleTrash, selectedDate: future, status: 'cancelled' };
+assert.equal(calendarIssue(staleTrash, now), 'historical');
+assert.equal(calendarIssue(currentTrash, now), 'linked');
+assert.equal(calendarIssue({ ...currentTrash, calendarEventId: undefined }, now), 'historical');
+assert.deepEqual(codes(currentTrash), ['calendar-linked']);
+const currentCancelled = { ...currentTrash, deletedAt: undefined, bookingId: 'booking_cancelled_fixture' };
+assert.equal(attentionGroups([currentTrash, currentCancelled], now)[0].list.length, 2);
+for (const b of [currentTrash, currentCancelled]) assert.ok(match(b, { ...blankFilters, issue: 'queue:calendar-linked' }, now));
+assert.ok(codes(fixture).includes('location'));
+const overdue = { ...old, bookingId: 'booking_overdue_fixture', status: 'pending', calendarSync: undefined, calendarEventId: undefined };
+assert.deepEqual(codes(overdue), ['pending', 'overdue']);
+assert.ok(!codes({ ...fixture, status: 'pending', communications: [{ type: 'receipt', status: 'not-sent', reason: 'Email was not requested.' }] }).includes('notification'));
+const withMultiple = { ...fixture, calendarSync: { status: 'failed' } };
+const grouped = attentionGroups([withMultiple, overdue], now);
+assert.deepEqual(grouped.flatMap(g => g.list.map(row => row.booking.bookingId)).sort(), [withMultiple.bookingId, overdue.bookingId].sort());
+assert.equal(grouped.find(g => g.issue[0] === 'pending').list[0].flags[1][0], 'overdue');
+assert.ok(match(withMultiple, { ...blankFilters, issue: 'queue:calendar' }, now));
+assert.ok(!match(withMultiple, { ...blankFilters, issue: 'queue:location' }, now));
+assert.ok(match(withMultiple, { ...blankFilters, issue: 'location' }, now));
 const csv = operationalCsv([fixture]);
 assert.ok(csv.includes('"Regional Airport, ""Example""\nSecond line"'));
 assert.ok(csv.includes('"900.50","125.50","1026.00","6.5"'));

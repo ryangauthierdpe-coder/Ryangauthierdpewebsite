@@ -10,6 +10,28 @@ export async function stableCalendarId(bookingId: string, generation = 0) {
   return `${await calendarRoot(bookingId)}${generation ? generation.toString(16) : ''}`;
 }
 
+export async function inspectLinkedEvent(id: string, now: number) {
+  const calendar = Deno.env.get('GOOGLE_CALENDAR_ID');
+  const email = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_EMAIL');
+  const key = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY');
+  if (!calendar || !email || !key) throw new Error('Calendar is not configured.');
+  const token = await getGoogleAccessToken(email, key);
+  const base = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar)}`;
+  const get = (url: string) => fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) });
+  const response = await get(`${base}/events/${encodeURIComponent(id)}`);
+  // A 404 can also mean the service account cannot access the calendar.
+  if (response.status === 404 || response.status === 410) {
+    if (!(await get(`${base}?fields=id`)).ok) throw new Error('Calendar access could not be verified.');
+    return 'not-found';
+  }
+  if (!response.ok) throw new Error('Calendar event could not be checked.');
+  const event = await response.json();
+  if (event.status === 'cancelled') return 'not-found';
+  const end = Date.parse(event.end?.dateTime ?? '');
+  if (event.recurrence?.length || event.recurringEventId || event.transparency === 'transparent' || !Number.isFinite(end)) return 'unresolved';
+  return end > now ? 'current' : 'past';
+}
+
 export async function synchronizeCalendar(booking: any, remove: boolean) {
   const now = new Date().toISOString();
   const configuredCalendar = Deno.env.get('GOOGLE_CALENDAR_ID');

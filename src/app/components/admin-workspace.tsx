@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, CalendarDays, ChevronDown, ClipboardList, ExternalLink, ListChecks, Plus, RefreshCw, Search, Settings2, Trash2, ChartNoAxesColumn } from 'lucide-react';
 import { projectId } from '../utils/supabase/config';
 import { appointmentDate, easternTimestamp, locationReady, money, usesAdministrativeLocation } from '../appointment-policy';
-import { attention, blankFilters, canRecordOutcome, category, compareAgenda, dayLabel, formatLabel, isHistorical, issues, locationFilter, locationName, match, outcomeLabel, outcomes, recordedAmounts, requestedLocation, serviceName, statusLabel, waiting, type Booking, type Section } from '../admin-data';
+import { attention, attentionGroups, blankFilters, calendarIssue, canRecordOutcome, category, compareAgenda, dayLabel, formatLabel, isHistorical, issues, locationFilter, locationName, match, outcomeLabel, outcomes, recordedAmounts, requestedLocation, serviceName, statusLabel, waiting, type Booking, type Section } from '../admin-data';
 import { AppointmentOperationsPanel } from './appointment-operations-panel';
 import { AdminReports, ExportControl } from './admin-reports';
 import { AdminSettings } from './admin-settings';
@@ -14,7 +14,7 @@ const api = `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7`
 const nav = [['Needs Attention', ListChecks], ['Appointments', ClipboardList], ['Reports', ChartNoAxesColumn], ['Settings', Settings2]] as const;
 type View = typeof nav[number][0];
 const agendaViews = ['Upcoming', 'Pending Requests', 'Historical', 'All Records', 'Trash'] as const;
-type Agenda = typeof agendaViews[number];
+type Agenda = typeof agendaViews[number] | 'Attention Matches';
 type Decision = { title: string; text: string; label: string; email?: boolean; destructive?: boolean; action: (send: boolean) => Promise<void> };
 const statusStyle: Record<string, string> = { confirmed: 'bg-emerald-100 text-emerald-950', pending: 'bg-amber-100 text-amber-950', completed: 'bg-blue-100 text-blue-950', cancelled: 'bg-slate-200 text-slate-900' };
 const tag = 'inline-flex w-fit max-w-full rounded-full px-2.5 py-1 text-xs font-semibold leading-4';
@@ -32,6 +32,12 @@ function CopyValue({ label, value, notify }: { label: string; value?: string; no
 }
 function Item({ label, children }: { label: string; children: ReactNode }) {
   return <div className="min-w-0"><dt className="text-sm font-semibold text-slate-700">{label}</dt><dd className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{children || 'Not Recorded'}</dd></div>;
+}
+function QueueRecord({ booking: b, onOpen, children }: { booking: Booking; onOpen: () => void; children?: ReactNode }) {
+  return <button type="button" className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-800" onClick={onOpen}>
+    <span className="min-w-0 [overflow-wrap:anywhere]"><strong>{b.name}</strong> <span className="text-slate-700">· {serviceName(b.serviceType)}{b.deletedAt ? ' · Trash' : ''}</span>{children}</span>
+    <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-emerald-800" />
+  </button>;
 }
 export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessToken: string; onSessionExpired: () => void; onLogout?: () => void }) {
   const [view, setView] = useState<View>('Needs Attention');
@@ -130,8 +136,12 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
     setOpened(b.bookingId); setSection(to); setJump(x => x + 1);
   };
   const jumpSection = (s: Section) => { setSection(s); setJump(x => x + 1); };
+  const viewAttention = (issue: string) => {
+    setView('Appointments'); selectAgenda('Attention Matches'); setFilters({ ...blankFilters, issue });
+  };
   const all = [...bookings, ...trash];
-  const filtered = (agenda === 'Trash' ? trash : bookings).filter(b => (
+  const scoped = agenda === 'Attention Matches' && filters.issue ? all : agenda === 'Trash' ? trash : bookings;
+  const filtered = scoped.filter(b => (
     agenda === 'Upcoming' ? b.status === 'confirmed' && !isHistorical(b, now) :
       agenda === 'Pending Requests' ? b.status === 'pending' : agenda === 'Historical' ? isHistorical(b, now) : true
   ) && match(b, filters, now)).sort((a, b) => compareAgenda(a, b, agenda === 'Historical' || agenda === 'Trash'));
@@ -141,10 +151,11 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   const groups = new Map<string, Booking[]>();
   slice.forEach(b => { const day = b.selectedDate || ''; groups.set(day, [...(groups.get(day) || []), b]); });
   const waitingList = bookings.filter(b => waiting(b, now)).sort((a, b) => Date.parse(a.proposal!.expiresAt) - Date.parse(b.proposal!.expiresAt));
-  const taskGroups = issues.map(issue => ({ issue, list: all.filter(b => (!b.deletedAt || ['calendar', 'notification'].includes(issue[0])) && attention(b, now).some(([id]) => id === issue[0])).sort((a, b) => compareAgenda(a, b)) })).filter(g => g.list.length);
-  const taskTotal = new Set(taskGroups.flatMap(g => g.list.map(b => b.bookingId))).size;
+  const taskGroups = attentionGroups(all, now);
+  const taskTotal = taskGroups.reduce((total, group) => total + group.list.length, 0);
+  const historicalIssues = all.filter(b => calendarIssue(b, now) === 'historical').sort((a, b) => compareAgenda(a, b, true));
   const setFilter = (key: keyof typeof filters, value: string) => { setFilters(f => ({ ...f, [key]: value })); setLimit(40); };
-  const options = (map: (b: Booking) => string) => [...new Set((agenda === 'Trash' ? trash : bookings).map(map).filter(Boolean))].sort();
+  const options = (map: (b: Booking) => string) => [...new Set(scoped.map(map).filter(Boolean))].sort();
   const status = (b: Booking, next: string) => {
     const decline = next === 'cancelled' && b.status === 'pending';
     const title = decline ? 'Decline Request' : next === 'cancelled' ? 'Cancel Appointment' : next === 'confirmed' ? 'Confirm Appointment' : 'Mark Scheduling Status Completed';
@@ -251,25 +262,32 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
             {!taskGroups.length && <p className="p-4 text-sm text-slate-700">You’re caught up.</p>}
             {taskGroups.map(({ issue: [id, label, target], list }) => <div key={id} className="space-y-1 border-b border-slate-200 p-3 last:border-0 sm:px-4">
               <div className="flex flex-wrap items-center justify-between gap-x-2"><h4 className="flex items-center gap-2 text-sm font-bold">{label}<span className={`${tag} bg-amber-100 text-amber-950`}>{list.length}</span></h4>
-                {list.length > 2 && <button className={linkClass} type="button" onClick={() => {
-                  setView('Appointments'); selectAgenda(list.every(b => b.deletedAt) ? 'Trash' : 'All Records'); setFilters({ ...blankFilters, issue: id });
-                }}>View {list.every(b => b.deletedAt) ? 'Trash' : 'Appointments'}</button>}
+                {list.length > 2 && <button className={linkClass} type="button" aria-label={`View All: ${label}`} onClick={() => viewAttention(`queue:${id}`)}>View All</button>}
               </div>
-              {(list.some(b => b.deletedAt) && list.some(b => !b.deletedAt) ? list : list.slice(0, 2)).map(b => <button type="button" key={b.bookingId} className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-md px-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-800" onClick={() => focusBooking(b, target)}>
-                <span className="min-w-0 [overflow-wrap:anywhere]"><strong>{b.name}</strong> <span className="text-slate-700">· {serviceName(b.serviceType)} {b.deletedAt ? '· Trash' : ''}</span></span><ArrowRight aria-hidden="true" className="size-4 shrink-0 text-emerald-800" />
-              </button>)}
+              {list.slice(0, 2).map(({ booking: b, flags }) => <QueueRecord key={b.bookingId} booking={b} onOpen={() => focusBooking(b, target)}>
+                {flags.length > 1 && <span className="mt-1 flex flex-wrap gap-1.5">{flags.slice(1).map(([key, text]) => <span key={key} className={`${tag} bg-amber-100 text-amber-950`}>{text}</span>)}</span>}
+              </QueueRecord>)}
             </div>)}
           </div>
           <aside className={`${panelClass} px-4 pb-3`}>
             <div className="border-b border-slate-200 py-3"><h3 className="font-bold">Awaiting Applicant Response <span className={`${tag} bg-slate-100 text-slate-900`}>{waitingList.length}</span></h3><p className="mt-1 text-sm text-slate-700">Outstanding proposals do not reserve a slot.</p></div>
             {!waitingList.length && <p className="py-3 text-sm">No outstanding proposals.</p>}
-            <ul className="divide-y divide-slate-200">{waitingList.map(b => <li key={b.bookingId} className="py-1">
+            <ul className="divide-y divide-slate-200">{waitingList.slice(0, 3).map(b => <li key={b.bookingId} className="py-1">
               <button className="flex min-h-11 w-full items-center justify-between gap-2 rounded py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-emerald-800" onClick={() => focusBooking(b, 'location')}>
                 <span className="min-w-0 [overflow-wrap:anywhere]"><strong className="block">{b.name}</strong><span className="text-slate-700">Expires {easternTimestamp(b.proposal!.expiresAt)}</span></span><ArrowRight aria-hidden="true" className="size-4 shrink-0 text-emerald-800" />
               </button>
             </li>)}</ul>
+            {waitingList.length > 3 && <button className={linkClass} aria-label="View All: Awaiting Applicant Response" onClick={() => viewAttention('awaiting-applicant')}>View All</button>}
           </aside>
         </div>
+        <Disclosure title={`Historical Record Issues (${historicalIssues.length})`}>
+          <p className="text-sm text-slate-700">Older Calendar discrepancies are kept for review and do not count toward the action queue. Unknown historical locations can stay as recorded.</p>
+          {!historicalIssues.length && <p className="text-sm">No unacknowledged historical Calendar discrepancies.</p>}
+          {historicalIssues.slice(0, 2).map(b => <QueueRecord key={b.bookingId} booking={b} onOpen={() => focusBooking(b, 'calendar')}>
+            <span className="block text-slate-700">{dayLabel(b.selectedDate)} · Calendar discrepancy</span>
+          </QueueRecord>)}
+          {historicalIssues.length > 2 && <button className={linkClass} aria-label="View All: Historical Record Issues" onClick={() => viewAttention('historical-calendar')}>View All</button>}
+        </Disclosure>
       </section>}
       {loaded && view === 'Appointments' && <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -277,7 +295,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
           <div className="flex flex-wrap gap-2"><a className={secondaryLink} href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Google Calendar <ExternalLink aria-hidden="true" className="size-4" /></a><button className={primaryLink} disabled={loading} onClick={() => setManual(true)}><Plus aria-hidden="true" className="size-4" /> Manual Request</button></div>
         </div>
         <div className={`${panelClass} space-y-3 p-3 sm:p-4`}>
-          <div className="flex flex-wrap gap-1.5" aria-label="Agenda Views">{agendaViews.map(mode => <button className={`min-h-11 rounded-lg border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${mode === agenda ? 'border-emerald-800 bg-emerald-100 text-emerald-950' : 'border-slate-300 bg-white text-slate-900'}`} aria-pressed={mode === agenda} key={mode} onClick={() => selectAgenda(mode)}>{mode}</button>)}</div>
+          <div className="flex flex-wrap gap-1.5" aria-label="Agenda Views">{[...agendaViews, ...(agenda === 'Attention Matches' ? ['Attention Matches' as const] : [])].map(mode => <button className={`min-h-11 rounded-lg border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${mode === agenda ? 'border-emerald-800 bg-emerald-100 text-emerald-950' : 'border-slate-300 bg-white text-slate-900'}`} aria-pressed={mode === agenda} key={mode} onClick={() => selectAgenda(mode)}>{mode}</button>)}</div>
           <Field label="Search Appointments"><span className="relative block"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 size-4 text-slate-600" /><input className={`${fieldClass} pl-9`} type="search" placeholder="Name, email, FTN, aircraft, or service" value={filters.search} onChange={e => setFilter('search', e.target.value)} /></span></Field>
           <Disclosure title={`Filters${Object.values(filters).slice(1).filter(Boolean).length ? ' · Active' : ''}`}>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -289,7 +307,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
               <Select label="Location (Approved or Requested)" value={filters.location} onChange={v => setFilter('location', v)} options={options(locationFilter)} />
               <Select label="Format" value={filters.format} onChange={v => setFilter('format', v)} options={options(formatLabel)} />
               <Select label="Outcome" value={filters.outcome} onChange={v => setFilter('outcome', v)} options={Object.values(outcomes)} />
-              <Select label="Attention Required" value={filters.issue} onChange={v => setFilter('issue', v)} options={[['any', 'Any Issue'], ...issues.map(([id, label]) => [id, label] as const)]} />
+            <Select label="Attention Required" value={filters.issue} onChange={v => setFilter('issue', v)} options={[['any', 'Any Current Issue'], ['historical-calendar', 'Historical Calendar Issues'], ['awaiting-applicant', 'Awaiting Applicant Response'], ...issues.map(([id, label]) => [id, label] as const), ...issues.filter(([id]) => filters.issue === `queue:${id}`).map(([id, label]) => [`queue:${id}`, `${label} (Action Queue)`] as const)]} />
             </div>
           </Disclosure>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -300,13 +318,19 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
         {!filtered.length && <p role="status" className={`${panelClass} p-4 text-sm`}>No appointments match this view and filters.</p>}
         {[...groups].map(([day, records]) => <div key={day} className={panelClass}>
           <h3 className="flex items-center gap-2 rounded-t-xl bg-slate-100 px-4 py-2.5 text-sm font-bold"><CalendarDays aria-hidden="true" className="size-4 text-emerald-800" />{dayLabel(day)}</h3>
-          {records.map(b => { const flag = attention(b, now)[0]; const open = selected?.bookingId === b.bookingId; const location = locationName(b); return <article className="min-w-0 border-t border-slate-200" key={b.bookingId}>
-            <button type="button" aria-expanded={open} onClick={() => { setOpened(open ? '' : b.bookingId); setSection('summary'); }} className="grid min-h-11 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-3 py-3 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-800 sm:px-4">
+          {records.map(b => { const flags = attention(b, now); const open = selected?.bookingId === b.bookingId; const location = locationName(b); return <article className="min-w-0 border-t border-slate-200" key={b.bookingId}>
+            <button type="button" aria-expanded={open} onClick={() => {
+              setOpened(open ? '' : b.bookingId);
+              if (!open && agenda === 'Attention Matches') {
+                const target = filters.issue === 'historical-calendar' ? 'calendar' : filters.issue === 'awaiting-applicant' ? 'location' : flags[0]?.[2] ?? 'summary';
+                jumpSection(target);
+              } else setSection('summary');
+            }} className="grid min-h-11 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-3 py-3 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-800 sm:px-4">
               <span className="grid min-w-0 gap-2 text-sm sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-center">
                 <span className="min-w-0 [overflow-wrap:anywhere]"><strong className="block text-base">{b.name}</strong><span className="text-slate-700">{serviceName(b.serviceType)}</span></span>
                 <span className="min-w-0 [overflow-wrap:anywhere]"><strong className="block">{b.selectedTime ? `${b.selectedTime}${b.selectedTime.includes(' - ') ? ' ET' : ''}` : 'Time Not Recorded'}</strong><span className="text-slate-700">{location !== 'Unknown' ? `Approved/verified: ${location}` : requestedLocation(b) ? `Requested: ${requestedLocation(b)}` : 'Location unverified or unknown'} · {formatLabel(b)}</span></span>
-                <span className="flex min-w-0 flex-wrap gap-1.5"><span className={`${tag} ${statusStyle[b.status] || 'bg-slate-100 text-slate-950'}`}>{statusLabel(b)}</span>{flag && <span className={`${tag} bg-amber-100 text-amber-950`}>{flag[1]}</span>}
-                  {!flag && waiting(b, now) && <span className={`${tag} bg-slate-100 text-slate-900`}>Awaiting Applicant</span>}</span>
+                <span className="flex min-w-0 flex-wrap gap-1.5"><span className={`${tag} ${statusStyle[b.status] || 'bg-slate-100 text-slate-950'}`}>{statusLabel(b)}</span>{flags.filter(([id]) => id !== 'pending').map(([id, label]) => <span key={id} className={`${tag} bg-amber-100 text-amber-950`}>{label}</span>)}
+                  {waiting(b, now) && <span className={`${tag} bg-slate-100 text-slate-900`}>Awaiting Applicant</span>}</span>
               </span><ChevronDown aria-hidden="true" className={`mt-1 size-5 text-slate-700 ${open ? 'rotate-180' : ''}`} />
             </button>{open && detailView(b)}</article>; })}
         </div>)}

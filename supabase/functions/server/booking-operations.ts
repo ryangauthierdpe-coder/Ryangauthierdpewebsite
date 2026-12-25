@@ -1,7 +1,8 @@
 import type { Context, Hono } from 'npm:hono';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as kv from './kv_store.tsx';
-import { stableCalendarId, synchronizeCalendar } from './appointment-calendar.ts';
+import { inspectLinkedEvent, stableCalendarId, synchronizeCalendar } from './appointment-calendar.ts';
+import { calendarIssue, calendarReviewSignature } from './calendar-review.ts';
 import { ADMIN_OFFICE, boundedText, GON_NAME, locationReady, parseEasternDeadline, PROPOSAL_VALIDITY_MS, serviceFeeCents, serviceLabel, usesAdministrativeLocation as adminService, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type ProposalTerms, type ProposalView } from './appointment-policy.ts';
 import { fallbackEnvelope, mailbox, renderAppointmentMail, renderWebsiteMessage, sendEnvelope } from './appointment-mail.ts';
 import { combinedBusy, confirmationProblem } from './live-availability.ts';
@@ -582,14 +583,56 @@ export function registerBookingOperations(app: Hono, api: string) {
     await kv.del(key);
     return c.json({ success: true });
   }));
+  app.post(`${root}/:id/calendar-review`, mutate(async (c, id) => {
+    const { booking: b, key } = await getBooking(id, true);
+    const input = await body(c);
+    checkVersion(b, input.expectedVersion);
+    const issue = calendarIssue(b, Date.now());
+    if (input.action === 'acknowledge' && issue && issue !== 'active') {
+      if (issue !== 'reviewed') {
+        if (issue === 'linked') {
+          let state;
+          try { state = await inspectLinkedEvent(b.calendarEventId, Date.now()); }
+          catch { throw new Problem('Google Calendar could not verify the linked event. No event was changed.', 503); }
+          if (state !== 'past') throw new Problem('Only an ended event can be acknowledged from the current queue. Check the linked event first.', 409);
+        }
+        b.calendarReview = { signature: calendarReviewSignature(b), at: timestamp(), ...(issue === 'linked' && { confirmedPast: true }) };
+        await persist(key, b);
+      }
+      return c.json({ success: true, booking: safeBooking(b) });
+    }
+    if (input.action !== 'inspect' || !b.calendarEventId || !issue) throw new Problem('There is no linked Calendar discrepancy to review.', 409);
+    let calendarInspection;
+    try { calendarInspection = await inspectLinkedEvent(b.calendarEventId, Date.now()); }
+    catch { throw new Problem('Google Calendar could not be checked. No Calendar event was changed.', 503); }
+    return c.json({ success: true, booking: safeBooking(b), calendarInspection });
+  }));
   app.post(`${root}/:id/calendar-sync`, mutate(async (c, id) => {
     const { booking: b, key } = await getBooking(id, true);
-    checkVersion(b, (await body(c, true)).expectedVersion);
-    if (key === id && b.status === 'confirmed') {
+    const input = await body(c, true);
+    checkVersion(b, input.expectedVersion);
+    const closed = key !== id || b.status === 'cancelled';
+    if (closed) {
+      if (input.action !== 'remove-linked' || !b.calendarEventId) {
+        throw new Problem('Check the linked Calendar event before requesting removal.', 409);
+      }
+      let state;
+      try { state = await inspectLinkedEvent(b.calendarEventId, Date.now()); }
+      catch { throw new Problem('Google Calendar could not be checked. No Calendar event was changed.', 503); }
+      if (state !== 'current' && !(state === 'not-found' && calendarIssue(b, Date.now()) === 'linked')) {
+        throw new Problem('No current event could be verified for removal. Historical Calendar entries are left unchanged.', 409);
+      }
+      if (state === 'current') await sync(b, key, true);
+      else {
+        delete b.calendarEventId;
+        b.calendarSync = { status: 'synced', at: timestamp() };
+        await persist(key, b);
+      }
+    } else if (b.status === 'confirmed' && calendarIssue(b, Date.now()) === 'active') {
       const problem = await confirmationProblem(b, b.calendarEventId);
       if (problem) throw new Problem(problem.error, problem.status);
-    } else if (key === id && b.status === 'completed') throw new Problem('Completed calendar entries are not reconciled from this action.', 409);
-    await sync(b, key, key !== id || b.status !== 'confirmed');
+      await sync(b, key, false);
+    } else throw new Problem('Only current appointment synchronization failures can be retried.', 409);
     return result(c, b);
   }));
   app.post(`${root}/:id/send-reminder`, mutate(async (c, id) => {

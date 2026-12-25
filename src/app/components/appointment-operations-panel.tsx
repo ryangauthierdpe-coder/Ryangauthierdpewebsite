@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { appointmentDate, easternDateTimeInput, easternTimestamp, GON_NAME, locationReady, messageLabels, money, PROPOSAL_VALIDITY_MS, serviceFeeCents, usesAdministrativeLocation, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type ProposalView } from '../appointment-policy';
 import { bookingRange, getService } from '../supabase/functions/server/scheduling';
 import { primaryLink, secondaryLink } from './site-ui';
+import { calendarIssue, slotStillRelevant } from '../../../supabase/functions/server/calendar-review';
 
 export interface AppointmentOperationsData {
   bookingId: string; email: string; status: string; serviceType: string; selectedDate: string; selectedTime: string;
@@ -10,10 +11,17 @@ export interface AppointmentOperationsData {
   travelFeeCents?: number; proposal?: ProposalView & { applied?: boolean }; proposalHistory?: ProposalView[];
   requestedAppointmentMode?: string; verifiedLegacyLocation?: boolean;
   communications?: Communication[]; latestNotificationType?: MessageType; revision?: number; closeType?: 'decline' | 'cancellation';
-  calendarEventId?: string; calendarSync?: { status: 'synced' | 'failed'; reason?: string }; zoomLink?: string; zoomInstructions?: string; reviewedCommunications?: string[];
+  calendarEventId?: string; calendarSync?: { status: 'synced' | 'failed'; at?: string; reason?: string }; calendarReview?: { signature: string; at: string; confirmedPast?: boolean }; zoomLink?: string; zoomInstructions?: string; reviewedCommunications?: string[];
   zoomSentRevision?: number; deletedAt?: string; rtEligibilityVerified?: boolean; remoteIacraAcknowledged?: boolean;
 }
-type Call = (suffix: string, data: object, method?: 'POST' | 'PUT') => Promise<{ warning?: string; calendarWarning?: string }>;
+type Inspection = 'current' | 'past' | 'not-found' | 'unresolved';
+const inspectionLabel: Record<Inspection, string> = {
+  current: 'Google Calendar has a linked event that has not ended.',
+  past: 'The linked event has ended. No changes were made.',
+  'not-found': 'No matching active event was found in the linked Google Calendar.',
+  unresolved: 'The event needs manual review in Google Calendar. No changes were made.',
+};
+type Call = (suffix: string, data: object, method?: 'POST' | 'PUT') => Promise<{ warning?: string; calendarWarning?: string; calendarInspection?: Inspection }>;
 const inputStyle = 'min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-slate-950 focus-visible:outline-2 focus-visible:outline-emerald-800';
 const textAction = 'min-h-11 rounded px-1 text-sm font-semibold text-emerald-900 underline underline-offset-4 focus-visible:outline-2';
 const statusLabels: Record<Communication['status'], string> = {
@@ -50,6 +58,7 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
   const [sendEmail, setSendEmail] = useState(true);
   const [pending, setPending] = useState('');
   const [status, setStatus] = useState<{ text: string; warning: boolean }>();
+  const [inspection, setInspection] = useState<{ id?: string; state: Inspection }>();
   const lock = useRef(false);
   const actionToken = useRef<{ signature: string; id: string } | undefined>(undefined);
   const base = serviceFeeCents(fee);
@@ -61,6 +70,9 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
   const zoomDirty = zoomLink !== (b.zoomLink ?? '') || zoomInstructions !== (b.zoomInstructions ?? '');
   const proposedStart = Date.parse(bookingRange(day, time)?.start ?? '');
   const defaultDeadline = Math.min(Date.now() + PROPOSAL_VALIDITY_MS, proposedStart);
+  const calendar = calendarIssue(b, Date.now());
+  const closed = Boolean(b.deletedAt) || b.status === 'cancelled';
+  const checked = inspection?.id === b.calendarEventId ? inspection?.state : undefined;
 
   const run = async (label: string, suffix: string, data: object, method: 'POST' | 'PUT' = 'POST', track = false) => {
     if (lock.current) return;
@@ -72,6 +84,7 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
     try {
       const reply = await call(suffix, { ...data, ...(track && { actionId: actionToken.current?.id }) }, method);
       actionToken.current = undefined;
+      if (reply.calendarInspection) setInspection({ id: b.calendarEventId, state: reply.calendarInspection });
       const warnings = [reply.warning, reply.calendarWarning].filter(Boolean).join(' ');
       setStatus({ text: warnings || label, warning: Boolean(warnings) });
     } catch (error) {
@@ -101,17 +114,31 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
   return <div className="mb-4 space-y-4">
     {status && <p role={status.warning ? 'alert' : 'status'} className={`rounded-lg p-3 ${status.warning ? 'bg-amber-50 text-amber-950' : 'bg-emerald-50 text-emerald-950'}`}>{status.text}</p>}
     <details key={`calendar-${reveal === 'calendar' ? revealKey : ''}`} data-operation="calendar" open={reveal === 'calendar' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
-      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Calendar Sync · {b.calendarSync?.status === 'failed' || (b.deletedAt && b.calendarEventId) ? 'Needs Attention' : b.calendarSync?.status === 'synced' ? 'Verified' : 'Not Recorded'}</summary>
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Calendar Sync · {calendar === 'active' ? 'Needs Attention' : calendar === 'linked' ? 'Check Linked Event' : calendar === 'historical' ? 'Historical Discrepancy' : calendar === 'reviewed' ? 'Historical Discrepancy Reviewed' : b.calendarSync?.status === 'synced' ? 'Verified' : 'Not Recorded'}</summary>
       <div className="space-y-2 pb-4 text-sm">
         <p>The system manages the booking’s linked Google Calendar event. An applicant’s separate Add to Google Calendar link creates an independent copy, which the system cannot update or remove.</p>
-        {(b.calendarSync?.status === 'failed' || (b.deletedAt && b.calendarEventId)) && <><p className="text-amber-950">{b.calendarSync?.reason || 'Reconcile the linked Calendar event before restoring or permanently deleting this record.'}</p>
-          <button type="button" className={textAction} disabled={!!pending} onClick={() => run('Calendar synchronization verified.', '/calendar-sync', {})}>Retry Calendar Sync</button></>}
+        {calendar && <p className="text-amber-950">{b.calendarSync?.reason || 'This closed record still has a linked Calendar event.'}</p>}
+        {calendar === 'active' && <button type="button" className={textAction} disabled={!!pending} onClick={() => run('Calendar synchronization verified.', '/calendar-sync', {})}>Retry Calendar Sync</button>}
+        {(calendar === 'linked' || calendar === 'historical' || calendar === 'reviewed') && <>
+          {calendar === 'linked' ? <p>The booking is closed, but its linked event could still block availability. Check the event before taking action.</p> :
+            <p>{calendar === 'reviewed' ? 'Acknowledged for review. The original sync result was not changed.' : 'Acknowledgment removes this item from the historical review list. It does not change the saved result or any Calendar event.'}</p>}
+          {b.calendarEventId && <button type="button" className={textAction} disabled={!!pending} onClick={() => { setInspection(undefined); void run('Calendar check complete.', '/calendar-review', { action: 'inspect' }); }}>Check Linked Event</button>}
+          {checked && <p role="status">{inspectionLabel[checked]}</p>}
+          {closed && (checked === 'current' || (calendar === 'linked' && checked === 'not-found')) &&
+            <button type="button" className={secondaryLink} disabled={!!pending} onClick={() => {
+              if (window.confirm(checked === 'current' ? 'Remove the linked Google Calendar event for this closed booking? No applicant email will be sent.' : 'Clear this verified missing Calendar link from the closed booking? No applicant email will be sent.')) {
+                void run('Calendar link reconciled.', '/calendar-sync', { action: 'remove-linked' });
+              }
+            }}>{checked === 'current' ? 'Remove Linked Event' : 'Clear Missing Calendar Link'}</button>}
+          {((calendar === 'historical' && !(closed && checked === 'current')) || (calendar === 'linked' && checked === 'past')) &&
+            <button type="button" className={textAction} disabled={!!pending} onClick={() => run('Historical discrepancy acknowledged. The sync result was not changed.', '/calendar-review', { action: 'acknowledge' })}>Acknowledge Historical Issue</button>}
+        </>}
       </div>
     </details>
     {legacy && <details key={`legacy-${reveal === 'location' ? revealKey : ''}`} data-operation="location" open={reveal === 'location' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
       <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Legacy Meeting Location</summary>
       <p className="whitespace-pre-wrap break-words"><strong>Saved Location:</strong> {b.location?.trim() ? b.location : 'Not recorded'}</p>
-      {canReview && <form className="space-y-3 pb-4 pt-2" onSubmit={event => {
+      {canReview && (b.status === 'pending' || slotStillRelevant(b, Date.now())) && <form className="space-y-3 pb-4 pt-2" onSubmit={event => {
         event.preventDefault();
         void run('Meeting location verified. No applicant email was sent.', '', { legacyMeetingLocation, sendEmail: false }, 'PUT');
       }}>

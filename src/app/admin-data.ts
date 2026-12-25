@@ -1,6 +1,8 @@
 import { appointmentDate, locationReady, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, type Communication } from './appointment-policy';
 import { bookingRange, easternDate, isDate } from './supabase/functions/server/scheduling';
 import type { AppointmentOperationsData } from './components/appointment-operations-panel';
+import { calendarIssue, slotStillRelevant } from '../../supabase/functions/server/calendar-review';
+export { calendarIssue } from '../../supabase/functions/server/calendar-review';
 
 export type Booking = AppointmentOperationsData & {
   name: string; phone?: string; iacraFtn?: string; aircraftMakeModel?: string; createdAt: string; notes?: string;
@@ -34,13 +36,13 @@ export const canRecordOutcome = (b: Booking, now: number) =>
 
 export type Section = 'location' | 'zoom' | 'communications' | 'calendar' | 'summary';
 export const issues = [
-  ['accepted', 'Accepted Proposal', 'location'], ['pending', 'Pending Request', 'summary'],
+  ['accepted', 'Accepted Proposal', 'location'], ['calendar-linked', 'Check Linked Calendar Event', 'calendar'],
+  ['pending', 'Pending Request', 'summary'], ['expired', 'Proposal Expired', 'location'], ['declined', 'Proposal Declined', 'location'],
   ['calendar', 'Calendar Sync Failed', 'calendar'], ['zoom-review', 'Review Rescheduled Zoom Details', 'zoom'],
   ['zoom-needed', 'Zoom Details Needed', 'zoom'], ['notification', 'Communication Needs Review', 'communications'],
-  ['location', 'Verify Meeting Location', 'location'], ['expired', 'Proposal Expired', 'location'],
-  ['declined', 'Proposal Declined', 'location'], ['overdue', 'Requested Time Has Passed', 'summary'],
+  ['location', 'Verify Meeting Location', 'location'], ['overdue', 'Requested Time Has Passed', 'summary'],
 ] as const satisfies readonly (readonly [string, string, Section])[];
-export const waiting = (b: Booking, now: number) => ['pending', 'confirmed'].includes(b.status) &&
+export const waiting = (b: Booking, now: number) => !b.deletedAt && ['pending', 'confirmed'].includes(b.status) &&
   b.proposal?.status === 'awaiting' && !b.proposal.applied && Date.parse(b.proposal.expiresAt) > now;
 export function communicationIssues(b: Booking) {
   const latest = new Map<string, Communication>();
@@ -50,33 +52,64 @@ export function communicationIssues(b: Booking) {
       (b.proposal?.status === 'awaiting' && !b.proposal.applied && entry.id.endsWith(`/${b.proposal.version}`))));
 }
 export function attention(b: Booking, now: number) {
-  const active = ['confirmed', 'pending'].includes(b.status), future = b.status === 'confirmed' && at(b) > now && Number.isFinite(at(b));
-  const proposal = active && !b.proposal?.applied ? b.proposal : undefined;
+  const pending = !b.deletedAt && b.status === 'pending';
+  const overdue = pending && isHistorical(b, now);
+  const current = !b.deletedAt && b.status === 'confirmed' && slotStillRelevant(b, now);
+  const future = current && at(b) > now && Number.isFinite(at(b));
+  const proposal = (pending || current) && !b.proposal?.applied ? b.proposal : undefined;
+  const calendar = calendarIssue(b, now);
+  const important = (type: string) => pending || (current && ['confirmation', 'reschedule', 'reminder', 'zoom', 'proposal', 'revised-proposal'].includes(type)) ||
+    (slotStillRelevant(b, now) && ['decline', 'cancellation'].includes(type) && type === b.closeType);
   const missingLatest = b.latestNotificationType && !(b.communications ?? []).some(entry => entry.type === b.latestNotificationType &&
     (entry.id.endsWith(`/${b.revision ?? 0}`) || entry.id.includes(`/${b.revision ?? 0}/resend-`)));
   return issues.filter(([id]) => ({
-    accepted: proposal?.status === 'accepted', pending: b.status === 'pending' && !['accepted', 'declined', 'awaiting'].includes(proposal?.status ?? ''),
-    calendar: b.calendarSync?.status === 'failed' || Boolean(b.deletedAt && b.calendarEventId),
+    accepted: proposal?.status === 'accepted', pending: pending && (overdue || !['accepted', 'declined', 'awaiting'].includes(proposal?.status ?? '')),
+    calendar: calendar === 'active', 'calendar-linked': calendar === 'linked',
     'zoom-review': future && b.appointmentMode === 'remote' && !!b.zoomLink && b.zoomSentRevision !== (b.revision ?? 0),
     'zoom-needed': future && b.appointmentMode === 'remote' && !b.zoomLink,
-    notification: Boolean(missingLatest || communicationIssues(b).length),
-    location: active && !locationReady(b) && b.requestedLocationChoice !== 'wst' && !waiting(b, now) && proposal?.status !== 'accepted',
+    notification: Boolean((missingLatest && b.latestNotificationType && important(b.latestNotificationType)) || communicationIssues(b).some(entry => important(entry.type) && entry.reason !== 'Email was not requested.')),
+    location: ((pending && !overdue) || current) && !locationReady(b) && (!pending || b.requestedLocationChoice !== 'wst') && !waiting(b, now) && proposal?.status !== 'accepted',
     expired: proposal?.status === 'awaiting' && Date.parse(proposal.expiresAt) <= now, declined: proposal?.status === 'declined',
-    overdue: b.status === 'pending' && isHistorical(b, now),
+    overdue,
   }[id]));
+}
+
+export function attentionGroups(bookings: Booking[], now: number) {
+  const groups = new Map<typeof issues[number][0], { issue: typeof issues[number]; list: { booking: Booking; flags: ReturnType<typeof attention> }[] }>();
+  for (const booking of bookings) {
+    const flags = attention(booking, now);
+    const issue = flags[0];
+    if (!issue) continue;
+    if (!groups.has(issue[0])) groups.set(issue[0], { issue, list: [] });
+    groups.get(issue[0])!.list.push({ booking, flags });
+  }
+  return issues.flatMap(([id]) => {
+    const group = groups.get(id);
+    if (!group) return [];
+    group.list.sort((a, b) => Number(b.flags.some(([key]) => key === 'overdue')) - Number(a.flags.some(([key]) => key === 'overdue')) ||
+      compareAgenda(a.booking, b.booking));
+    return [group];
+  });
 }
 
 export const blankFilters = { search: '', from: '', to: '', status: '', service: '', category: '', location: '', format: '', outcome: '', issue: '' };
 export type Filters = typeof blankFilters;
 export const inRange = (value: string, from: string, to: string) => (!from && !to) || (isDate(value) && (!from || value >= from) && (!to || value <= to));
 export const submissionDate = (b: Booking) => Number.isFinite(Date.parse(b.createdAt)) ? easternDate(new Date(b.createdAt)) : '';
+export function matchesIssue(b: Booking, issue: string, now: number) {
+  if (!issue) return true;
+  if (issue === 'historical-calendar') return calendarIssue(b, now) === 'historical';
+  if (issue === 'awaiting-applicant') return waiting(b, now);
+  const flags = attention(b, now);
+  return issue.startsWith('queue:') ? flags[0]?.[0] === issue.slice(6) : flags.some(([id]) => issue === 'any' || issue === id);
+}
 export function match(b: Booking, f: Filters, now: number) {
   const search = [b.name, b.email, b.iacraFtn, b.aircraftMakeModel, b.serviceType, serviceName(b.serviceType)].join(' ').toLowerCase();
   return f.search.trim().toLowerCase().split(/\s+/).every(part => search.includes(part)) &&
     inRange(b.selectedDate, f.from, f.to) && (!f.status || b.status === f.status || statusLabel(b) === f.status) &&
     (!f.service || b.serviceType === f.service) && (!f.category || category(b) === f.category) &&
     (!f.location || locationFilter(b) === f.location) && (!f.format || formatLabel(b) === f.format) &&
-    (!f.outcome || outcomeLabel(b) === f.outcome) && (!f.issue || attention(b, now).some(([id]) => f.issue === 'any' || f.issue === id));
+    (!f.outcome || outcomeLabel(b) === f.outcome) && matchesIssue(b, f.issue, now);
 }
 export function recordedAmounts(b: Booking) {
   const service = serviceFeeCents(b.examFee);

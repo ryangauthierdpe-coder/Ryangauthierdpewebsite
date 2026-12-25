@@ -50,6 +50,12 @@ const mockFetch = async (input, options) => {
     linkedEvents.set(id, method === 'PATCH' ? { ...linkedEvents.get(id), ...body } : body);
     return Response.json({ id });
   }
+  if (url.searchParams.get('fields') === 'id') return Response.json({ id: 'fixture-calendar' });
+  const eventPath = /\/events\/([^/]+)$/.exec(url.pathname);
+  if (eventPath) {
+    const event = linkedEvents.get(decodeURIComponent(eventPath[1]));
+    return event ? Response.json(event) : Response.json({}, { status: 404 });
+  }
   if (url.searchParams.get('pageToken')) return Response.json({ items: [
     ...calendarEvents, ...[...linkedEvents].map(([id, event]) => {
       const normalize = (entry) => {
@@ -475,6 +481,32 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal((await atAdmin('DELETE', `${manualRoute}/permanent`, { confirmation: 'DELETE' })).status, 200);
   assert.equal(records.has(`deleted_${manualBooking.bookingId}`), false);
 
+  const reviewFixture = { ...past, bookingId: 'booking_review_past', status: 'cancelled', calendarEventId: 'review-past-event',
+    location: '', calendarSync: { status: 'failed', at: '2026-01-01T16:00:00Z', reason: 'Fictional failed sync' },
+    history: [{ timestamp: '2026-01-01T15:00:00Z', action: 'Fictional cancellation' }] };
+  await store.set(reviewFixture.bookingId, reviewFixture);
+  const reviewRoute = `/bookings/${reviewFixture.bookingId}`;
+  const reviewWrites = calendarWrites.length, reviewMail = sent.length;
+  assert.equal((await request('POST', `${reviewRoute}/calendar-review`, { action: 'acknowledge' })).status, 401);
+  assert.equal((await atAdmin('POST', `${reviewRoute}/calendar-sync`, {})).status, 409);
+  assert.equal((await atAdmin('POST', `${reviewRoute}/calendar-review`, { action: 'acknowledge' })).status, 200);
+  const reviewed = records.get(reviewFixture.bookingId);
+  assert.ok(reviewed.calendarReview?.at);
+  for (const field of ['calendarSync', 'calendarEventId', 'history', 'location', 'status']) assert.deepEqual(reviewed[field], reviewFixture[field]);
+  assert.equal(calendarWrites.length, reviewWrites);
+  assert.equal(sent.length, reviewMail);
+  const orphan = { ...reviewFixture, bookingId: 'booking_review_orphan', deletedAt: new Date().toISOString(), selectedDate: day4, calendarEventId: 'orphan-future-event' };
+  await store.set(`deleted_${orphan.bookingId}`, orphan);
+  const orphanRoute = `/bookings/${orphan.bookingId}`;
+  linkedEvents.set(orphan.calendarEventId, { end: { dateTime: new Date(Date.now() + 86400000).toISOString() } });
+  assert.equal((await atAdmin('POST', `${orphanRoute}/calendar-sync`, {})).status, 409);
+  assert.equal((await atAdmin('POST', `${orphanRoute}/calendar-review`, { action: 'acknowledge' })).status, 409);
+  assert.equal((await (await atAdmin('POST', `${orphanRoute}/calendar-review`, { action: 'inspect' })).json()).calendarInspection, 'current');
+  assert.equal(calendarWrites.length, reviewWrites);
+  assert.equal((await atAdmin('POST', `${orphanRoute}/calendar-sync`, { action: 'remove-linked' })).status, 200);
+  assert.deepEqual(calendarWrites.slice(reviewWrites).map(({ method, id }) => [method, id]), [['DELETE', orphan.calendarEventId]]);
+  assert.equal(records.get(`deleted_${orphan.bookingId}`).calendarEventId, undefined);
+  assert.equal(sent.length, reviewMail);
   const original = { ...past, serviceType: 'pp-initial-asel', bookingId: 'booking_original_test' };
   const retest = { ...original, serviceType: 'retest-flight-only', bookingId: 'booking_follow_up' };
   await store.set(original.bookingId, original);
