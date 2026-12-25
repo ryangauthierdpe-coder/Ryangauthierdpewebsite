@@ -53,7 +53,7 @@ function WorksheetToggle({ open, toggle, tableId }: { open: boolean; toggle: () 
   </button>;
 }
 
-export function ExperienceAudit({ aircraft, prefix, rows }: { aircraft: Aircraft; prefix: string; rows: ExperienceRow[] }) {
+export function ExperienceAudit({ aircraft, prefix, rows }: { aircraft: Aircraft | 'instrument-airplane'; prefix: string; rows: ExperienceRow[] }) {
   const [open, setOpen] = useState(false);
   const tableId = useId();
   return <div className="space-y-2">

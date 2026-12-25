@@ -9,10 +9,11 @@ import { guideSections, privatePilotTitle, type GuideSection } from './private-p
 import { PreparationWorkspace, type Guide } from './preparation-workspace';
 import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 import { INITIAL_PRIVATE_DURATION, PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
+import { instrumentAcsLabel, instrumentSections, instrumentTitle } from './instrument-guide-content';
 
 const prepRatings = [
   { key: 'private-pilot', title: 'Private Pilot', label: 'Full interactive guide', description: 'Comprehensive eligibility, aeronautical experience, endorsements, aircraft airworthiness, flight planning, and practical test preparation.' },
-  { key: 'instrument', title: 'Instrument Rating', label: 'Applicant & CFI checklist', description: 'A starting point for IFR experience, endorsements, equipment, flight planning, and procedural preparation. Use the applicable ACS for details.' },
+  { key: 'instrument', title: 'Instrument Rating', label: 'Full interactive guide', description: 'Pathway-specific eligibility, IFR experience, endorsements, aircraft and equipment suitability, flight planning, and test-day preparation.' },
   { key: 'commercial', title: 'Commercial Pilot', label: 'Applicant & CFI checklist', description: 'A starting point for aeronautical experience, endorsements, professional standards, and flight proficiency. Use the applicable ACS for details.' },
 ] as const;
 
@@ -20,7 +21,7 @@ const guidePrefix = '/preparation/';
 const legacy: Record<string, string> = { 'private-pilot': 'private-pilot', 'instrument-rating': 'instrument', 'commercial-pilot': 'commercial' };
 const directGuide: Guide = { rating: 'private-pilot', short: 'Private Pilot', title: privatePilotTitle, sections: guideSections, acs: PRIVATE_ACS, acsLabel: 'Private Pilot for Airplane Category (FAA-S-ACS-6C)' };
 
-function legacyGuide(rating: 'instrument' | 'commercial', short: string, acs: string, acsLabel: string, item: string): Guide {
+function legacyGuide(rating: 'commercial', short: string, acs: string, acsLabel: string, item: string): Guide {
   const sections: GuideSection[] = [
     { id: 'timeline', short: 'Preparation timeline', title: 'Preparation Timeline', groups: [{ blocks: [{ kind: 'checks', items: [
       ['Practical Test Briefing', 'Confirm that you received Ryan’s Practical Test Briefing. The preparation timeline recommends checking 10 days before the test.'],
@@ -39,8 +40,7 @@ function legacyGuide(rating: 'instrument' | 'commercial', short: string, acs: st
   ];
   return { rating, short, acs, acsLabel, title: `${short} — Applicant and CFI Pre-Test Checklist`, sections };
 }
-const instrument = legacyGuide('instrument', 'Instrument Rating', INSTRUMENT_ACS, 'Instrument Rating – Airplane (FAA-S-ACS-8C)',
-  'Use FAA-S-ACS-8C to review the Instrument Rating task areas, including IFR planning, flight by reference to instruments, and instrument procedures.');
+const instrument: Guide = { rating: 'instrument', short: 'Instrument Rating', title: instrumentTitle, sections: instrumentSections, acs: INSTRUMENT_ACS, acsLabel: instrumentAcsLabel };
 const commercial = legacyGuide('commercial', 'Commercial Pilot', COMMERCIAL_ACS, 'Commercial Pilot for Airplane Category',
   'Use the Commercial Pilot Airplane ACS to review the knowledge, risk management, and skill areas for the class you are seeking.');
 

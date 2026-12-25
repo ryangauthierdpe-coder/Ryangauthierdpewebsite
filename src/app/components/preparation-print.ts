@@ -9,7 +9,7 @@ export const printModes: Record<PrintMode, string> = {
   quick: 'Private Pilot Quick Review',
 };
 
-export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: string) {
+export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: string, editionLabel = printModes[mode]) {
   const content = source.cloneNode(true) as HTMLElement;
   const originalInputs = source.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
   const completed = mode === 'completed' || mode === 'quick';
@@ -51,6 +51,7 @@ export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: s
     if (node instanceof HTMLDetailsElement) node.open = true;
   });
   content.querySelectorAll<HTMLElement>('[data-inactive], [data-folded], [data-print-only]').forEach(node => { node.hidden = false; });
+  content.querySelectorAll<HTMLDetailsElement>('details[data-print-expand]').forEach(node => { node.open = true; });
   if (mode === 'day') {
     content.querySelectorAll('[data-section]').forEach(node => {
       if (node.getAttribute('data-section') !== 'packing' && !node.hasAttribute('data-quick')) node.remove();
@@ -70,7 +71,7 @@ export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: s
     link.append(address);
   });
   const sheet = content.querySelector('[data-print-edition]');
-  if (sheet) sheet.textContent = `${printModes[mode]} · ${mode === 'all' ? 'Instructor reference: all pathways' : edition} · Revision ${REVISION}`;
+  if (sheet) sheet.textContent = `${editionLabel} · ${mode === 'all' ? 'Instructor reference: all pathways' : edition} · Revision ${REVISION}`;
   return content;
 }
 

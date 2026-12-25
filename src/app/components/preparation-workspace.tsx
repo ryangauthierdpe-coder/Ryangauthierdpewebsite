@@ -11,6 +11,8 @@ import { PrivatePilotQuickReview, quickCounts } from './private-pilot-review';
 import { activeTags, isGuidance, itemApplies, itemPathwayNote, knowledgeTest, packingDescription, reviewKeys } from './private-pilot-applicability';
 import { ApplicantPathwayControls, knowledgeTestMessage, pathwayEdition, pathwaySummary, PracticalTestFee, UNSURE_TRAINING_GUIDANCE } from './preparation-pathway-controls';
 import { PreparationFeedback } from './preparation-feedback';
+import { instrumentIntro, instrumentScope } from './instrument-guide-content';
+import { instrumentEdition, instrumentExperiencePrefix, instrumentMaintenanceRows, instrumentPathway, InstrumentPathwayControls, InstrumentPracticalTestFee, instrumentQuickCounts, InstrumentQuickReview, instrumentReviewKeys, instrumentTags } from './instrument-preparation';
 
 export type Guide = { rating: Rating; title: string; short: string; acs: string; acsLabel: string; sections: GuideSection[] };
 const privacy = 'Your preparation checklist is private. Information entered here is saved on your device and is not submitted to Ryan. This guide is intended for independent use by applicants and their flight instructors.';
@@ -19,7 +21,7 @@ const navClass = 'flex min-h-11 items-center gap-2 rounded px-2.5 py-1.5 text-sm
 const sectionAnchor = (guide: Guide, id: string) => `${guide.rating}-${id}`;
 const pathwayNote = (only: Pathway[]) => `Applies to: ${only.map(tag => pathwayLabels[tag]).join('; ')}.`;
 
-function GuideBlock({ block, section, privatePath }: { block: Block; section: string; privatePath?: Progress }) {
+function GuideBlock({ block, section, privatePath, instrument = false }: { block: Block; section: string; privatePath?: Progress; instrument?: boolean }) {
   switch (block.kind) {
     case 'checks': return <ul className={section === 'timeline' ? 'list-disc space-y-1 pl-5' : 'pp-checks divide-y divide-stone-200'}>
       {block.items.map(([subject, description]) => {
@@ -33,7 +35,7 @@ function GuideBlock({ block, section, privatePath }: { block: Block; section: st
           {isGuidance(section, subject) ? <p className={section === 'timeline' ? undefined : 'py-2'}>{words}</p>
             : <StatusControl id={id} label={subject}>{words}</StatusControl>}
           {printNote && <p data-print-all hidden>{printNote}</p>}
-          {privatePath && id === 'packing.practical-test-fee' && <PracticalTestFee />}
+          {id === 'packing.practical-test-fee' && (instrument ? <InstrumentPracticalTestFee /> : privatePath && <PracticalTestFee />)}
         </li>;
       })}
     </ul>;
@@ -55,7 +57,13 @@ function GuideBlock({ block, section, privatePath }: { block: Block; section: st
       {block.labels.map(label => <Field key={label} id={`${section}.${slug(label)}`} label={label} type={label.toLowerCase().endsWith('date') ? 'date' : 'text'} />)}
     </div>;
     case 'experience': return <ExperienceAudit aircraft={block.aircraft} prefix={`experience.${block.aircraft}`} rows={experienceRows(block.aircraft)} />;
-    case 'maintenance': return <MaintenanceWorksheet rows={maintenanceRows} />;
+    case 'experience-rows': return <ExperienceAudit aircraft="instrument-airplane" prefix={instrumentExperiencePrefix(block)} rows={block.rows} />;
+    case 'supplement': return <details data-print-expand={!block.optional ? '' : undefined} data-print-if-filled={block.optional ? '' : undefined}
+      className="rounded-md border border-stone-300 px-3">
+      <summary className="min-h-11 cursor-pointer rounded py-2.5 font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">{block.title}</summary>
+      <div className="space-y-2 border-t border-stone-200 py-3">{block.blocks.map((part, index) => <GuideBlock key={index} block={part} section={section} privatePath={privatePath} instrument={instrument} />)}</div>
+    </details>;
+    case 'maintenance': return <MaintenanceWorksheet rows={instrument ? instrumentMaintenanceRows : maintenanceRows} />;
     case 'knowledge': {
       const show = !privatePath || knowledgeTest(privatePath) !== 'exempt';
       return <div hidden={!show} data-inactive={!show ? '' : undefined}><Field id="knowledge.codes" label="Missed ACS codes (optional)" note /></div>;
@@ -117,16 +125,18 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   const lastSaved = useRef(data);
   const location = useLocation();
   const isPrivate = guide.rating === 'private-pilot';
-  const inQuickReview = isPrivate && view === 'quick';
-  const tags = activeTags(data);
+  const isInstrument = guide.rating === 'instrument';
+  const fullGuide = isPrivate || isInstrument;
+  const inQuickReview = fullGuide && view === 'quick';
+  const tags = isInstrument ? instrumentTags(data) : activeTags(data);
   const sections = guide.sections.filter(section => appliesTo(section.only, tags) && section.groups.some(group => appliesTo(group.only, tags)));
   const visibleReviewIds = new Set<string>();
   const counts = sections.map(section => {
-    const items = reviewKeys(section, tags, isPrivate ? data : undefined);
+    const items = isInstrument ? instrumentReviewKeys(section, tags) : reviewKeys(section, tags, isPrivate ? data : undefined);
     items.forEach(id => visibleReviewIds.add(id));
     return { id: section.id, remaining: items.filter(id => data.statuses[id] !== 'reviewed').length, items: items.length };
   });
-  const quickCount = inQuickReview ? quickCounts(data, visibleReviewIds) : undefined;
+  const quickCount = inQuickReview ? (isInstrument ? instrumentQuickCounts : quickCounts)(data, visibleReviewIds) : undefined;
   const tracked = counts.filter(count => count.items);
   const allItems = counts.reduce((n, count) => n + count.items, 0);
   const remaining = counts.reduce((n, count) => n + count.remaining, 0);
@@ -136,7 +146,8 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   const current = sections.find(section => section.id === active)?.id ?? sections[0]?.id;
   const inactiveAnchor = guide.sections.find(section => sectionAnchor(guide, section.id) === location.hash.slice(1) && !sections.includes(section));
   const displayCertificate = isPrivate ? certificates[data.certificate] : guide.short;
-  const edition = pathwayEdition(data, displayCertificate, isPrivate);
+  const edition = isInstrument ? instrumentEdition(data) : pathwayEdition(data, displayCertificate, isPrivate);
+  const editionLabel = (kind: PrintMode) => isInstrument && kind === 'quick' ? 'Instrument Rating Quick Review' : printModes[kind];
 
   useEffect(() => {
     if (data === lastSaved.current) return;
@@ -166,7 +177,9 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
 
   useEffect(() => {
     const requested = location.hash.slice(1);
-    const id = guide.rating === 'private-pilot' && requested === 'private-pilot-readiness' ? 'private-pilot-observations' : requested;
+    const id = guide.rating === 'private-pilot' && requested === 'private-pilot-readiness' ? 'private-pilot-observations'
+      : guide.rating === 'instrument' && requested === 'instrument-readiness' ? 'instrument-references'
+        : guide.rating === 'instrument' && requested === 'instrument-final-review' ? 'instrument-packing' : requested;
     const section = guide.sections.find(item => sectionAnchor(guide, item.id) === id);
     if (!section) return;
     setActive(section.id);
@@ -230,10 +243,10 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   function getDocument(kind: PrintMode) {
     const documentSource = kind === 'quick' ? quickSource.current : source.current;
     if (!documentSource) throw Error('Guide is not ready');
-    return prepareDocument(documentSource, kind, edition);
+    return prepareDocument(documentSource, kind, edition, editionLabel(kind));
   }
   function print(kind: PrintMode) {
-    try { openPrint(getDocument(kind), `${guide.short} — ${printModes[kind]}`); setMessage(''); }
+    try { openPrint(getDocument(kind), `${guide.short} — ${editionLabel(kind)}`); setMessage(''); }
     catch { setMessage('Unable to open the print dialog. Use Download PDF under More Options instead.'); }
   }
   function pdf(kind: PrintMode) {
@@ -252,7 +265,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           <Link to="/preparation" className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-200 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200"><ArrowLeft size={17} aria-hidden="true" /> Preparation Center</Link>
           <p className="mt-3 text-sm font-semibold tracking-widest text-emerald-200">APPLICANT WORKSPACE</p>
           <h1 className="mt-2 max-w-4xl font-display text-3xl leading-tight sm:text-5xl">{guide.title}</h1>
-          <p className="mt-3 max-w-2xl text-base text-slate-200">{isPrivate ? guidePurpose : 'Use the existing applicant and instructor checklist. A more detailed rating-specific guide is planned.'}</p>
+          <p className="mt-3 max-w-2xl text-base text-slate-200">{isPrivate ? guidePurpose : isInstrument ? instrumentIntro[0] : 'Use the existing applicant and instructor checklist. A more detailed rating-specific guide is planned.'}</p>
         </div>
       </header>
       <div data-workspace={guide.rating} className={`${siteWidth} space-y-5 py-6 sm:py-8`}>
@@ -262,6 +275,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
               <h2 id="prep-dashboard" className="font-display text-2xl text-slate-950">Your preparation</h2>
               <p className="mt-2 text-sm leading-relaxed">{privacy}</p>
               {isPrivate && <p className="mt-2 text-sm leading-relaxed">{reviewInstructions}</p>}
+              {isInstrument && <p className="mt-2 text-sm leading-relaxed">{instrumentIntro[1]}</p>}
             </div>
             <div aria-live="polite" className="rounded-md bg-emerald-50 px-4 py-3 text-emerald-950">
               <div className="flex items-baseline justify-between gap-3"><label htmlFor="prep-progress" className="font-semibold">{inQuickReview ? 'Quick Review progress' : 'Review progress'}</label><span className="font-display text-2xl">{percent}%</span></div>
@@ -270,7 +284,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
               {!inQuickReview && <p className="text-sm">{reviewed} sections reviewed · {tracked.length - reviewed} remaining</p>}
             </div>
           </div>
-          <ApplicantPathwayControls privatePilot={isPrivate} certificateLabel={displayCertificate} />
+          {isInstrument ? <InstrumentPathwayControls /> : <ApplicantPathwayControls privatePilot={isPrivate} certificateLabel={displayCertificate} />}
           {isPrivate && (data.training === 'unsure' || (data.training === 'part141' && ['class', 'category'].includes(data.certificate))) && <p className="mt-3 rounded-md border border-emerald-800 bg-emerald-50 p-3 text-sm">
             {data.training === 'unsure' ? UNSURE_TRAINING_GUIDANCE : 'Confirm that your approved Part 141 curriculum and graduation certificate cover the additional rating sought. The applicable § 61.63 and Part 141 information is shown for review; selecting both does not establish eligibility.'}
           </p>}
@@ -279,9 +293,9 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
             <p role="status" className="text-sm font-semibold text-emerald-900">{save}</p>
             {next && !inQuickReview && <button type="button" className={primaryLink} onClick={() => jump(next.id)}>Resume incomplete section <ArrowDown size={16} aria-hidden="true" /></button>}
           </div>
-          <p className="mt-2 text-sm">{isPrivate ? reviewMeaning : optional}</p>
+          <p className="mt-2 text-sm">{isPrivate ? reviewMeaning : isInstrument ? instrumentScope : optional}</p>
         </section>
-        {isPrivate && <section aria-label="Guide view and printing" className="space-y-3 rounded-lg border border-stone-300 bg-white p-4 sm:px-6">
+        {fullGuide && <section aria-label="Guide view and printing" className="space-y-3 rounded-lg border border-stone-300 bg-white p-4 sm:px-6">
           <div role="group" aria-label="Guide view" className="flex flex-wrap gap-2">
             {(['complete', 'quick'] as const).map(value => <button key={value} type="button" aria-pressed={view === value}
               className={view === value ? primaryLink : secondaryLink} onClick={() => setView(value)}>{value === 'complete' ? 'Complete Guide' : 'Quick Review'}</button>)}
@@ -298,18 +312,18 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           </div>
         </section>}
         <details className="rounded-lg border border-stone-300 bg-white px-4 sm:px-6">
-          <summary className="min-h-11 cursor-pointer rounded py-3 font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800">{isPrivate ? 'More Options · Manage Progress' : 'Print, share, or manage progress'}</summary>
+          <summary className="min-h-11 cursor-pointer rounded py-3 font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800">{fullGuide ? 'More Options · Manage Progress' : 'Print, share, or manage progress'}</summary>
           <div className="space-y-3 border-t border-stone-200 py-4">
             <label className="block max-w-md text-sm font-semibold">Document edition
               <select className={fieldClass} value={mode} onChange={e => setMode(e.target.value as PrintMode)}>
-                {Object.entries(printModes).filter(([key]) => isPrivate || key === 'blank' || key === 'completed').map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                {(Object.keys(printModes) as PrintMode[]).filter(key => fullGuide || key === 'blank' || key === 'completed').map(key => <option key={key} value={key}>{editionLabel(key)}</option>)}
               </select>
             </label>
             <div className="flex flex-wrap gap-2">
-              {!isPrivate && <button type="button" className={primaryLink} onClick={() => print(mode)}><Printer size={16} aria-hidden="true" /> Print / Save as PDF</button>}
+              {!fullGuide && <button type="button" className={primaryLink} onClick={() => print(mode)}><Printer size={16} aria-hidden="true" /> Print / Save as PDF</button>}
               <button type="button" className={secondaryLink} onClick={() => pdf(mode)}><Download size={16} aria-hidden="true" /> Download PDF</button>
               <button type="button" className={secondaryLink} onClick={share}><Share2 size={16} aria-hidden="true" /> Share Checklist</button>
-              {isPrivate && <button type="button" className={secondaryLink} onClick={() => print('all')}><Printer size={16} aria-hidden="true" /> Print All Certification Pathways</button>}
+              {fullGuide && <button type="button" className={secondaryLink} onClick={() => print('all')}><Printer size={16} aria-hidden="true" /> Print All Certification Pathways</button>}
             </div>
             <p className="text-sm">For the full worksheet layout, choose Save as PDF in your browser’s print dialog. Share Checklist uses {inQuickReview ? 'your current Quick Review' : 'your completed guide'}. If your device cannot share a PDF directly, it downloads the file for you to attach yourself.</p>
             <div className="flex flex-wrap gap-2 border-t border-stone-200 pt-3">
@@ -324,6 +338,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
         </details>
         {message && <p role="status" className="rounded-md bg-[#f1f3ed] p-3 text-sm font-semibold">{message}</p>}
         {isPrivate && <div hidden={!inQuickReview}><PrivatePilotQuickReview ref={quickSource} data={data} visibleIds={visibleReviewIds} acs={guide.acs} acsLabel={guide.acsLabel} /></div>}
+        {isInstrument && <div hidden={!inQuickReview}><InstrumentQuickReview ref={quickSource} visibleIds={visibleReviewIds} acs={guide.acs} /></div>}
         <div hidden={inQuickReview} className={inQuickReview ? 'hidden' : 'grid items-start gap-5 lg:grid-cols-[minmax(10rem,.27fr)_minmax(0,1fr)] lg:gap-7'}>
           <aside className="min-w-0 lg:sticky lg:top-20">
             <div className="rounded-lg border border-stone-300 bg-white p-3">
@@ -360,6 +375,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                 <p>Applicable ACS: <a href={guide.acs}>{guide.acsLabel}</a></p>
                 <p>{optional}</p>
                 {isPrivate && <><p>{reviewInstructions}</p><p>{reviewMeaning}</p></>}
+                {isInstrument && <p data-long-intro>{instrumentScope}</p>}
                 <p data-long-intro>{privacy}</p>
               </header>
               {isPrivate && <><details data-print-exclude className="rounded-lg border border-stone-300 bg-white px-4">
@@ -392,7 +408,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                       return <div key={group.title ?? i} data-inactive={!show ? '' : undefined} hidden={!show} className="space-y-3">
                         {group.title && <h3 className="text-base font-semibold text-slate-950">{group.title}</h3>}
                         {group.only && <p data-print-all hidden>{pathwayNote(group.only)}</p>}
-                        {blocks.map((block, b) => <GuideBlock key={b} block={block} section={section.id} privatePath={isPrivate ? data : undefined} />)}
+                        {blocks.map((block, b) => <GuideBlock key={b} block={block} section={section.id} privatePath={isPrivate ? data : undefined} instrument={isInstrument} />)}
                       </div>;
                     })}
                     <SectionNotes section={section} />
@@ -405,7 +421,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           </div>
         </div>
         <PreparationFeedback key={guide.rating} guideTitle={guide.title} revision={REVISION}
-          pathway={pathwaySummary(data, displayCertificate, isPrivate)} />
+          pathway={isInstrument ? instrumentPathway(data) : pathwaySummary(data, displayCertificate, isPrivate)} />
       </div>
     </div>
   </WorkspaceContext.Provider>;

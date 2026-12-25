@@ -11,17 +11,19 @@ const indexedThemes = digestThemes.map(([id, title]) => ({ id, title, observatio
   ].join(' ').toLowerCase() })) }));
 const choices = ['All', ...ratings] as const;
 const referenceLink = `${textLink} min-w-0 break-words py-2`;
+const linkedRating = (search: string) => new URLSearchParams(search).get('rating') === 'instrument' ? 'Instrument Rating' : 'All';
 
 export function DebriefDigestPage() {
   const [query, setQuery] = useState('');
-  const [rating, setRating] = useState<(typeof choices)[number]>('All');
-  const { hash } = useLocation();
+  const { hash, search } = useLocation();
+  const [rating, setRating] = useState<(typeof choices)[number]>(() => linkedRating(search));
   const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const results = indexedThemes.map(theme => ({ ...theme, observations: theme.observations.filter(item =>
     (rating === 'All' || item.ratings.some(label => label === rating || (rating !== 'General' && label === 'General'))) &&
     terms.every(term => item.searchable.includes(term)),
   ) })).filter(theme => theme.observations.length);
   const total = results.reduce((count, theme) => count + theme.observations.length, 0);
+  useEffect(() => { setRating(linkedRating(search)); }, [search]);
 
   useEffect(() => {
     const id = (window.location.hash || hash).slice(1);

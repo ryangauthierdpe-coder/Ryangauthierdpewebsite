@@ -24,8 +24,8 @@ const publicPages = {
     description: 'An interactive Private Pilot checkride guide with eligibility, aeronautical experience, endorsements, aircraft maintenance, and flight-planning worksheets.',
   },
   '/preparation/instrument': {
-    title: `Instrument Rating Pre-Test Checklist | ${SITE_NAME}`,
-    description: 'Review the Instrument Rating applicant and CFI checklist and applicable FAA standards for your practical test.',
+    title: `Instrument Rating — Airplane Preparation Guide | ${SITE_NAME}`,
+    description: 'Prepare for your instrument-airplane practical test with pathway-specific eligibility, IFR experience, endorsements, aircraft and avionics checks, flight planning, and printable checklists.',
   },
   '/preparation/commercial': {
     title: `Commercial Pilot Pre-Test Checklist | ${SITE_NAME}`,

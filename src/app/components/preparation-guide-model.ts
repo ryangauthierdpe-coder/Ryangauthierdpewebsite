@@ -1,4 +1,5 @@
-export type Pathway = 'asel' | 'amel' | 'initial' | 'part141' | 'class' | 'category' | 'retest' | 'continuation' | 'multiengine' | 'foreign-license' | 'foreign-address';
+export type Pathway = 'asel' | 'amel' | 'initial' | 'part141' | 'class' | 'category' | 'retest' | 'continuation' | 'multiengine' | 'foreign-license' | 'foreign-address'
+  | 'ir-part61' | 'ir-other-program' | 'ir-knowledge' | 'ir-other-rating' | 'ir-concurrent' | 'ir-standard-pic' | 'ir-device' | 'ir-multiengine';
 export type Item = readonly [subject: string, description?: string];
 export type ExperienceRow = readonly [subject: string, minimum: string, reference: string];
 export type MaintenanceRow = readonly [subject: string, description: string, reference: string, tracking?: 'date' | 'hours' | 'both'];
@@ -10,6 +11,8 @@ export type Block =
   | { kind: 'links'; links: Reference[] }
   | { kind: 'fields'; labels: string[]; notes?: boolean }
   | { kind: 'experience'; aircraft: Aircraft }
+  | { kind: 'experience-rows'; rows: ExperienceRow[] }
+  | { kind: 'supplement'; title: string; blocks: Block[]; optional?: boolean }
   | { kind: 'maintenance' | 'knowledge' | 'flights' }
   | { kind: 'reminders'; topic: 'eligibility' | 'training' | 'graduation' | 'credit' };
 export type Group = { title?: string; only?: Pathway[]; blocks: Block[] };
@@ -30,4 +33,12 @@ export const pathwayLabels: Record<Pathway, string> = {
   multiengine: 'AMEL sought',
   'foreign-license': 'Application involves a foreign license or foreign-based FAA certificate',
   'foreign-address': 'Foreign address and no U.S. physical address of record with the FAA',
+  'ir-part61': 'Instrument applicants relying on Part 61',
+  'ir-other-program': 'Other approved instrument training program',
+  'ir-knowledge': 'Instrument knowledge test required (not already rated in another aircraft category)',
+  'ir-other-rating': 'Already holds an FAA instrument rating in another aircraft category',
+  'ir-concurrent': 'Concurrent Private Pilot and Instrument Rating application',
+  'ir-standard-pic': 'Standard Part 61 PIC cross-country requirements (non-concurrent application)',
+  'ir-device': 'Simulator or training device credit claimed',
+  'ir-multiengine': 'Multiengine airplane used for the practical test',
 };

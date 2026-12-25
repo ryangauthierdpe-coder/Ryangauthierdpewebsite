@@ -21,6 +21,7 @@ export type Progress = {
   qualifyingRating: keyof typeof qualifyingRatings;
   foreignLicense: boolean;
   foreignAddress: boolean;
+  instrument?: { otherRating: boolean; concurrent: boolean; device: boolean };
   training: keyof typeof trainingPaths;
   appointment: keyof typeof appointmentTypes;
   date: string;
@@ -87,7 +88,7 @@ export function readPortable(raw: string, rating: Rating): Progress | null {
   try {
     const data: unknown = JSON.parse(raw);
     if (!object(data) || data.format !== 'dperyan-preparation' || data.rating !== rating || data.version !== VERSION || !object(data.progress)) return null;
-    const { certificate, airplaneClass = 'asel', qualifyingRating = 'unsure', foreignLicense = false, foreignAddress = false, training, appointment, date, statuses, fields, rows, collapsed } = data.progress;
+    const { certificate, airplaneClass = 'asel', qualifyingRating = 'unsure', foreignLicense = false, foreignAddress = false, instrument, training, appointment, date, statuses, fields, rows, collapsed } = data.progress;
     if (!matches(certificates, certificate) || !matches(trainingPaths, training) || !matches(appointmentTypes, appointment) ||
       !matches(airplaneClasses, airplaneClass) || !matches(qualifyingRatings, qualifyingRating) ||
       typeof foreignLicense !== 'boolean' || typeof foreignAddress !== 'boolean' ||
@@ -103,7 +104,12 @@ export function readPortable(raw: string, rating: Rating): Progress | null {
       restoreKnowledge(validFields, validRows, validStatuses);
       restoreConsolidatedReviews(validFields, validStatuses);
     }
-    return { certificate, airplaneClass, qualifyingRating, foreignLicense, foreignAddress, training, appointment, date, statuses: validStatuses, fields: validFields, rows: validRows, collapsed: validCollapsed };
+    if (rating === 'instrument' && instrument !== undefined &&
+      (!object(instrument) || typeof instrument.otherRating !== 'boolean' || typeof instrument.concurrent !== 'boolean' || typeof instrument.device !== 'boolean')) return null;
+    const circumstances = rating === 'instrument' && object(instrument) ? {
+      instrument: { otherRating: instrument.otherRating === true, concurrent: instrument.concurrent === true, device: instrument.device === true },
+    } : {};
+    return { certificate, airplaneClass, qualifyingRating, foreignLicense, foreignAddress, training, appointment, date, statuses: validStatuses, fields: validFields, rows: validRows, collapsed: validCollapsed, ...circumstances };
   } catch {
     return null;
   }

@@ -84,14 +84,14 @@ const publishedPrice = (id: string) => {
   return amount === undefined ? 'see fee policy' : formatFee(amount);
 };
 
-export function PracticalTestFee({ serviceId }: { serviceId?: string }) {
+export function PracticalTestFee({ serviceId, confirmFee }: { serviceId?: string; confirmFee?: boolean }) {
   const { data } = useWorkspace();
-  const fee = data.appointment === 'initial' ? getService(serviceId ?? privateFeeService[data.certificate])?.fee : undefined;
+  const fee = data.appointment === 'initial' && !confirmFee ? getService(serviceId ?? privateFeeService[data.certificate])?.fee : undefined;
   return <div className="space-y-1">
     <p data-print-not-all>{fee !== undefined
       ? <>Practical test fee: <strong>{formatFee(fee)}</strong>. Payable before the test begins.</>
-      : <>See the <Link className={textLink} to={feePolicy}>published fee policy</Link> for {data.appointment === 'retest' ? 'retests' : data.appointment === 'continuation' ? 'continuations' : 'your appointment'}.</>}</p>
-    <p data-print-all hidden>First attempt: Initial ASEL {publishedPrice(privateFeeService.asel)}; Initial AMEL {publishedPrice(privateFeeService.amel)}; additional category or class {publishedPrice(privateFeeService.class)}. For retests, continuations or other circumstances, see the <Link className={textLink} to={feePolicy}>published fee policy</Link>.</p>
+      : <>See the <Link className={textLink} to={feePolicy}>published fee policy</Link> for {data.appointment === 'retest' ? 'retests' : data.appointment === 'continuation' ? 'continuations' : 'your appointment'}.{confirmFee && data.appointment === 'initial' && ' Confirm the applicable fee with Ryan in advance.'}</>}</p>
+    <p data-print-all hidden>{serviceId ? <>Standard first attempt: {publishedPrice(serviceId)}.</> : <>First attempt: Initial ASEL {publishedPrice(privateFeeService.asel)}; Initial AMEL {publishedPrice(privateFeeService.amel)}; additional category or class {publishedPrice(privateFeeService.class)}.</>} For retests, continuations or other circumstances, see the <Link className={textLink} to={feePolicy}>published fee policy</Link>.</p>
     <p>{PRACTICAL_TEST_PAYMENT}</p>
   </div>;
 }
