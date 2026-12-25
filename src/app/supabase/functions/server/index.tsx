@@ -2266,18 +2266,24 @@ app.post("/make-server-e4d9f7d7/calendar/create-event", async (c) => {
   }
 });
 
-// Send message from chat box
+// Send a website message from chat or a preparation guide.
 app.post("/make-server-e4d9f7d7/send-message", async (c) => {
   const parseResult = await safeJsonParse(c);
   if (parseResult.error) {
     return c.json({ error: parseResult.error }, parseResult.status);
   }
   
-  const { name, email, message } = parseResult.data;
-  
-  // Validate input
-  if (!name || !email || !message) {
-    return c.json({ error: 'Name, email, and message are required' }, 400);
+  const input = parseResult.data;
+  const feedback = input?.kind === 'preparation-feedback';
+  const name = typeof input?.name === 'string' ? input.name.trim() : '';
+  const email = typeof input?.email === 'string' ? input.email.trim() : '';
+  const message = typeof input?.message === 'string' ? input.message.trim() : '';
+  const replyTo = getApplicantReplyTo(email);
+  if (!message || (!feedback && (!name || !email))) {
+    return c.json({ error: feedback ? 'Feedback is required' : 'Name, email, and message are required' }, 400);
+  }
+  if ((email && !replyTo) || (feedback && (name.length > 100 || message.length > 4000))) {
+    return c.json({ error: 'Please check the email address and message length' }, 400);
   }
   
   // Check if Resend API key is available
@@ -2288,27 +2294,18 @@ app.post("/make-server-e4d9f7d7/send-message", async (c) => {
   
   // Prepare email content to Ryan
   const emailHtml = `
-    <h2>💬 New Message from Website</h2>
-    <p>You have received a new message from <strong>${name}</strong>.</p>
+    <h2>${feedback ? 'Preparation Guide Feedback' : 'New Message from Website'}</h2>
     
     <h3>Contact Information:</h3>
     <p>
-      <strong>Name:</strong> ${name}<br>
-      <strong>Email:</strong> ${email}
+      <strong>Name:</strong> ${escapeHtml(name || 'Not provided')}<br>
+      <strong>Email:</strong> ${escapeHtml(replyTo || 'Not provided')}
     </p>
     
     <h3>Message:</h3>
     <div style="background-color: #f5f5f5; padding: 15px; border-left: 4px solid #10b981; margin: 20px 0;">
-      ${message.replace(/\n/g, '<br>')}
+      ${escapeHtml(message).replace(/\n/g, '<br>')}
     </div>
-    
-    <hr style="margin: 20px 0; border: none; border-top: 2px solid #10b981;">
-    
-    <p><strong>Reply To:</strong> <a href="mailto:${email}">${email}</a></p>
-    
-    <p style="color: #666; font-size: 0.9em;">
-      <em>To reply, simply respond to this email or send a new email to ${email}</em>
-    </p>
   `;
   
   // Send email using Resend API
@@ -2320,9 +2317,9 @@ app.post("/make-server-e4d9f7d7/send-message", async (c) => {
     },
     body: JSON.stringify({
       from: 'DPE Website Contact <noreply@dperyan.com>',
-      reply_to: email,
+      ...(replyTo ? { reply_to: replyTo } : {}),
       to: ['ryangauthierdpe@gmail.com'],
-      subject: `💬 New Message from ${name}`,
+      subject: feedback ? 'Preparation Guide Feedback' : `💬 New Message from ${name.replace(/[\r\n]+/g, ' ')}`,
       html: emailHtml,
     }),
   });
@@ -2334,7 +2331,7 @@ app.post("/make-server-e4d9f7d7/send-message", async (c) => {
     return c.json({ error: 'Failed to send message', details: result }, 500);
   }
   
-  console.log(`Message sent from ${name} (${email}). Email ID: ${result.id}`);
+  console.log(`Website message sent. Email ID: ${result.id}`);
   
   return c.json({ 
     success: true, 

@@ -6,9 +6,14 @@ import { classSought, isAdditional, knowledgeTest } from './private-pilot-applic
 import { fieldClass, useWorkspace } from './preparation-worksheets';
 import { textLink } from './site-ui';
 
+export function pathwaySummary(data: Pick<Progress, 'certificate' | 'airplaneClass' | 'training' | 'appointment'>, certificateLabel: string, showClass: boolean) {
+  return [certificateLabel, showClass && airplaneClasses[classSought(data)], trainingPaths[data.training], appointmentTypes[data.appointment]]
+    .filter(Boolean).join(' · ');
+}
+
 export function pathwayEdition(data: Progress, certificateLabel: string, showClass: boolean) {
-  return [certificateLabel, showClass && airplaneClasses[classSought(data)], trainingPaths[data.training], appointmentTypes[data.appointment],
-    data.date && `Practical test: ${data.date}`].filter(Boolean).join(' · ');
+  const summary = pathwaySummary(data, certificateLabel, showClass);
+  return data.date ? `${summary} · Practical test: ${data.date}` : summary;
 }
 
 const qualifyingExplanation = 'Under § 61.63(b)(4), a rating at the same pilot certificate level in airplane, rotorcraft, powered-lift, weight-shift-control aircraft, powered parachute, or airship qualifies for the knowledge test exception.';

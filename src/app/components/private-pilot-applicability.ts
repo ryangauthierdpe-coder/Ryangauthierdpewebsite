@@ -3,7 +3,8 @@ import type { Progress } from './preparation-progress';
 import { experienceRows, maintenanceRows } from './private-pilot-guide-content';
 
 export const isAdditional = (data: Progress) => data.certificate === 'class' || data.certificate === 'category';
-export const classSought = (data: Progress) => data.certificate === 'asel' || data.certificate === 'amel' ? data.certificate : data.airplaneClass;
+export const classSought = (data: Pick<Progress, 'certificate' | 'airplaneClass'>) =>
+  data.certificate === 'asel' || data.certificate === 'amel' ? data.certificate : data.airplaneClass;
 
 export function knowledgeTest(data: Progress): 'required' | 'exempt' | 'verify' {
   if (data.certificate === 'class' || (data.certificate === 'category' && data.qualifyingRating === 'yes')) return 'exempt';

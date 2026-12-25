@@ -9,7 +9,8 @@ import { appliesTo, pathwayLabels, reviewId, slug, type Block, type GuideSection
 import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 import { PrivatePilotQuickReview, quickCounts } from './private-pilot-review';
 import { activeTags, isGuidance, itemApplies, itemPathwayNote, knowledgeTest, packingDescription, reviewKeys } from './private-pilot-applicability';
-import { ApplicantPathwayControls, knowledgeTestMessage, pathwayEdition, PracticalTestFee, UNSURE_TRAINING_GUIDANCE } from './preparation-pathway-controls';
+import { ApplicantPathwayControls, knowledgeTestMessage, pathwayEdition, pathwaySummary, PracticalTestFee, UNSURE_TRAINING_GUIDANCE } from './preparation-pathway-controls';
+import { PreparationFeedback } from './preparation-feedback';
 
 export type Guide = { rating: Rating; title: string; short: string; acs: string; acsLabel: string; sections: GuideSection[] };
 const privacy = 'Your preparation checklist is private. Information entered here is saved on your device and is not submitted to Ryan. This guide is intended for independent use by applicants and their flight instructors.';
@@ -403,6 +404,8 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
             <p className="mt-4 text-sm">Guide revision: {REVISION}. <Link to="/preparation#meeting-location" className={textLink}>Shared arrival information</Link></p>
           </div>
         </div>
+        <PreparationFeedback key={guide.rating} guideTitle={guide.title} revision={REVISION}
+          pathway={pathwaySummary(data, displayCertificate, isPrivate)} />
       </div>
     </div>
   </WorkspaceContext.Provider>;

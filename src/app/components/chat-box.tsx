@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MessageCircle, X, Send } from 'lucide-react';
-import { projectId, publicAnonKey } from '../utils/supabase/config';
+import { sendWebsiteMessage } from '../utils/send-website-message';
 
 export function ChatBox() {
   const [isOpen, setIsOpen] = useState(false);
@@ -18,21 +18,7 @@ export function ChatBox() {
     setSubmitStatus('idle');
 
     try {
-      const response = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/send-message`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${publicAnonKey}`
-          },
-          body: JSON.stringify(contactForm)
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to send message');
-      }
+      await sendWebsiteMessage(contactForm);
 
       setSubmitStatus('success');
       setContactForm({ name: '', email: '', message: '' });
