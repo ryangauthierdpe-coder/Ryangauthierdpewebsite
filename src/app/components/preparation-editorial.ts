@@ -1,4 +1,5 @@
-import { reviewId, type Block, type GuideSection, type Item } from './preparation-guide-model';
+import { reviewId, type Block, type ExperienceRow, type GuideSection, type Item } from './preparation-guide-model';
+import { faaEndorsementHeading } from './preparation-endorsement-samples';
 
 export const sectionTitles = {
   timeline: 'Preparation Timeline & Logistics',
@@ -19,12 +20,13 @@ const minorWords = new Set('a an and as at but by for from in into nor of on ont
 // For short titles and labels only. Never pass prose or quoted FAA samples.
 export function guideTitleCase(text: string) {
   let first = true;
-  return text.replace(/\([^()]*\)|§§?\s*[^—]*|(?:\b[A-Za-z0-9]+(?:[’'][A-Za-z]+)?\b)|[—/:]/g, (word, offset: number) => {
+  return text.replace(/\bAppendix [A-Z]\b|\([^()]*\)|§§?\s*[^—]*|(?:\b[A-Za-z0-9]+(?:[’'][A-Za-z]+)?\b)|[—/:]/g, (word, offset: number) => {
     if (/^[—/:]$/.test(word)) { if (word === '—' || word === ':') first = true; return word; }
     if (/^\((if|when|optional)\b/i.test(word)) return word.toLowerCase().replace('(when required)', '(if required)');
     if (word.startsWith('§') || word.startsWith('(')) return word;
     const capitalize = first || !minorWords.has(word.toLowerCase()) || !/[a-z0-9]/i.test(text.slice(offset + word.length));
     first = false;
+    if (word.startsWith('Appendix ')) return word;
     if (word === 'pre' && /^-solo\b/i.test(text.slice(offset + word.length))) return 'Pre';
     if (word === 'solo' && /pre-$/i.test(text.slice(0, offset))) return 'Solo';
     if (/[a-z][A-Z]|[A-Z]{2}/.test(word)) return word;
@@ -57,6 +59,11 @@ const sharedLabels: Readonly<Record<string, string>> = {
   'view-limiting device and headset': 'View-Limiting Device and Headset',
   'corrective lenses or other required personal equipment': 'Corrective Lenses or Other Required Personal Equipment (if applicable)',
   '100-hour inspection': '100-Hour Inspection (if applicable)',
+  'elt inspection': 'ELT Inspection (if applicable)',
+  'elt battery replacement or recharge': 'ELT Battery Replacement or Recharge (if applicable)',
+  'transponder inspection': 'ATC Transponder Tests and Inspections (if applicable)',
+  'altimeter/static/altitude reporting system': 'Altimeter System and Altitude Reporting Equipment Tests and Inspections (if applicable)',
+  'vor check': 'VOR Equipment Check for IFR Operations (if applicable)',
   'inoperative equipment': 'Inoperative Equipment (if applicable)',
   'foreign-license documentation, if required': 'Foreign-License Documentation (if required)',
   'aircraft-specific endorsements/pic authorization': 'Aircraft-Specific Endorsements / PIC Authorization (if applicable)',
@@ -82,7 +89,7 @@ export function requirementTitle(label: string) {
 }
 
 export function endorsementTitle(refs: string, title: string) {
-  return `${refs} — ${guideTitleCase(title)}`;
+  return `${refs} — ${guideTitleCase(faaEndorsementHeading(refs) ?? title)}`;
 }
 
 export function sampleLabel(id: string) {
@@ -91,16 +98,21 @@ export function sampleLabel(id: string) {
 
 export function itemTitle([subject, , label = subject, supporting]: Item) {
   const referenceFirst = label.match(/^(A\.\d.*?)\s+—\s+(.+)$/);
-  if (referenceFirst) return endorsementTitle(referenceFirst[1], label === 'A.2 — Knowledge test deficiencies' ? 'Knowledge Test Deficiencies (if applicable)' : referenceFirst[2]);
+  if (referenceFirst) return endorsementTitle(referenceFirst[1], referenceFirst[1] === 'A.72–A.76' ? 'Aircraft-Specific and Operating Endorsements (if applicable)' : referenceFirst[2]);
   const referenceLast = label.match(/^(.+?)\s+—\s+(A\.\d+)$/);
   if (referenceLast) return endorsementTitle(referenceLast[2], referenceLast[1]);
   if (label === 'A.5, A.8, A.11, A.12 and A.13') return endorsementTitle(label, 'Additional Solo and Class B Authorizations');
   const direct = supporting?.flatMap(block => block.kind === 'supplement' && block.endorsement ? [block.endorsement.id] : []);
   if (direct?.length) return endorsementTitle(direct.join(', '), label);
-  if (supporting?.some(block => block.kind === 'supplement' && block.title.startsWith('Aircraft-specific endorsement examples'))) {
-    return endorsementTitle('A.72–A.76', requirementTitle(label));
+  if (supporting?.some(block => block.kind === 'supplement' &&
+    block.blocks.some(child => child.kind === 'supplement' && child.endorsement?.id === 'A.72'))) {
+    return endorsementTitle('A.72–A.76', 'Aircraft-Specific and Operating Endorsements (if applicable)');
   }
   return requirementTitle(label);
+}
+
+export function experienceTitle([subject, , , display]: ExperienceRow) {
+  return display?.title ?? requirementTitle(subject);
 }
 
 // Look up by the original persisted review ID, never by the edited label.

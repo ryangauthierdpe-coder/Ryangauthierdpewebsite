@@ -2,7 +2,7 @@ export type Pathway = 'asel' | 'amel' | 'initial' | 'part141' | 'class' | 'categ
   | 'ir-part61' | 'ir-other-program' | 'ir-knowledge' | 'ir-other-rating' | 'ir-concurrent' | 'ir-standard-pic' | 'ir-device' | 'ir-multiengine'
   | 'cp-initial' | 'cp-knowledge' | 'cp-asel-part61' | 'cp-amel-part61' | 'cp-initial-141' | 'cp-additional-141' | 'cp-other' | 'cp-device' | 'cp-no-instrument';
 export type Item = readonly [subject: string, description?: string, displayLabel?: string, supporting?: Block[]];
-export type ExperienceRow = readonly [subject: string, minimum: string, reference: string];
+export type ExperienceRow = readonly [subject: string, minimum: string, reference: string, display?: { title: string; description: string }];
 export type MaintenanceRow = readonly [subject: string, description: string, reference: string, tracking?: 'date' | 'hours' | 'both'];
 export type Reference = readonly [label: string, href: string];
 export type Aircraft = 'single-engine' | 'multiengine';

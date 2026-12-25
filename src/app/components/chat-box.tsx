@@ -65,7 +65,7 @@ export function ChatBox({ inline = false }: { inline?: boolean }) {
           type="button"
           onClick={() => setIsOpen(true)}
           className={inline ? secondaryLink : 'fixed bottom-6 right-6 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full p-4 shadow-lg transition-all duration-200 hover:scale-110 z-50'}
-          aria-label={inline ? undefined : 'Send message'}
+          aria-label={inline ? undefined : 'Send Message'}
         >
           <MessageCircle aria-hidden="true" size={inline ? 16 : 24} />
           {inline && 'Contact Ryan'}
@@ -86,7 +86,7 @@ export function ChatBox({ inline = false }: { inline?: boolean }) {
               type="button"
               onClick={close}
               className="grid size-11 shrink-0 place-items-center rounded-md hover:bg-emerald-950 focus-visible:outline-2 focus-visible:outline-white"
-              aria-label="Close chat"
+              aria-label="Close Chat"
             >
               <X className="w-5 h-5" />
             </button>

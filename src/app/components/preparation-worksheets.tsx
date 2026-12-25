@@ -3,7 +3,7 @@ import { activeTags } from './private-pilot-applicability';
 import type { Aircraft, ExperienceRow, MaintenanceRow } from './preparation-guide-model';
 import { dateReminder, type Progress } from './preparation-progress';
 import { secondaryLink } from './site-ui';
-import { guideTitleCase, requirementTitle } from './preparation-editorial';
+import { experienceTitle, guideTitleCase, requirementTitle } from './preparation-editorial';
 
 export const fieldClass = 'mt-1 block min-h-11 w-full min-w-0 rounded-md border border-stone-400 bg-white px-3 py-2 text-sm text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800';
 const card = 'min-w-0 rounded-lg border border-stone-200 bg-[#faf9f5] p-3 sm:p-4';
@@ -63,15 +63,21 @@ export function ExperienceAudit({ aircraft, prefix, rows, startIndex = 0, rowInd
     <WorksheetToggle open={open} toggle={() => setOpen(!open)} tableId={tableId} />
     <table id={tableId} role="table" aria-label={`${aircraft} experience worksheet`} className={tableStyle}>
       <thead className="pp-table-head sr-only md:not-sr-only"><tr>{['Reviewed', 'Experience Requirement', 'Minimum', 'Actual (optional)'].map((title, index) => <th scope="col" key={title} data-worksheet-field={index === 3 ? '' : undefined} hidden={index === 3 && !open} className="border-b border-stone-300 py-2 pr-2">{title}</th>)}</tr></thead>
-      <tbody className="block md:table-row-group">{rows.map(([subject, minimum, reference], rowIndex) => {
+      <tbody className="block md:table-row-group">{rows.map((row, rowIndex) => {
+      const [, minimum, reference, display] = row;
+      const title = experienceTitle(row);
       const index = rowIndices?.[rowIndex] ?? startIndex + rowIndex;
       const id = `${prefix}.${index}`;
       const guidance = renderGuidance?.(index);
       return <Fragment key={id}><tr role="row" className={rowStyle}>
-        <td role="cell" className="row-span-3 align-top"><StatusControl id={id} label={requirementTitle(subject)} /></td>
-        <th role="rowheader" scope="row" className={cellStyle}><label htmlFor={`review-${id}`} className="cursor-pointer font-semibold text-slate-950">{requirementTitle(subject)}</label><span className="block font-normal text-slate-700">§ {reference}</span></th>
+        <td role="cell" className="row-span-3 align-top"><StatusControl id={id} label={title} /></td>
+        <th role="rowheader" scope="row" className={`${cellStyle} font-normal`}>
+          <label htmlFor={`review-${id}`} className="cursor-pointer font-semibold text-slate-950">{title}</label>
+          {display && <p>{display.description}</p>}
+          <span className="block text-slate-700">§ {reference}</span>
+        </th>
         <td role="cell" className={`${cellStyle} font-semibold tabular-nums text-slate-950 md:w-28`}><span data-print-exclude className="font-normal md:hidden">Minimum: </span>{minimum}</td>
-        <td data-worksheet-field hidden={!open} role="cell" className={`${cellStyle} md:w-28`}><Field id={`${id}.actual`} label="Actual (optional)" context={subject} type="number" compact /></td>
+        <td data-worksheet-field hidden={!open} role="cell" className={`${cellStyle} md:w-28`}><Field id={`${id}.actual`} label="Actual (optional)" context={title} type="number" compact /></td>
       </tr>{guidance && <tr data-worksheet-guidance role="row" className="block border-b border-stone-200 md:table-row">
         <td role="cell" colSpan={open ? 4 : 3} className="block min-w-0 pb-3 pt-1 md:table-cell">
           <div className="space-y-2">{guidance}</div>
@@ -175,7 +181,7 @@ export function MaintenanceTools({ rows }: { rows: MaintenanceRow[] }) {
       const hasDateReminder = data.fields[`${id}.last`] && (intervalMonths[index] || index === 7);
       if (!result && !hasDateReminder) return null;
       return <div data-result key={subject}>
-        <p><strong className="text-slate-950">{subject}</strong></p>
+        <p><strong className="text-slate-950">{requirementTitle(subject)}</strong></p>
         {Boolean(hasDateReminder) && <p data-result className="my-2">
           {index === 7 ? `VOR check: ${dateReminder(data.fields[`${id}.last`], data.date, 30, 'days')}` :
             dateReminder(data.fields[`${id}.last`], data.date, intervalMonths[index], 'expiry')}

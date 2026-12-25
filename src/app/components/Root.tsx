@@ -100,7 +100,7 @@ export function Root() {
   return (
     <div className="min-h-screen bg-white">
       <AnalyticsTracker />
-      <a href="#main-content" className="sr-only z-[60] rounded bg-white px-4 py-3 text-slate-950 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
+      <a href="#main-content" className="sr-only z-[60] rounded bg-white px-4 py-3 text-slate-950 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to Content</a>
       <nav aria-label="Main navigation" className="sticky top-0 z-40 border-b border-white/10 bg-[#0f2034] text-white" onKeyDown={event => {
         if (event.key === 'Escape' && (resourcesOpen || isMenuOpen)) {
           document.getElementById(resourcesOpen ? 'resources-trigger' : 'mobile-menu-trigger')?.focus();
@@ -123,7 +123,7 @@ export function Root() {
           </div>
           <div className="flex shrink-0 gap-1 lg:hidden">
             <Link className="grid size-11 place-items-center rounded-md bg-emerald-800 hover:bg-emerald-950" to="/schedule" onClick={handleNavigation} aria-label={APPOINTMENT_LABELS.availability}><CalendarCheck size={21} aria-hidden="true" /></Link>
-            <button id="mobile-menu-trigger" type="button" aria-expanded={isMenuOpen} aria-controls="mobile-navigation" aria-label={isMenuOpen ? 'Close menu' : 'Open menu'} onClick={() => setIsMenuOpen(!isMenuOpen)} className="grid size-11 place-items-center rounded-md hover:bg-white/10">{isMenuOpen ? <X size={22} /> : <Menu size={22} />}</button>
+            <button id="mobile-menu-trigger" type="button" aria-expanded={isMenuOpen} aria-controls="mobile-navigation" aria-label={isMenuOpen ? 'Close Menu' : 'Open Menu'} onClick={() => setIsMenuOpen(!isMenuOpen)} className="grid size-11 place-items-center rounded-md hover:bg-white/10">{isMenuOpen ? <X size={22} /> : <Menu size={22} />}</button>
           </div>
         </div>
         {isMenuOpen && <div id="mobile-navigation" className={`${siteWidth} max-h-[calc(100dvh-4rem)] space-y-1 overflow-y-auto border-t border-white/15 py-3 lg:hidden`}>
@@ -147,9 +147,9 @@ export function Root() {
 
       <footer className="border-t border-white/10 bg-[#0f2034] text-slate-200">
         <div className={`${siteWidth} grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]`}>
-          <div><p className="font-display text-xl text-white">{SITE_NAME}</p><p className="mt-3 text-sm leading-relaxed">FAA Designated Pilot Examiner · {EXAMINER.fsdo}<br />Office: {EXAMINER.officeAddress}</p><Link to="/preparation#meeting-location" onClick={handleNavigation} className="inline-flex min-h-11 items-center text-sm underline">Practical test meeting location</Link></div>
+          <div><p className="font-display text-xl text-white">{SITE_NAME}</p><p className="mt-3 text-sm leading-relaxed">FAA Designated Pilot Examiner · {EXAMINER.fsdo}<br />Office: {EXAMINER.officeAddress}</p><Link to="/preparation#meeting-location" onClick={handleNavigation} className="inline-flex min-h-11 items-center text-sm underline">Practical Test Meeting Location</Link></div>
           <div><p className="font-semibold text-white">Contact</p><a href={EXAMINER.phoneHref} className="flex min-h-11 items-center text-sm underline">{EXAMINER.phone}</a><a href={examinerEmail()} className="flex min-h-11 items-center break-all text-sm underline">{EXAMINER.email}</a></div>
-          <nav aria-label="Footer navigation"><p className="font-semibold text-white">Plan your appointment</p><div className="grid grid-cols-2 gap-x-3">{[[APPOINTMENT_LABELS.availability,'/schedule'],['Services','/#services-section'],['Preparation','/preparation'],...resourceLinks].map(([label,path]) => <Link to={path} onClick={handleNavigation} key={path} className="flex min-h-11 items-center text-sm underline">{label}</Link>)}</div></nav>
+          <nav aria-label="Footer navigation"><p className="font-semibold text-white">Plan Your Appointment</p><div className="grid grid-cols-2 gap-x-3">{[[APPOINTMENT_LABELS.availability,'/schedule'],['Services','/#services-section'],['Preparation','/preparation'],...resourceLinks].map(([label,path]) => <Link to={path} onClick={handleNavigation} key={path} className="flex min-h-11 items-center text-sm underline">{label}</Link>)}</div></nav>
         </div>
         <p className={`${siteWidth} border-t border-white/15 py-4 text-sm text-slate-300`}>© 2026 Ryan Gauthier, DPE. All rights reserved.</p>
       </footer>

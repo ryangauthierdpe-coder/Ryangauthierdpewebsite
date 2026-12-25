@@ -45,7 +45,7 @@ export function AdminServiceChecklist({ checklist, fee, serviceId }: { checklist
     setPrintError(false);
     printFrame.current?.remove();
     const frame = document.createElement('iframe');
-    frame.title = `${checklist.title} printable checklist`;
+    frame.title = `${checklist.title} Printable Checklist`;
     frame.tabIndex = -1;
     frame.setAttribute('aria-hidden', 'true');
     frame.style.cssText = 'position:fixed;left:-2px;top:0;width:1px;height:1px;border:0';
@@ -112,7 +112,7 @@ export function AdminServiceChecklist({ checklist, fee, serviceId }: { checklist
       </ol>
       {checklist.closing?.map((part, index) => <ChecklistPart key={index} part={part} />)}
       <div className="border-t border-stone-200 pt-3">
-        <h4 className="text-base font-semibold text-slate-950">FAA references</h4>
+        <h4 className="text-base font-semibold text-slate-950">FAA References</h4>
         <ul className="flex flex-wrap gap-x-4">{checklist.references.map(reference => <li key={reference.href}><a className={textLink} href={reference.href}>{reference.label}</a></li>)}</ul>
       </div>
     </div>

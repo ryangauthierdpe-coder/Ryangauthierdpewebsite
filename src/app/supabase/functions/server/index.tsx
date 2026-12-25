@@ -6,6 +6,7 @@ import { getGoogleAccessToken } from "./google-auth.tsx";
 import { BAE_SERVICES, getBaeService } from "./bae-services.ts";
 import { APPOINTMENT_FORMAT, appointmentOptions, availableSlots, bookingDays, bookingRange, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, isDate, RT_REQUIREMENTS } from "./scheduling.ts";
 import { combinedBusy, confirmationProblem } from "./live-availability.ts";
+import { applicantPreparationEmail } from "./applicant-resources.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const BOOKING_REPLY_TO = 'RyanGauthierDPE@gmail.com';
@@ -495,6 +496,7 @@ app.post("/make-server-e4d9f7d7/bookings", async (c) => {
 
         <h3>⚠️ IMPORTANT - NEXT STEPS:</h3>
         <p><strong>Please watch for a confirmation email from Ryan Gauthier, DPE.</strong></p>
+        ${applicantPreparationEmail(booking)}
 
         <p>There are several scheduling factors to consider before final confirmation is provided. <strong>Please do not make any travel or logistical arrangements until you have received written confirmation via email that your ${baeService ? 'appointment' : 'practical test'} has been officially scheduled.</strong></p>
 
@@ -989,12 +991,12 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
 
           ${arrivalInstructionsHtml}
 
-          ${!isAdmin ? `
           <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
 
-          <h3>WHAT TO PREPARE:</h3>
-          <p>Please visit <a href="http://www.DPERyan.com">www.DPERyan.com</a> and navigate to the Preparation page for important information to ensure you are fully prepared for your Practical Test.</p>
+          <h3>Preparation Resources</h3>
+          ${applicantPreparationEmail(updatedBooking)}
 
+          ${!isAdmin ? `
           <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
 
           <h3>WEATHER:</h3>
@@ -1546,8 +1548,8 @@ app.put("/make-server-e4d9f7d7/bookings/:id", async (c) => {
           
           <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
           
-          <h3>WHAT TO PREPARE:</h3>
-          <p>Please visit <a href="http://www.DPERyan.com">www.DPERyan.com</a> and navigate to the Preparation page for important information to ensure you are fully prepared for your Practical Test.</p>
+          <h3>Preparation Resources</h3>
+          ${applicantPreparationEmail(updatedBooking)}
           
           <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
           
@@ -1831,8 +1833,8 @@ app.post("/make-server-e4d9f7d7/bookings/:id/send-reminder", async (c) => {
       
       <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
       
-      <h3>WHAT TO PREPARE:</h3>
-      <p>Please visit <a href="http://www.DPERyan.com">www.DPERyan.com</a> and navigate to the Preparation page for important information to ensure you are fully prepared for your Practical Test.</p>
+      <h3>Preparation Resources</h3>
+      ${applicantPreparationEmail(booking)}
       
       <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
       
@@ -2533,8 +2535,8 @@ app.put("/make-server-e4d9f7d7/bookings/:id/update-full", async (c) => {
           
           <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
           
-          <h3>WHAT TO PREPARE:</h3>
-          <p>Please visit <a href="http://www.DPERyan.com\">www.DPERyan.com</a> and navigate to the Preparation page for important information to ensure you are fully prepared for your Practical Test.</p>
+          <h3>Preparation Resources</h3>
+          ${applicantPreparationEmail(updatedBooking)}
           
           <hr style="border: none; border-top: 2px solid #10b981; margin: 20px 0;">
           

@@ -1,6 +1,7 @@
-import { CFR_SECTION, COMMERCIAL_ACS, ENDORSEMENTS_AC, IACRA, PART_61 } from '../official-references';
+import { CFR_SECTION, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, IACRA, PART_61 } from '../official-references';
 import { BOOKING_POLICIES } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
+import { digestTopic } from '../applicant-links';
 import type { Block, ExperienceRow, Group, GuideSection, Item, Pathway, Reference } from './preparation-guide-model';
 import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING, PREPARATION_PRIVACY, PREPARATION_SCOPE, TRAINING_LOG_GUIDANCE } from './preparation-shared';
 import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
@@ -8,7 +9,7 @@ import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample
 export const commercialTitle = 'Commercial Pilot — Airplane Preparation Guide';
 export const commercialIntro = PREPARATION_PRIVACY;
 export const commercialScope = PREPARATION_SCOPE;
-export const commercialAcsLabel = 'Commercial Pilot for Airplane Category ACS (FAA-S-ACS-7B)';
+export const commercialAcsLabel = COMMERCIAL_ACS_TITLE;
 export const commercialContact = examinerEmail();
 export const commercialServices = { asel: 'cp-initial-asel', amel: 'cp-initial-amel', additional: 'cp-added-class' };
 
@@ -76,13 +77,13 @@ function classGuidance(subpart: 'a' | 'b'): NonNullable<Extract<Block, { kind: '
 // training and flights have separate worksheet prefixes.
 export const commercialTotals: ExperienceRow[] = [
   ['Total flight time as a pilot', '250 hours', '61.129(a)/(b)'],
-  ['Powered aircraft time, including at least 50 hours in airplanes', '100 hours', '61.129(a)/(b)(1)'],
-  ['PIC time, including at least 50 hours in airplanes', '100 hours', '61.129(a)/(b)(2)'],
-  ['PIC cross-country time, including at least 10 hours in airplanes', '50 hours', '61.129(a)/(b)(2)(ii)'],
+  ['Powered aircraft time, including at least 50 hours in airplanes', '100 hours', '61.129(a)/(b)(1)', { title: 'Flight Time in Powered Aircraft', description: 'Include at least 50 hours in airplanes.' }],
+  ['PIC time, including at least 50 hours in airplanes', '100 hours', '61.129(a)/(b)(2)', { title: 'PIC Flight Time', description: 'Include at least 50 hours in airplanes.' }],
+  ['PIC cross-country time, including at least 10 hours in airplanes', '50 hours', '61.129(a)/(b)(2)(ii)', { title: 'PIC Cross-Country Flight Time', description: 'Include at least 10 hours in airplanes.' }],
 ];
 function classRows(aircraft: 'single-engine' | 'multiengine', subpart: 'a' | 'b'): ExperienceRow[] {
   const ref = `61.129(${subpart})`;
-  return [
+  const rows: ExperienceRow[] = [
     [`Flight training received in the applicable ${aircraft} areas of operation`, '20 hours', `${ref}(3)`],
     ['Commercial instrument training', '10 hours', `${ref}(3)(i)`],
     [subpart === 'a' ? 'Flight training received in a complex, turbine-powered or qualifying technically advanced airplane, or a combination, appropriate to the land rating' :
@@ -94,6 +95,19 @@ function classRows(aircraft: 'single-engine' | 'multiengine', subpart: 'a' | 'b'
     [`Qualifying ${aircraft} cross-country with at least three landing points and one at least 250 NM straight-line from the original departure point (Hawaii exception: longest segment at least 150 NM straight-line)`, '300 NM total', `${ref}(4)(i)`],
     [`Night VFR in a ${aircraft} airplane with 10 takeoffs and 10 landings, each landing involving a traffic pattern, at an airport with an operating control tower`, '5 hours', `${ref}(4)(ii)`],
   ];
+  const display: Partial<Record<number, NonNullable<ExperienceRow[3]>>> = {
+    0: { title: 'Flight Training Received', description: `Receive this training in the applicable ${aircraft} areas of operation.` },
+    2: subpart === 'a'
+      ? { title: 'Complex, Turbine-Powered, or Technically Advanced Airplane Training', description: 'Receive flight training in a complex, turbine-powered, or qualifying technically advanced airplane, or a combination, appropriate to the land rating.' }
+      : { title: 'Multiengine Complex or Turbine-Powered Airplane Training', description: 'Receive flight training in a multiengine complex or turbine-powered airplane.' },
+    3: { title: 'Daytime Cross-Country Flight Training', description: `Receive this training in a ${aircraft} airplane, more than 100 NM straight-line from the original departure point.` },
+    4: { title: 'Nighttime Cross-Country Flight Training', description: `Receive this training in a ${aircraft} airplane, more than 100 NM straight-line from the original departure point.` },
+    5: { title: 'Practical Test Preparation Flight Training', description: `Receive this training in a ${aircraft} airplane within the preceding two calendar months from the month of the test.` },
+    6: { title: 'Solo Flight or Performing the Duties of PIC', description: `Log the time in a ${aircraft} airplane, either solo or while performing the duties of PIC with an authorized instructor aboard.` },
+    7: { title: 'Qualifying Cross-Country Flight', description: `Complete the flight in a ${aircraft} airplane with at least three landing points, one at least 250 NM straight-line from the original departure point. In Hawaii, the longest segment must be at least 150 NM straight-line.` },
+    8: { title: 'Night VFR Flight', description: `In a ${aircraft} airplane, make 10 takeoffs and 10 landings at an airport with an operating control tower. Each landing must involve a flight in the traffic pattern.` },
+  };
+  return rows.map(([subject, minimum, reference], index) => [subject, minimum, reference, display[index]]);
 }
 export const commercialAselRows = classRows('single-engine', 'a');
 export const commercialAmelRows = classRows('multiengine', 'b');
@@ -217,7 +231,8 @@ export const commercialSections: GuideSection[] = [
       ['Airworthiness certificate and registration', 'Verify that the certificates are appropriate, current as applicable, and available or displayed as required.'],
       ['POH/AFM and current loading data', 'Verify current aircraft empty weight, moment/CG, equipment list, operating limitations, placards and applicable supplements.'],
     ), text('Use signed maintenance records. Verify operationally applicable inspections, including § 91.411 only when operating under IFR in controlled airspace, and the VOR check if using VOR equipment under IFR. Worksheet entries are optional.'),
-    { kind: 'maintenance' }, links(rule('61.45'), rule('91.205'), rule('91.213'), rule('91.409'), rule('91.411'), rule('91.413'))),
+    { kind: 'maintenance' }, links(rule('61.45'), rule('91.205'), rule('91.213'), rule('91.409'), rule('91.411'), rule('91.413'),
+      ['Debrief Digest: Establish Airworthiness from the Actual Records', digestTopic('maintenance-records-and-airworthiness-directives')])),
     when('multiengine', 'Multiengine airplane and instrument privileges', checks(
       ['Multiengine aircraft configuration and performance data', 'Verify published VMC, applicable limitations, and engine-inoperative performance data. An airplane without manufacturer-published VMC may result in a Limited to Center Thrust limitation; coordinate equipment and limitations with Ryan before the test.'],
     ), details('Instrument privileges in a multiengine airplane',
@@ -230,7 +245,8 @@ export const commercialSections: GuideSection[] = [
       ['Weather, NOTAMs and restrictions', 'Prepare weather, runway and airspace information appropriate to the scenario.'],
       ['Scenario loading and performance', 'Use the assigned occupants, baggage and conditions to calculate weight and balance and applicable takeoff, landing and aircraft performance.'],
     )),
-    group('Actual practical test flight', checks(['Actual practical test flight calculations', PRACTICAL_TEST_FLIGHT_PLANNING]), links(rule('61.47'), rule('91.103'))),
+    group('Actual practical test flight', checks(['Actual practical test flight calculations', PRACTICAL_TEST_FLIGHT_PLANNING]), links(rule('61.47'), rule('91.103'),
+      ['Debrief Digest: Check Electronic Planning and Weight-and-Balance Inputs', digestTopic('oral-and-ground-private-pilot-navigation')])),
   ] },
   { id: 'retest', short: 'Retest', title: 'Retest Following Disapproval', only: ['retest'], groups: [
     group(undefined, checks(

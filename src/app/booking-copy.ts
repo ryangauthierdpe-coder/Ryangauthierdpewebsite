@@ -1,4 +1,5 @@
 export const BOOKING_POLICIES = '/faq#booking-policies';
+export const RETEST_FEES_HEADING = 'Retest Fees and Continuations';
 
 export const APPOINTMENT_LABELS = {
   availability: 'Check Availability',

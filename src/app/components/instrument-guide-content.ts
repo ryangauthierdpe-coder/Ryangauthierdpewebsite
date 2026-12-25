@@ -1,6 +1,7 @@
-import { CFR_SECTION, ENDORSEMENTS_AC, IACRA, INSTRUMENT_ACS, PART_61 } from '../official-references';
+import { CFR_SECTION, ENDORSEMENTS_AC, IACRA, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PART_61 } from '../official-references';
 import { BOOKING_POLICIES } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
+import { digestTopic } from '../applicant-links';
 import type { Block, ExperienceRow, Group, GuideSection, Item, Pathway, Reference } from './preparation-guide-model';
 import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING, PREPARATION_PRIVACY, PREPARATION_SCOPE, TRAINING_LOG_GUIDANCE } from './preparation-shared';
 import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
@@ -8,7 +9,7 @@ import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample
 export const instrumentTitle = 'Instrument Rating — Airplane Preparation Guide';
 export const instrumentIntro = PREPARATION_PRIVACY;
 export const instrumentScope = PREPARATION_SCOPE;
-export const instrumentAcsLabel = 'Instrument Rating – Airplane ACS (FAA-S-ACS-8C)';
+export const instrumentAcsLabel = INSTRUMENT_ACS_TITLE;
 export const instrumentServiceId = 'ir-airplane';
 export const instrumentContact = examinerEmail();
 const checks = (...items: Item[]): Block => ({ kind: 'checks', items });
@@ -29,12 +30,12 @@ const creditWindow = 'For credit for a previously passed area of operation, § 6
 const rows = (values: ExperienceRow[], rowRange?: readonly [number, number?]): Block => ({ kind: 'experience-rows', rows: values, rowRange });
 export const standardPic: ExperienceRow[] = [
   ['PIC cross-country experience', '50 hours', '61.65(d)(1)'],
-  ['PIC cross-country in airplanes (included in the 50 hours)', '10 hours', '61.65(d)(1)'],
+  ['PIC cross-country in airplanes (included in the 50 hours)', '10 hours', '61.65(d)(1)', { title: 'PIC Cross-Country Flight Time in Airplanes', description: 'These hours are included in the 50-hour PIC cross-country total.' }],
 ];
 export const instrumentTime: ExperienceRow[] = [
-  ['Actual or simulated instrument experience in the required areas of operation', '40 hours', '61.65(d)(2)'],
-  ['Instrument training received from an authorized instructor who holds an instrument-airplane instructor rating (included in the 40 hours)', '15 hours', '61.65(d)(2)'],
-  ['Recent instrument flight training (dual received) in an appropriate airplane with an authorized instructor, within two calendar months before the test (included in the 40 hours)', '3 hours', '61.65(d)(2)(i)'],
+  ['Actual or simulated instrument experience in the required areas of operation', '40 hours', '61.65(d)(2)', { title: 'Actual or Simulated Instrument Time', description: 'Log this time in the required areas of operation.' }],
+  ['Instrument training received from an authorized instructor who holds an instrument-airplane instructor rating (included in the 40 hours)', '15 hours', '61.65(d)(2)', { title: 'Instrument Training Received', description: 'Receive this training from an authorized instructor who holds an instrument-airplane instructor rating. These hours are included in the 40-hour instrument total.' }],
+  ['Recent instrument flight training (dual received) in an appropriate airplane with an authorized instructor, within two calendar months before the test (included in the 40 hours)', '3 hours', '61.65(d)(2)(i)', { title: 'Instrument Flight Training for the Practical Test', description: 'Receive this training in an appropriate airplane with an authorized instructor within two calendar months before the test. These hours are included in the 40-hour instrument total.' }],
 ];
 export const appendixCCrossCountry = [
   'At least 250 nautical miles along airways or ATC-directed routing.',
@@ -154,7 +155,7 @@ export const instrumentSections: GuideSection[] = [
       text('If the aircraft has an installed IFR-approved RNAV or RNP system, the ACS requires an approach using that system. Check that the approval, operating limitations and available procedures support its use. A portable EFB is not a substitute for approved aircraft navigation equipment.'),
       text('Check that the installed equipment and available procedures can support a qualifying precision approach to a decision altitude using approved lateral and vertical guidance. Confirm with Ryan if you are unsure whether a particular procedure qualifies.'),
       text('The ACS calls for a nonprecision approach using backup or partial-panel instrumentation or navigation displays to represent a realistic failure for the installed avionics. Confirm that the aircraft configuration can accommodate the simulation safely; do not disable required equipment to prepare for the test.'),
-      links(acs, rule('61.45'))), links(contact)),
+      links(acs, rule('61.45'))), links(contact, ['Debrief Digest: GPS & Navigation Systems', digestTopic('oral-and-ground-instrument-rating-gps-navigation-systems')])),
     when('ir-multiengine', 'Multiengine test aircraft', checks(
       ['Multiengine test suitability and published VMC', 'Confirm suitability for applicable multiengine instrument tasks. The ACS requires a multiengine airplane with a published VMC unless the airman’s certificate has a center-thrust limitation.'],
       ['Multiengine operating and performance data', 'Have applicable aircraft-specific limitations and performance information, including relevant engine-inoperative data, available.'],
@@ -169,7 +170,7 @@ export const instrumentSections: GuideSection[] = [
       ['IFR fuel planning', 'Account for applicable § 91.167 fuel requirements.'],
       ['Scenario weight and balance', 'Use the assigned occupants and baggage, and appropriate aircraft data.'],
       ['Scenario takeoff, landing and performance calculations', 'Use the applicable POH/AFM and scenario conditions.'],
-    )),
+    ), links(['Debrief Digest: Icing Forecasts and Runway Visual Range', digestTopic('oral-and-ground-instrument-rating-weather')])),
     group('Actual practical test flight', checks(
       ['Actual practical test flight calculations', PRACTICAL_TEST_FLIGHT_PLANNING],
     ), links(rule('91.167'), rule('91.169'), rule('61.47'))),

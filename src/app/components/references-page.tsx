@@ -1,15 +1,24 @@
 import { PageHeading, readingWidth, ResourceLinks, textLink } from './site-ui';
 import { ExternalLink, AlertCircle } from 'lucide-react';
-import { ACS_DIRECTORY, COMMERCIAL_ACS, ENDORSEMENTS_AC, FAA_DESIGNEE_LOCATOR, FAA_HANDBOOKS, IACRA, INSTRUMENT_ACS, PART_61, PRIVATE_ACS } from '../official-references';
+import { Link } from 'react-router';
+import { referenceCategories, referenceCategory } from '../applicant-links';
+import { ACS_DIRECTORY, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, FAA_DESIGNEE_LOCATOR, FAA_HANDBOOKS, IACRA, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PART_61, PRIVATE_ACS, PRIVATE_ACS_TITLE } from '../official-references';
 
 export function ReferencesPage() {
   return (
     <div className="bg-[#faf9f5] min-h-screen">
-      <PageHeading eyebrow="Applicant resources" title="FAA References" description="Official standards, handbooks, regulations, and tools for practical test preparation." />
+      <PageHeading eyebrow="Applicant Resources" title="FAA References" description="Official standards, handbooks, regulations, and tools for practical test preparation." />
       <div className={`${readingWidth} py-7 sm:py-10`}>
+        <nav aria-label="Reference Library categories" className="mb-4 flex flex-wrap gap-x-5">
+          <Link className={textLink} to={referenceCategory('tools')}>FAA Tools & IACRA</Link>
+          <Link className={textLink} to={referenceCategory('standards')}>Standards & Regulations</Link>
+          <Link className={textLink} to={referenceCategory('weather')}>Weather Resources</Link>
+          <Link className={textLink} to={referenceCategory('navigation')}>Charts & Navigation</Link>
+          <Link className={textLink} to={referenceCategory('additional')}>Additional Resources</Link>
+        </nav>
         <div className="space-y-6 [&_a]:min-h-11 [&_a]:gap-2 [&_a]:text-emerald-800 [&_a]:underline [&_a]:underline-offset-4 [&_a_svg]:shrink-0 [&_h2]:font-display [&_h2]:text-slate-950 [&_section]:border-t [&_section]:border-stone-200 [&_section]:pt-5">
           {/* FAA Resources */}
-          <section>
+          <section id={referenceCategories.tools} className="scroll-mt-24">
             <h2 className="text-2xl font-semibold mb-4 text-emerald-700">FAA Resources</h2>
             <ul className="space-y-3">
               <li>
@@ -60,8 +69,8 @@ export function ReferencesPage() {
           </section>
 
           {/* Required Documents */}
-          <section>
-            <h2 className="text-2xl font-semibold mb-4 text-emerald-700">Certification standards and regulations</h2>
+          <section id={referenceCategories.standards} className="scroll-mt-24">
+            <h2 className="text-2xl font-semibold mb-4 text-emerald-700">Certification Standards and Regulations</h2>
             <p className="text-gray-700 mb-4">
               Review the following documents before your checkride:
             </p>
@@ -75,7 +84,7 @@ export function ReferencesPage() {
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
                 >
                   <ExternalLink className="w-4 h-4 mr-2" />
-                  Private Pilot - Airplane ACS (FAA-S-ACS-6C)
+                  {PRIVATE_ACS_TITLE}
                 </a>
               </li>
               <li>
@@ -86,7 +95,7 @@ export function ReferencesPage() {
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
                 >
                   <ExternalLink className="w-4 h-4 mr-2" />
-                  Instrument Rating - Airplane ACS (FAA-S-ACS-8C)
+                  {INSTRUMENT_ACS_TITLE}
                 </a>
               </li>
               <li>
@@ -97,7 +106,7 @@ export function ReferencesPage() {
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
                 >
                   <ExternalLink className="w-4 h-4 mr-2" />
-                  Commercial Pilot - Airplane ACS (FAA-S-ACS-7B)
+                  {COMMERCIAL_ACS_TITLE}
                 </a>
               </li>
               <li>
@@ -130,7 +139,7 @@ export function ReferencesPage() {
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
                 >
                   <ExternalLink className="w-4 h-4 mr-2" />
-                  Instrument Flying Handbook (FAA aviation handbook directory)
+                  Instrument Flying Handbook (FAA Aviation Handbook Directory)
                 </a>
               </li>
               <li>
@@ -163,14 +172,14 @@ export function ReferencesPage() {
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
                 >
                   <ExternalLink className="w-4 h-4 mr-2" />
-                  AC 61-65K - Certification and Endorsements
+                  AC 61-65K — Certification: Pilots and Flight and Ground Instructors
                 </a>
               </li>
             </ul>
           </section>
 
           {/* Weather Resources */}
-          <section>
+          <section id={referenceCategories.weather} className="scroll-mt-24">
             <h2 className="text-2xl font-semibold mb-4 text-emerald-700">Weather Resources</h2>
             <ul className="space-y-3">
               <li>
@@ -210,7 +219,7 @@ export function ReferencesPage() {
           </section>
 
           {/* Charts & Navigation */}
-          <section>
+          <section id={referenceCategories.navigation} className="scroll-mt-24">
             <h2 className="text-2xl font-semibold mb-4 text-emerald-700">Charts & Navigation</h2>
             <ul className="space-y-3">
               <li>
@@ -250,7 +259,7 @@ export function ReferencesPage() {
           </section>
 
           {/* Additional Resources */}
-          <section>
+          <section id={referenceCategories.additional} className="scroll-mt-24">
             <h2 className="text-2xl font-semibold mb-4 text-emerald-700">Additional Resources</h2>
             <ul className="space-y-3">
               <li>

@@ -81,6 +81,7 @@ function load(file) {
 }
 
 const { appointmentOptions, availableSlots, bookingDays, bookingRange, easternDate, easternTime, hasOpenTime, overlaps, getService, SERVICE_GROUPS } = load('scheduling.ts');
+const { applicantResource } = load('applicant-resources.ts');
 assert.equal(easternDate(new Date('2026-08-04T03:30:00Z')), '2026-08-03');
 assert.equal(bookingRange('2026-07-06', '9:00 AM - 3:00 PM').start, '2026-07-06T13:00:00.000Z');
 assert.equal(bookingRange('2026-12-07', '9:00 AM - 3:00 PM').start, '2026-12-07T14:00:00.000Z');
@@ -101,6 +102,17 @@ for (const { items } of SERVICE_GROUPS) {
     assert.equal(appointmentOptions(id), rtServices.has(id) ? 'In Person / RT Available' : 'In Person', id);
   }
 }
+for (const [index, suffix] of ['private-pilot', 'instrument', 'commercial'].entries()) {
+  for (const { id } of SERVICE_GROUPS[index].items) {
+    assert.equal(applicantResource(id).href, `/preparation/${suffix}`, id);
+    for (const { id: followUp } of SERVICE_GROUPS[3].items) {
+      assert.equal(applicantResource(followUp, id).href, `/preparation/${suffix}`, followUp);
+      assert.equal(applicantResource(followUp).href, '/preparation', followUp);
+    }
+  }
+}
+for (const { id } of SERVICE_GROUPS[4].items) assert.equal(applicantResource(id).href, `/#service-${id}`, id);
+assert.equal(applicantResource('unknown').href, '/preparation');
 
 load('index.tsx');
 const request = (method, route, data, token = 'anon') => handler(new Request(`http://localhost/make-server-e4d9f7d7${route}`, {
@@ -109,6 +121,8 @@ const request = (method, route, data, token = 'anon') => handler(new Request(`ht
 const [day1, day2, day3, day4] = bookingDays();
 const fixture = { name: 'Synthetic Applicant', email: 'applicant@example.test', phone: '555-0102', selectedDate: day2, selectedTime: '9:00 AM - 10:00 AM', serviceType: 'soe' };
 const last = () => [...records.entries()].at(-1);
+const applicantMail = subject => sent.findLast(mail => mail.to.includes(fixture.email) && mail.subject.startsWith(subject));
+const preparationHref = path => `href="https://dperyan.com${path}"`;
 
 (async () => {
   const inaccessible = await request('GET', '/bookings');
@@ -141,6 +155,7 @@ const last = () => [...records.entries()].at(-1);
   assert.equal((await request('GET', `/bookings/${remoteId}`)).status, 401);
   assert.equal((await request('GET', `/bookings/${remoteId}`, undefined, 'admin')).status, 200);
   assert.ok(sent.find(mail => mail.reply_to === 'RyanGauthierDPE@gmail.com' && mail.html.includes('Synthetic office notice')));
+  assert.ok(applicantMail('Appointment Request Received').html.includes(preparationHref('/#service-soe')));
   assert.equal((await request('POST', '/bookings', fixture)).status, 200);
   const [secondId] = last();
   assert.equal((await request('PUT', `/bookings/${remoteId}`, { status: 'confirmed', sendEmail: false })).status, 401);
@@ -159,6 +174,7 @@ const last = () => [...records.entries()].at(-1);
   const followUp = { ...fixture, serviceType: 'continuation', selectedDate: day3, originalTestDate: '2026-01-01', retestCertificationType: 'ir-airplane', portionsRemaining: 'Flight', iacraFtn: 'fixture-ftn', aircraftMakeModel: 'Test Aircraft' };
   assert.equal((await request('POST', '/bookings', { ...followUp, portionsRemaining: '' })).status, 400);
   assert.equal((await request('POST', '/bookings', followUp)).status, 200);
+  assert.ok(applicantMail('Appointment Request Received').html.includes(preparationHref('/preparation/instrument')));
   const [followId, follow] = last();
   assert.equal(follow.selectedTime, 'Time to be arranged');
   assert.equal(follow.examFee, undefined);
@@ -167,7 +183,11 @@ const last = () => [...records.entries()].at(-1);
   const exact = bookingRange(day3, '10:00 AM - 11:15 AM');
   const fmt = value => value.replace(/[-:]|\.\d{3}/g, '');
   assert.ok(sent.some(mail => mail.subject.startsWith('Appointment Confirmed') && mail.html.includes(`dates=${fmt(exact.start)}/${fmt(exact.end)}`)));
-  assert.equal((await request('PUT', `/bookings/${remoteId}`, { selectedTime: '9:15 AM - 10:15 AM', sendEmail: false }, 'admin')).status, 200);
+  assert.ok(applicantMail('Appointment Confirmed').html.includes(preparationHref('/preparation/instrument')));
+  assert.equal((await request('POST', `/bookings/${followId}/send-reminder`, undefined, 'admin')).status, 200);
+  assert.ok(applicantMail('Appointment Reminder').html.includes(preparationHref('/preparation/instrument')));
+  assert.equal((await request('PUT', `/bookings/${remoteId}`, { selectedTime: '9:15 AM - 10:15 AM', sendEmail: true }, 'admin')).status, 200);
+  assert.ok(applicantMail('Appointment Updated').html.includes(preparationHref('/#service-soe')));
   assert.equal(records.get(remoteId).calendarEventId, remoteEvent);
   assert.equal(linkedEvents.get(remoteEvent).start.dateTime, `${day2}T09:15:00`);
   assert.equal((await request('PUT', `/bookings/${remoteId}`, { status: 'cancelled', sendEmail: false }, 'admin')).status, 200);
@@ -177,5 +197,5 @@ const last = () => [...records.entries()].at(-1);
   assert.equal((await request('GET', '/calendar/busy-times')).status, 503);
   assert.equal((await request('POST', '/bookings', { ...fixture, selectedDate: day4 })).status, 503);
   assert.equal((await request('PUT', `/bookings/${secondId}`, { status: 'confirmed', selectedDate: day4, sendEmail: false }, 'admin')).status, 503);
-  console.log('Booking API regressions passed: admin access and rejection, public privacy, pending requests, conflicts, RT, continuations, Google Calendar event create/update/delete and exact Eastern Time links, and fail-closed availability. All provider traffic was mocked.');
+  console.log('Booking API regressions passed: service resource mapping, applicant email links, admin access, privacy, pending requests, conflicts, RT, continuations, calendar synchronization, and fail-closed availability. All provider traffic was mocked.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -108,20 +108,22 @@ export function AboutPage() {
     </section>
 
     <section aria-labelledby="about-approach" className={`${siteWidth} ${sectionSpace}`}>
-      <p className={eyebrow}>The examiner’s perspective</p>
+      <p className={eyebrow}>The Examiner’s Perspective</p>
       <h2 id="about-approach" className={`${heading} mt-2`}>My Approach to Practical Testing</h2>
-      <div className="mt-6 grid items-center gap-7 md:mt-8 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-8 lg:gap-14">
+      <div className="mt-6 grid items-center gap-7 md:mt-8 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:gap-8 lg:gap-14">
         <div className={`${prose} max-w-3xl`}>
           <p>I recognize the significant investment of time, effort, and dedication that goes into preparing for a practical test. My responsibility is to conduct a fair, consistent, and objective evaluation in accordance with the applicable Airman Certification Standards, while treating every applicant with professionalism and respect.</p>
+          <blockquote>
+            <p>“A practical test is a snapshot of your abilities on a particular day. My goal is to create an environment where you feel comfortable, at ease, and able to perform at your best, allowing that snapshot to accurately reflect where you are in your development as a pilot.”</p>
+          </blockquote>
           <p>Perfection is not the expectation. Demonstrating sound judgment, effectively managing risk, recognizing and correcting errors, and maintaining safe aircraft operation are fundamental qualities of a proficient pilot.</p>
           <p>A practical test is an important milestone, not the conclusion of one's aviation education. Regardless of the outcome, I hope every applicant walks away with valuable perspective and a renewed commitment to continued learning, proficiency, and aviation safety.</p>
         </div>
-        <figure className="border-l-2 border-emerald-700 bg-[#f1f3ed] px-5 py-6 sm:px-7 sm:py-8 lg:px-9 lg:py-9">
-          <span aria-hidden="true" className="mb-1 block h-9 font-display text-6xl leading-none text-emerald-800">“</span>
-          <blockquote className="font-display text-[clamp(1.375rem,2.25vw,1.875rem)] leading-[1.4] tracking-[-.02em] text-[#0f2034]">
-            <p>A practical test is a snapshot of your abilities on a particular day. My goal is to create an environment where you feel comfortable, at ease, and able to perform at your best, allowing that snapshot to accurately reflect where you are in your development as a pilot.</p>
+        <figure className="border-l-2 border-emerald-700 bg-[#f1f3ed] px-5 py-6 sm:px-7 sm:py-8 lg:px-9">
+          <blockquote className="max-w-[27ch] font-display text-[clamp(1.55rem,3vw,2.25rem)] leading-[1.2] tracking-[-.025em] text-[#0f2034] [text-wrap:balance]">
+            <p>“A practical test is a snapshot of your abilities on a particular day.”</p>
           </blockquote>
-          <figcaption className="mt-5 text-sm font-semibold text-emerald-900">— Ryan Gauthier</figcaption>
+          <figcaption className="mt-4 text-sm font-semibold text-emerald-900">— Ryan Gauthier</figcaption>
         </figure>
       </div>
     </section>

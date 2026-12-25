@@ -4,7 +4,7 @@ import { appliesTo, reviewId, slug, type Block, type ExperienceRow, type GuideSe
 import { airplaneClasses, appointmentTypes, type Progress } from './preparation-progress';
 import { Callout, PathwaySelect, pathwayGrid, QuickRequirement, QuickSection } from './preparation-ui';
 import { fieldClass, useWorkspace } from './preparation-worksheets';
-import { approvedTrainingOptions, checklistIndex, sectionTitles } from './preparation-editorial';
+import { approvedTrainingOptions, checklistIndex, experienceTitle, sectionTitles } from './preparation-editorial';
 import { PracticalTestFee } from './preparation-pathway-controls';
 import { PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
 import { instrumentMaintenanceRows } from './instrument-preparation';
@@ -108,10 +108,11 @@ export function commercialReviewKeys(section: GuideSection, tags: ReadonlySet<Pa
 
 const checklist = checklistIndex(commercialSections);
 const from = (section: string, ...subjects: string[]) => subjects.map(label => ({ id: reviewId(section, label), label }));
-type QuickItem = { id: string; label: string; note?: string; minimum?: string };
+type QuickItem = { id: string; label: string; note?: string; minimum?: string; description?: string };
 const endorsement = (section: string, [subject, , label = subject]: Item): QuickItem => ({ id: reviewId(section, subject), label });
-const experience = (rows: ExperienceRow[]): QuickItem[] => rows.map(([subject, minimum], i) => ({
-  id: `${experiencePrefix(rows)}.${i}`, label: subject, minimum,
+const experience = (rows: ExperienceRow[]): QuickItem[] => rows.map((row, i) => ({
+  id: `${experiencePrefix(rows)}.${i}`, label: experienceTitle(row), minimum: row[1],
+  description: row[3]?.description,
   note: rows !== commercialTotals ? i === 1 ? commercialInstrumentCreditSummary : i === 6 ? commercialSoloGuidance : undefined : undefined,
 }));
 const quickGroups: { title: string; items: QuickItem[] }[] = [
@@ -164,6 +165,7 @@ export const CommercialQuickReview = forwardRef<HTMLDivElement, { acs: string; v
       <Callout><p>These items share their completion status with the Complete Guide. {commercialScope}</p></Callout>
       {applicableQuickGroups(visibleIds).map(group => <QuickSection key={group.title} title={group.title}>
         <ul className="pp-checks divide-y divide-stone-200">{group.items.map(item => <QuickRequirement key={item.id} {...item} source={checklist.get(item.id)}>
+          {item.description && <p className="pb-2">{item.description}</p>}
           {item.minimum && <p className="pb-2">Minimum: {item.minimum}</p>}
           {item.note && <p className="pb-2">{item.note}</p>}
           {item.id === reviewId('endorsements', commercialEndorsementItems.prerequisites[0]) && visibleIds.has(reviewId('eligibility', 'FAA Airman Knowledge Test Report (if required)')) &&

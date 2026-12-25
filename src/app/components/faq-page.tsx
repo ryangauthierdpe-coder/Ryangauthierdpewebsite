@@ -6,6 +6,7 @@ import { RETEST_POLICY } from '../retest-policy';
 import { APPOINTMENT_LABELS, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, CONFIRMATION_FOLLOW_UP_HOURS, PRACTICAL_TEST_PAYMENT, WAIT_FOR_CONFIRMATION, WEATHER_RESCHEDULING } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
 import { RT_DESCRIPTION } from '../supabase/functions/server/scheduling';
+import { ADMINISTRATIVE_SERVICES, digestTopic, MEETING_LOCATION, PREPARATION_CENTER, publicResources, referenceCategory } from '../applicant-links';
 import { PRACTICAL_TEST_FLIGHT_PLANNING, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION } from './preparation-shared';
 import { HelpCircle, ChevronDown, BookOpen, ChevronRight, AlertCircle } from 'lucide-react';
 
@@ -350,7 +351,7 @@ export function FAQPage() {
           answer: "",
           customContent: (
             <div className="space-y-3">
-              <p className="text-gray-800 leading-relaxed">1. <Link className={textLink} to="/schedule">{APPOINTMENT_LABELS.availability}</Link> for the service you need.</p>
+              <p className="text-gray-800 leading-relaxed">1. <Link className={textLink} to={publicResources.schedule}>{APPOINTMENT_LABELS.availability}</Link> for the service you need.</p>
               <p className="text-gray-800 leading-relaxed">2. Select a date and time (or a preferred date for a retest or continuation), then submit an appointment request.</p>
               <p className="text-gray-800 leading-relaxed">3. Watch for written confirmation. Unless a current response notice says otherwise, <a className="underline" href={examinerEmail()}>email Ryan</a> if you haven’t received confirmation within {CONFIRMATION_FOLLOW_UP_HOURS} hours.</p>
               
@@ -366,14 +367,19 @@ export function FAQPage() {
                 </div>
               </div>
 
-              <p className="text-gray-800 leading-relaxed">4. For a practical test, review your individual briefing and the <Link className={textLink} to="/preparation">Preparation Center</Link>.</p>
+              <p className="text-gray-800 leading-relaxed">4. For a practical test, review your individual briefing and the <Link className={textLink} to={PREPARATION_CENTER}>Preparation Center</Link>.</p>
             </div>
           )
         },
         {
           question: "Which appointments can use Remote Technology (RT)?",
           answer: `${RT_DESCRIPTION} Practical tests are in person.`,
-          customContent: <Link className={textLink} to="/#services-section">See appointment options by service</Link>
+          customContent: <Link className={textLink} to={ADMINISTRATIVE_SERVICES}>Administrative Checklists and Appointment Options</Link>
+        },
+        {
+          question: "Where do I meet Ryan for my practical test?",
+          answer: "Follow your individual appointment briefing. At Westerly State Airport, the practical test meeting location is in the terminal, not at the office address.",
+          customContent: <Link className={textLink} to={MEETING_LOCATION}>Meeting Location and Parking Map</Link>
         },
         {
           question: "What happens if I need to cancel the night before or the morning of due to weather below my personal minimums?",
@@ -385,7 +391,8 @@ export function FAQPage() {
         },
         {
           question: "What document governs how the practical test is conducted?",
-          answer: "The current Private Pilot – Airplane ACS and applicable FAA regulations under 14 CFR Part 61."
+          answer: "The current Private Pilot – Airplane ACS and applicable FAA regulations under 14 CFR Part 61.",
+          customContent: <Link className={textLink} to={referenceCategory('standards')}>FAA Standards and Regulations</Link>
         },
         {
           question: "What are the components of the practical test?",
@@ -561,7 +568,7 @@ export function FAQPage() {
         {
           question: "What endorsements are required?",
           answer: "Your instructor is responsible for verifying eligibility prior to the test. See the comprehensive endorsements reference below:",
-          customContent: <EndorsementsReference />
+          customContent: <><EndorsementsReference /><a className={`${textLink} mt-2`} href={ENDORSEMENTS_AC}>Current FAA Advisory Circular on Endorsements</a></>
         }
       ]
     },
@@ -723,11 +730,13 @@ export function FAQPage() {
         },
         {
           question: "Who provides the aircraft?",
-          answer: "The applicant must provide an airworthy aircraft that meets regulatory and ACS requirements."
+          answer: "The applicant must provide an airworthy aircraft that meets regulatory and ACS requirements.",
+          customContent: <Link className={textLink} to={digestTopic('maintenance-records-and-airworthiness-directives')}>Debrief Digest: Reviewing Maintenance Records</Link>
         },
         {
           question: "What examiner weight and equipment should I use for flight planning?",
-          answer: PRACTICAL_TEST_FLIGHT_PLANNING
+          answer: PRACTICAL_TEST_FLIGHT_PLANNING,
+          customContent: <Link className={textLink} to={`${PREPARATION_CENTER}#flight-planning`}>Flight Planning Resources</Link>
         },
         {
           question: "Can inoperative equipment be present?",
@@ -863,7 +872,7 @@ export function FAQPage() {
 
   return (
     <div className="bg-[#faf9f5] min-h-screen">
-      <PageHeading eyebrow="Applicant resources" title="Frequently Asked Questions" description="Find answers about fees, scheduling, documentation, and the Private Pilot practical test." />
+      <PageHeading eyebrow="Applicant Resources" title="Frequently Asked Questions" description="Find answers about fees, scheduling, documentation, and the Private Pilot practical test." />
 
       {/* Main Content */}
       <section className={`${readingWidth} py-7 sm:py-10`}>
@@ -946,7 +955,7 @@ export function FAQPage() {
 
         {/* Bottom CTA */}
         <div className="mt-9 border-t border-stone-200 pt-6 text-slate-950">
-          <h2 className="mb-2 font-display text-2xl">Ready to schedule your checkride?</h2>
+          <h2 className="mb-2 font-display text-2xl">Ready to Schedule Your Checkride?</h2>
           <p className="mb-4 text-slate-700">
             Review the preparation guide and schedule your practical test when you're ready.
           </p>

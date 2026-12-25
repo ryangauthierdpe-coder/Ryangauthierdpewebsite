@@ -22,12 +22,12 @@ const rule = (section: string): Reference => ({
 });
 const iacra = { label: 'IACRA', href: IACRA };
 const foreignVerification = {
-  label: 'FAA foreign license verification instructions',
+  label: 'FAA Foreign License Verification Instructions',
   href: 'https://www.faa.gov/licenses_certificates/airmen_certification/foreign_license_verification',
 };
-const usas = { label: 'FAA U.S. Agent for Service portal', href: USAS_PORTAL };
+const usas = { label: 'FAA U.S. Agent for Service Portal', href: USAS_PORTAL };
 const usasFaq = { label: 'U.S. Agent for Service FAQ', href: USAS_FAQ };
-const mcn = { label: 'FAA Military Competence ACS and knowledge test information', href: 'https://www.faa.gov/training_testing/testing/acs/mcn_acs.pdf' };
+const mcn = { label: 'FAA Military Competence ACS and Knowledge Test Information', href: 'https://www.faa.gov/training_testing/testing/acs/mcn_acs.pdf' };
 const text = (value: string): Part => ({ kind: 'text', text: value });
 const callout = (value: string): Part => ({ kind: 'callout', text: value });
 const quote = (value: string): Part => ({ kind: 'quote', text: value });
@@ -51,7 +51,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
     intro: 'This service is for applicants seeking an FAA Private Pilot Certificate based on a qualifying foreign pilot license. The FAA certificate includes the eligible ratings and remains subject to the limitations of the underlying foreign license.',
     regulation: rule('75'),
     steps: [
-      { title: 'Obtain FAA verification of your foreign license', parts: [
+      { title: 'Obtain FAA Verification of Your Foreign License', parts: [
         list([
           'Create an IACRA account and obtain your **FAA Tracking Number (FTN)**.',
           'Submit a **Foreign License Verification request** through IACRA.',
@@ -64,7 +64,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         callout('Do not make **nonrefundable travel arrangements** until you have received a valid verification letter and your appointment has been confirmed.'),
         link(iacra), link(foreignVerification),
       ] },
-      { title: 'Complete your FAA pilot certificate application in IACRA', parts: [
+      { title: 'Complete Your FAA Pilot Certificate Application in IACRA', parts: [
         callout('The foreign license verification request is not an application for an FAA pilot certificate. You must complete a **separate application**.'),
         list([
           'Application Type: Pilot',
@@ -76,7 +76,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         text('Complete each applicable section, verify the information and submit the application. Notify Ryan once submitted and provide your FTN and application ID using the review instructions he provides.'),
         text('If you already hold an FAA pilot certificate or need a replacement or additional rating, contact Ryan before selecting an application pathway.'),
       ] },
-      { title: 'Prepare documentation for preliminary review', parts: [
+      { title: 'Prepare Documentation for Preliminary Review', parts: [
         list([
           '**FAA Tracking Number (FTN)** and submitted **IACRA application ID**.',
           'Valid **FAA Verification of Authenticity letter**.',
@@ -91,7 +91,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         callout('If you have a foreign address of record and no U.S. physical address of record, designate a U.S. Agent for Service in the FAA’s USAS portal. The agent’s address does not replace your own residential address in IACRA.'),
         link(usas),
       ] },
-      { title: 'Attend your in-person appointment', parts: [
+      { title: 'Attend Your In-Person Appointment', parts: [
         list([
           '**Original foreign pilot license** and applicable rating documentation.',
           '**Original current medical certificate**.',
@@ -104,7 +104,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ], 'Bring to your appointment:'),
         text('Allow approximately 30 minutes for the appointment.'),
       ] },
-      { title: 'Receive the certificate and prepare to exercise privileges', parts: [
+      { title: 'Receive the Certificate and Prepare to Exercise Privileges', parts: [
         text('If your application and documentation are in order, a **Temporary Airman Certificate** may be issued at the conclusion of the appointment.'),
         text('A foreign-based FAA Private Pilot Certificate is not an unrestricted conversion to a standalone FAA certificate. Comply with the privileges and limitations of both certificates, maintain required medical eligibility, and have the foreign license in your personal possession or readily accessible in the aircraft when exercising these privileges.'),
         text('Before acting as pilot in command, satisfy applicable FAA flight review and recent experience requirements, including §§ 61.56 and 61.57.'),
@@ -117,7 +117,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
     intro: 'This service provides for issuance of an aircraft type rating limited to SIC privileges after completion of the applicable aircraft-specific qualification training. No additional practical test is required for issuance of the SIC Privileges Only rating when the requirements are met.',
     regulation: rule('55'),
     steps: [
-      { title: 'Complete your IACRA application', parts: [
+      { title: 'Complete Your IACRA Application', parts: [
         list([
           'Select your current applicable pilot certificate level.',
           'Select Standard.',
@@ -129,7 +129,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         callout('Select **“Second In Command,” not “Added Type Rating.”** The FAA type rating designation may differ from the manufacturer’s marketing name or individual aircraft model.'),
         text('Provide your **FTN and IACRA application ID** for review. Ensure the person who provided the training or an appropriately qualified management official completes the required **instructor recommendation** on the application.'),
       ] },
-      { title: 'Prepare your pilot documentation', parts: [
+      { title: 'Prepare Your Pilot Documentation', parts: [
         list([
           'Copy of **both sides of your current FAA pilot certificate**.',
           'Valid government-issued **photo identification**.',
@@ -140,7 +140,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ]),
         text('You must hold at least the appropriate private pilot certificate with applicable category and class ratings, plus the appropriate instrument rating or privileges for IFR operations.'),
       ] },
-      { title: 'Document your aircraft-specific training', parts: [
+      { title: 'Document Your Aircraft-Specific Training', parts: [
         text('For the standard familiarization pathway under § 61.55(b) and (d), document training in the specific aircraft type within the **12 calendar months preceding the month of application**.'),
         list([
           'Powerplant, equipment and aircraft systems.',
@@ -148,23 +148,23 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
           'Normal, abnormal and emergency procedures.',
           'Applicable aircraft flight manual.',
           'Aircraft placards and markings.',
-        ], 'Ground training'),
+        ], 'Ground Training'),
         list([
           '**Three takeoffs and three full-stop landings** as sole manipulator of the controls.',
           '**Engine-out procedures and practical engine-out maneuvering** while performing PIC duties, as applicable.',
           '**Crew Resource Management (CRM)** training.',
-        ], 'Flight training'),
+        ], 'Flight Training'),
         text('For the approved SIC training program or check pathway under § 61.55(e), submit the applicable approved program completion records, proficiency or competency check records, and endorsements.'),
         text('If simulator training was used, include the simulator and approved course documentation. For initial qualification accomplished entirely in a simulator, provide evidence of the required aircraft takeoff and landing unless an applicable regulatory exception is established.'),
         callout('Records must identify the required items as completed and logged. A general completion certificate alone may not establish every item. Document CRM, the number of full-stop landings and the practical engine-out exercises explicitly.'),
       ] },
-      { title: 'Obtain the required logbook endorsement', parts: [
+      { title: 'Obtain the Required Logbook Endorsement', parts: [
         text('The trainer or qualified management official must sign the training records and provide the required endorsement in accordance with § 61.55(d)(2) or (e)(2).'),
         quote('“[Applicant’s Name and Pilot Certificate Number] has demonstrated the skill and knowledge required for the safe operation of the [Type of Aircraft], relevant to the duties and responsibilities of a second in command.”'),
         text('A qualified management official may be the Chief Pilot, Director of Training, Director of Operations or someone in an equivalent management position within the organization that provided the training who can verify its completion.'),
         text('For electronic records, bring complete printed copies with the required signatures. Do not crop logbook pages in a way that omits signatures or training details.'),
       ] },
-      { title: 'Attend your in-person appointment', parts: [
+      { title: 'Attend Your In-Person Appointment', parts: [
         list([
           'Current FAA pilot certificate.',
           'Applicable medical certificate.',
@@ -185,7 +185,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
     intro: 'Eligible current and former U.S. military pilots may obtain FAA Commercial Pilot certification and applicable aircraft category, class, instrument and type ratings based on documented military qualifications.',
     regulation: rule('73'),
     steps: [
-      { title: 'Complete the applicable knowledge test', parts: [
+      { title: 'Complete the Applicable Knowledge Test', parts: [
         text('For initial Commercial Pilot certification under the military competency provisions, pass the **Military Competency Non-Category (MCN)** FAA aeronautical knowledge test.'),
         list([
           'Register for IACRA and obtain your FTN before scheduling the knowledge test.',
@@ -194,7 +194,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ]),
         link(mcn),
       ] },
-      { title: 'Complete your IACRA application', parts: [
+      { title: 'Complete Your IACRA Application', parts: [
         list([
           'Application Type: Pilot',
           'Certificate: Commercial Pilot',
@@ -205,7 +205,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         text('Complete each applicable section and identify the category, class, instrument and type ratings requested. Verify that aircraft designations and aeronautical experience entries are accurate and supported by official military documentation.'),
         text('Submit the application and provide your FTN and application ID for review. If adding ratings to an FAA certificate, use the appropriate additional-rating pathway.'),
       ] },
-      { title: 'Prepare supporting military documentation', parts: [
+      { title: 'Prepare Supporting Military Documentation', parts: [
         list([
           '**Official orders, designation orders or other official service records** establishing current or former military pilot status.',
           'Military undergraduate pilot training graduation documentation and pilot qualification or designation certificate, such as a Naval Aviator designation or service equivalent.',
@@ -219,19 +219,19 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         callout('Under § 61.73(b)(3), support the rating with the applicable official military pilot and instrument proficiency check for that kind of aircraft, or documented evidence of **at least 10 hours of military pilot time** in the applicable category, class and type, as appropriate. The underlying military pilot qualification and documentation requirements still apply.'),
         text('Former military pilots should provide applicable official separation, retirement or service-status records if needed to establish military pilot status.'),
       ] },
-      { title: 'Document each instrument or type rating requested', parts: [
+      { title: 'Document Each Instrument or Type Rating Requested', parts: [
         list([
           'Successful completion of a **military instrument proficiency check** in the aircraft category sought.',
           'Military qualification to **conduct instrument flight on Federal airways** in the applicable category and class.',
-        ], 'Instrument ratings — document both:'),
+        ], 'Instrument Ratings — document both:'),
         text('If seeking both Instrument Airplane and Instrument Helicopter, provide qualification documentation for each. An intermediate stage check or instrument training alone may not establish final instrument qualification; provide the final qualification or proficiency evaluation record.'),
         list([
           'Provide official qualification and flight experience records for the actual military aircraft flown.',
           'Do not substitute a similar civilian aircraft designation when reporting military experience.',
-        ], 'Aircraft type ratings'),
+        ], 'Aircraft Type Ratings'),
         text('The FAA must have assigned a comparable civilian type designation. The applicable civilian type rating will be determined during review.'),
       ] },
-      { title: 'Prepare flight instructor documentation, if applicable', parts: [
+      { title: 'Prepare Flight Instructor Documentation, if applicable', parts: [
         list([
           'Appropriate FAA Commercial Pilot or ATP certificate and instrument privileges.',
           'Applicable military instructor pilot or examiner designation or qualification orders.',
@@ -241,7 +241,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ], 'For military instructor pilots or military pilot examiners applying under § 61.73(g):'),
         text('Contact Ryan first to confirm the pathway for initial issuance, additional ratings or reinstatement.'),
       ] },
-      { title: 'Attend your final certification appointment', parts: [
+      { title: 'Attend Your Final Certification Appointment', parts: [
         text('Once your IACRA application and documents have been reviewed, Ryan can arrange the appointment. Eligible applications may be processed via Zoom under applicable FAA RT procedures.'),
         list([
           'Approximately 20–30 minutes available.',
@@ -263,7 +263,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
     regulation: instructorRegulations,
     intro: 'Flight instructor certificates issued under the current FAA rules no longer carry an expiration date. However, flight instructors must continue to establish recent experience every 24 calendar months to exercise their instructor privileges. This service assists eligible instructors with documenting recent experience or applicable administrative reinstatement of instructor privileges.',
     steps: [
-      { title: 'Determine your recent experience end date', parts: [
+      { title: 'Determine Your Recent Experience End Date', parts: [
         list([
           'Verify your **current recent experience end date** through your FAA records.',
           'If you hold an older flight instructor certificate that displays an expiration date, provide that date.',
@@ -272,7 +272,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         text('Under § 61.197(a)(3), completing a qualifying recent experience activity during the last month of your current period or the three calendar months preceding it allows you to retain the same recurring month.'),
         text('For example, an instructor whose recent experience ends in August can normally complete the qualifying activity during May, June, July or August and retain August as the recurring end month.'),
       ] },
-      { title: 'Identify your basis for establishing recent experience', parts: [
+      { title: 'Identify Your Basis for Establishing Recent Experience', parts: [
         text('Provide documentation supporting the applicable method:'),
         list([
           '**Completion certificate** from an FAA-approved FIRC provider.',
@@ -284,27 +284,27 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
           'Evidence that **at least 80% of all applicants you endorsed passed** their practical tests on their initial attempts.',
           'Include each applicant’s name, certificate or rating sought, endorsement date, test date and result, together with supporting endorsement or testing records.',
           'Include **all applicable applicants**, not just those who passed.',
-        ], 'Practical test recommendation record — § 61.197(b)(2)(i)'),
+        ], 'Practical Test Recommendation Record — § 61.197(b)(2)(i)'),
         list([
           'An **official employer or organizational letter** identifying your position, dates of service, and responsibilities.',
           'Documentation demonstrating your service as a chief flight instructor, company check pilot, check airman, qualifying Part 121 or Part 135 instructor, or other position involving regular pilot evaluations during the preceding 24 calendar months.',
           '**Ordinary flight instruction alone does not establish eligibility** under this provision.',
-        ], 'Qualifying professional duties — § 61.197(b)(2)(ii)'),
+        ], 'Qualifying Professional Duties — § 61.197(b)(2)(ii)'),
         text('Certain duties-based applications may require additional FAA review or processing through the Flight Standards District Office. Contact me to confirm the appropriate pathway.'),
         list([
           'Official **U.S. military instructor pilot or examiner qualification documentation**.',
           'Official **proficiency check record** identifying the aircraft and date of completion within the preceding 24 calendar months.',
           'Additional military rating documentation, if applicable.',
-        ], 'Military instructor pilot or pilot examiner — § 61.197(b)(2)(iv)'),
+        ], 'Military Instructor Pilot or Pilot Examiner — § 61.197(b)(2)(iv)'),
         list([
           'Evidence of applicable flight instructor recent experience.',
           'Evidence that you completed **at least one WINGS phase** during the previous 12 calendar months.',
           'Records showing **at least 15 qualifying WINGS flight activities** involving evaluation of **at least five different pilots** within the preceding 24 calendar months.',
           'Supporting pilot logbook endorsements and WINGS activity validation records.',
-        ], 'FAA WINGS activity — § 61.197(b)(2)(v)'),
+        ], 'FAA WINGS Activity — § 61.197(b)(2)(v)'),
         text('A successful flight instructor practical test for an existing or additional instructor rating is also an eligible recent experience method under § 61.197(b)(1). This administrative service does not include administering a practical test.'),
       ] },
-      { title: 'Complete your IACRA application', parts: [
+      { title: 'Complete Your IACRA Application', parts: [
         link(iacra),
         list([
           'Application Type: Instructor.',
@@ -315,7 +315,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ], 'Log into IACRA and start a new application. Select:'),
         text('Complete and submit the application. Provide your FAA Tracking Number (FTN), application ID, and supporting documentation to me for preliminary review.'),
       ] },
-      { title: 'If your recent experience has already lapsed', parts: [
+      { title: 'If Your Recent Experience Has Already Lapsed', parts: [
         text('You **may not exercise flight instructor privileges** until they are properly reinstated.'),
         list([
           'If **three calendar months or less** have elapsed since the last month of your recent experience period, you may be eligible for administrative reinstatement after completing an approved FIRC under § 61.199(a)(1).',
@@ -325,7 +325,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         text('Please contact me before submitting a reinstatement application. Certain military applications and other exceptional cases may require a paper FAA Form 8710-1 and an in-person meeting rather than RT.'),
         callout('Important: The three-month reinstatement period is **not an extension of your authority to provide flight instruction**.'),
       ] },
-      { title: 'Final appointment', parts: [
+      { title: 'Final Appointment', parts: [
         list([
           'Current FAA flight instructor certificate.',
           'FAA pilot certificate, including applicable ratings.',
@@ -346,7 +346,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
     regulation: groundRegulations,
     intro: 'This service provides for the issuance of an FAA Ground Instructor Certificate or the addition of ground instructor ratings based on completion of the applicable FAA knowledge tests.',
     steps: [
-      { title: 'Determine the rating you are requesting', parts: [
+      { title: 'Determine the Rating You Are Requesting', parts: [
         list([
           '**Basic Ground Instructor (BGI):** Ground instruction relating to sport, recreational and private pilot certificates and associated privileges.',
           '**Advanced Ground Instructor (AGI):** Ground instruction across applicable Part 61 certificates and ratings, other than instrument-rating-specific instruction.',
@@ -355,7 +355,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         text('A Ground Instructor Certificate does not require you to hold a pilot certificate, flight instructor certificate, or medical certificate. **No practical test is required** for issuance.'),
         text('Applicants must be at least 18 years old and meet the applicable English language requirements.'),
       ] },
-      { title: 'Complete the applicable FAA knowledge tests', parts: [
+      { title: 'Complete the Applicable FAA Knowledge Tests', parts: [
         list([
           '**Fundamentals of Instructing (FOI)**, unless exempt under § 61.213(b).',
           '**Basic Ground Instructor (BGI)**, if applying for that rating.',
@@ -366,7 +366,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         text('If you qualify for an FOI exemption, provide supporting documentation.'),
         text('If you intend to obtain both AGI and IGI ratings, consider completing both knowledge tests before initiating certification. The two ratings can generally be processed together on one IACRA application.'),
       ] },
-      { title: 'Complete your IACRA application', parts: [
+      { title: 'Complete Your IACRA Application', parts: [
         link(iacra),
         list([
           'Application Type: Instructor.',
@@ -377,7 +377,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ], 'Log into IACRA and select:'),
         text('Select the rating or ratings sought and complete the application. Submit it and provide your FTN and application ID.'),
       ] },
-      { title: 'Provide documentation for review', parts: [
+      { title: 'Provide Documentation for Review', parts: [
         list([
           'Applicable **passing FAA knowledge test reports**.',
           '**FOI test report or documentation establishing an exemption**.',
@@ -388,7 +388,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ]),
         text('Ensure that your legal name and other personal information match across your application, identification and test reports.'),
       ] },
-      { title: 'Final appointment', parts: [
+      { title: 'Final Appointment', parts: [
         text('Once your documentation has been reviewed, eligible applications can be completed via Zoom or in person.'),
         list([
           'Approximately 20–30 minutes available.',
@@ -408,7 +408,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
     regulation: { ...rule('64'), label: '14 CFR § 61.64(g)' },
     intro: 'This service is intended for pilots seeking removal of a supervised operating experience limitation associated with a specific aircraft type rating issued under § 61.64(f)(2).',
     steps: [
-      { title: 'Verify the required supervised operating experience has been completed', parts: [
+      { title: 'Verify the Required Supervised Operating Experience Has Been Completed', parts: [
         list([
           'Complete **at least 25 hours of flight time in an actual aircraft** of the applicable category, class and type.',
           'Conduct the flights while **performing PIC duties, under direct observation** of a qualified pilot in command.',
@@ -418,7 +418,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ], 'To qualify for removal of the limitation under § 61.64(g):'),
         callout('Important: **Simulator time does not satisfy** the 25-hour operating experience requirement. Performing duties of SIC or simply logging time aboard the aircraft does not qualify.'),
       ] },
-      { title: 'Prepare your operating experience documentation', parts: [
+      { title: 'Prepare Your Operating Experience Documentation', parts: [
         list([
           'A copy of the front and back of your current FAA pilot certificate showing the existing limitation.',
           'Current medical certificate.',
@@ -438,13 +438,13 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ], 'The supporting records should clearly identify:'),
         text('A company letter is helpful for summarizing the experience, but it must be supported by the required flight records and individual flight attestations.'),
       ] },
-      { title: 'Complete your IACRA application', parts: [
+      { title: 'Complete Your IACRA Application', parts: [
         link(iacra),
         list(['Start a New Application.', '**Administrative Action**.', '**Remove Limitation without a Practical Test**.'], 'Log into IACRA and select:'),
         text('Identify the applicable existing type rating and limitation to be removed. Review the application to ensure that other ratings and limitations remain unchanged.'),
         text('Submit it and provide your FTN and application ID for preliminary review.'),
       ] },
-      { title: 'Final appointment', parts: [
+      { title: 'Final Appointment', parts: [
         text('Allow a few days for review and preparation of the completed package before scheduling the certification meeting.'),
         text('Eligible SOE limitation removals may be completed via Zoom using RT.'),
         list([
@@ -466,7 +466,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
     regulation: remotePilotRegulations.slice(0, 2),
     intro: 'This service is available to eligible individuals seeking initial issuance of a Remote Pilot Certificate with a small unmanned aircraft systems rating, particularly existing FAA Part 61 pilot certificate holders using the online training pathway.',
     steps: [
-      { title: 'Confirm your eligibility', parts: [
+      { title: 'Confirm Your Eligibility', parts: [
         list([
           'Be **at least 16 years old**.',
           'Meet the applicable English language requirements.',
@@ -475,24 +475,24 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ], 'Applicants must:'),
         text('An **FAA medical certificate is not required** for Part 107 certification.'),
       ] },
-      { title: 'Select the applicable certification pathway', parts: [
+      { title: 'Select the Applicable Certification Pathway', parts: [
         list([
           'If you hold a Part 61 pilot certificate other than a student pilot certificate and meet the flight review requirements under § 61.56, log into your FAA Safety Team account.',
           'Complete the **FAA Part 107 Small UAS Initial course (ALC-451)**.',
           'Retain the **course completion certificate**.',
           'Obtain documentation demonstrating current flight review eligibility, such as the appropriate logbook endorsement or qualifying proficiency check record.',
-        ], 'Option A: Existing Part 61 pilot certificate holder with current flight review'),
+        ], 'Option A: Existing Part 61 Pilot Certificate Holder with Current Flight Review'),
         text('This pathway does not require the initial in-person UAG knowledge test.'),
         list([
           'Create an IACRA account and obtain an FTN.',
           'Complete the **Unmanned Aircraft General – Small (UAG) FAA knowledge test** at an approved testing center.',
           'Retain the passing **Airman Knowledge Test Report**.',
           'Submit the Remote Pilot application through IACRA.',
-        ], 'Option B: First-time applicant or pilot without a current flight review'),
+        ], 'Option B: First-Time Applicant or Pilot Without a Current Flight Review'),
         callout('Applicants using the UAG knowledge-test pathway can generally **complete their initial certification directly through IACRA without an examiner appointment**. A fee-based appointment is not ordinarily necessary for that pathway.'),
-        link({ ...iacra, label: 'Apply directly through FAA IACRA' }),
+        link({ ...iacra, label: 'Apply Directly Through FAA IACRA' }),
       ] },
-      { title: 'Complete your IACRA application', parts: [
+      { title: 'Complete Your IACRA Application', parts: [
         list([
           'Application Type: Pilot.',
           'Certification: Remote Pilot.',
@@ -502,7 +502,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         text('Complete FAA Form 8710-13 through IACRA, including your pilot certificate and recent flight review information. Submit your application and provide your FTN and application ID.'),
         text('Applicants using the UAG test pathway select CFR 107 – Knowledge Test instead.'),
       ] },
-      { title: 'Provide documentation for preliminary review', parts: [
+      { title: 'Provide Documentation for Preliminary Review', parts: [
         list([
           'Copy of your current FAA pilot certificate, front and back.',
           '**FAA ALC-451 initial training course completion certificate**.',
@@ -512,7 +512,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
           'Applicable U.S. Agent for Service designation confirmation, if required.',
         ], 'If applying through the Part 61 pilot pathway:'),
       ] },
-      { title: 'Attend your in-person appointment', parts: [
+      { title: 'Attend Your In-Person Appointment', parts: [
         list([
           'Original FAA pilot certificate.',
           'Original valid government-issued photo ID.',
@@ -523,7 +523,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ], 'Please bring:'),
         text('If all requirements are met, the application will be processed and the applicable Temporary Remote Pilot Certificate issued.'),
       ] },
-      { title: 'Maintain your Remote Pilot Certificate privileges', parts: [
+      { title: 'Maintain Your Remote Pilot Certificate Privileges', parts: [
         text('The **Remote Pilot Certificate does not expire**. To exercise the privileges of the certificate, meet the applicable aeronautical knowledge recency requirements under § 107.65 **every 24 calendar months**.'),
         text('FAA recurrent online training is available without an examiner appointment. Aircraft registration, Remote ID, airspace authorizations and operating requirements are separate from pilot certification.'),
       ] },
@@ -535,7 +535,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
     regulation: { ...nightRegulation, label: '14 CFR § 61.110' },
     intro: 'This service is intended for eligible pilots whose FAA pilot certificate bears a “Night Flying Prohibited” limitation issued under the provisions of § 61.110.',
     steps: [
-      { title: 'Confirm the basis of your existing limitation', parts: [
+      { title: 'Confirm the Basis of Your Existing Limitation', parts: [
         text('Provide a copy of your **pilot certificate showing the exact limitation** and tell me the circumstances under which it was issued.'),
         list([
           'The night-training exception for applicants who reside and receive flight training in Alaska.',
@@ -543,7 +543,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ], 'Section 61.110 includes:'),
         text('The correct training requirements depend on your aircraft category and class and the regulatory basis for the limitation. Contact me to confirm eligibility and applicable examiner authority before scheduling your appointment.'),
       ] },
-      { title: 'Complete the applicable night flight training', parts: [
+      { title: 'Complete the Applicable Night Flight Training', parts: [
         text('Complete the night flight training requirements appropriate to your certificate and aircraft rating with an authorized instructor.'),
         text('For example, private pilot airplane applicants who received the Alaska night-training exception must complete the applicable night-training requirements in § 61.109(a)(2) or (b)(2):'),
         list([
@@ -554,17 +554,17 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         text('Other aircraft categories and classes have different night-experience requirements. Refer to the appropriate subsection of § 61.109.'),
         callout('For those who received the Alaska exception, § 61.110(b) requires completion of the appropriate training **within 12 calendar months after certificate issuance**. After that period, the certificate becomes invalid for use until the training requirement is satisfied.'),
       ] },
-      { title: 'Obtain the appropriate instructor endorsement', parts: [
+      { title: 'Obtain the Appropriate Instructor Endorsement', parts: [
         text('Request an **endorsement in your logbook or training record** from an authorized instructor verifying that you completed the applicable night-training requirements.'),
         text('The endorsement should reference the applicable regulatory provision, aircraft category and class, and identify the completed training. Provide the supporting signed flight training entries, including the night training time, cross-country details and qualifying takeoffs and landings.'),
       ] },
-      { title: 'Complete your IACRA application', parts: [
+      { title: 'Complete Your IACRA Application', parts: [
         link(iacra),
         list(['Start a New Application.', '**Administrative Action**.', '**Remove Limitation without a Practical Test**.'], 'Log into IACRA and select:'),
         text('Identify the exact existing limitation to be removed and the affected rating. Submit your application and provide your FTN and application ID for review.'),
         text('If IACRA does not support your particular case, contact me before completing a paper application.'),
       ] },
-      { title: 'Attend your in-person appointment', parts: [
+      { title: 'Attend Your In-Person Appointment', parts: [
         list([
           '**Original FAA pilot certificate displaying the night-flying limitation**.',
           'Government-issued photo identification.',

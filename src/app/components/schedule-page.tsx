@@ -4,9 +4,10 @@ import { Link, useSearchParams } from 'react-router';
 import { projectId, publicAnonKey } from '../utils/supabase/config';
 import { APPOINTMENT_FORMAT, appointmentOptions, availableSlots, bookingDays, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS, type BusyRange } from '../supabase/functions/server/scheduling';
 import { RETEST_POLICY } from '../retest-policy';
-import { APPOINTMENT_LABELS, BOOKING_POLICIES, CONFIRMATION_FOLLOW_UP_HOURS, WAIT_FOR_CONFIRMATION } from '../booking-copy';
+import { APPOINTMENT_LABELS, BOOKING_POLICIES, CONFIRMATION_FOLLOW_UP_HOURS, RETEST_FEES_HEADING, WAIT_FOR_CONFIRMATION } from '../booking-copy';
 import { examinerEmail, EXAMINER_LOCATION } from '../site-metadata';
 import { PageHeading, primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
+import { applicantResource } from '../applicant-links';
 
 const api = `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7`;
 const field = 'w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-emerald-700';
@@ -38,6 +39,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
   const [review, setReview] = useState(false);
+  const [originalRating, setOriginalRating] = useState('');
   const [applicantSummary, setApplicantSummary] = useState({ name: '', email: '' });
   const formRef = useRef<HTMLFormElement>(null);
   const reviewRef = useRef<HTMLHeadingElement>(null);
@@ -101,29 +103,35 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     } finally { setSubmitting(false); }
   }
 
-  const delay = notice && <aside role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"><strong className="block">Current response notice</strong>{notice}</aside>;
+  const resource = applicantResource(serviceId, originalRating);
+  const preparationLink = <a className={textLink} href={resource.href} target="_blank" rel="noopener noreferrer">
+    {resource.label} <span className="text-sm font-normal">(opens in a new tab)</span>
+  </a>;
+  const delay = notice && <aside role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"><strong className="block">Current Response Notice</strong>{notice}</aside>;
   if (submitted) return <div className="space-y-4">{delay}<section className={`${panel} text-emerald-950`} role="status">
     <CheckCircle aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-700" /><h2 className="mb-3 text-2xl font-bold">{APPOINTMENT_LABELS.requestTitle} Submitted</h2>
-    {admin && service?.fee !== undefined && <p className="mb-3"><strong>{service.name} processing fee:</strong> ${service.fee.toLocaleString('en-US')}</p>}
-    {admin && <p className="mb-3"><strong>Requested format:</strong> {requestedFormat}</p>}
+    {admin && service?.fee !== undefined && <p className="mb-3"><strong>{service.name} Processing Fee:</strong> ${service.fee.toLocaleString('en-US')}</p>}
+    {admin && <p className="mb-3"><strong>Requested Format:</strong> {requestedFormat}</p>}
     <p className="mb-2 font-semibold">{APPOINTMENT_LABELS.pending}</p>
     <p>{WAIT_FOR_CONFIRMATION}</p>
+    <p className="mt-3">While you wait, review your preparation resources.</p>
+    <Link className={textLink} to={resource.href}>{resource.label}</Link>
     {!notice && <p className="mt-3">If you don’t receive confirmation within {CONFIRMATION_FOLLOW_UP_HOURS} hours, email <a className="underline" href={examinerEmail()}>Ryan</a> to follow up.</p>}
   </section></div>;
   if (!service) return delay || null;
 
   const activeStep = !validSelection ? 2 : review ? 4 : 3;
-  const summary = <aside className="self-start rounded-lg border border-stone-200 bg-[#f3f1e9] p-5 lg:sticky lg:top-20" aria-label={`${APPOINTMENT_LABELS.requestTitle} summary`}>
+  const summary = <aside className="self-start rounded-lg border border-stone-200 bg-[#f3f1e9] p-5 lg:sticky lg:top-20" aria-label={`${APPOINTMENT_LABELS.requestTitle} Summary`}>
     <h2 className="font-display text-xl">{APPOINTMENT_LABELS.requestTitle} Summary</h2>
     <dl className="mt-3 space-y-3 text-sm">
       <div><dt className="font-semibold">Service</dt><dd className="break-words text-slate-700">{service.name}</dd></div>
-      <div><dt className="font-semibold">{admin ? 'Processing fee' : 'Practical test fee'}</dt><dd>{service.fee === undefined ? 'Confirmed after review' : `$${service.fee.toLocaleString('en-US')}`}</dd></div>
+      <div><dt className="font-semibold">{admin ? 'Processing Fee' : 'Practical Test Fee'}</dt><dd>{service.fee === undefined ? 'Confirmed after review' : `$${service.fee.toLocaleString('en-US')}`}</dd></div>
       <div><dt className="font-semibold">Duration</dt><dd>{service.hours === undefined ? 'Confirmed after review' : `${service.hours} ${service.hours === 1 ? 'hour' : 'hours'}`}</dd></div>
-      <div><dt className="font-semibold">Date & time (Eastern Time)</dt><dd>{date ? `${labelDate(date)}${time ? ` · ${time}` : followUp ? ' · preferred date only' : ''}` : 'Not selected'}</dd></div>
-      {admin && <div><dt className="font-semibold">Appointment options</dt><dd>{appointmentOptions(serviceId)}</dd></div>}
-      <div><dt className="font-semibold">Requested format</dt><dd>{requestedFormat}</dd></div>
+      <div><dt className="font-semibold">Date & Time (Eastern Time)</dt><dd>{date ? `${labelDate(date)}${time ? ` · ${time}` : followUp ? ' · preferred date only' : ''}` : 'Not selected'}</dd></div>
+      {admin && <div><dt className="font-semibold">Appointment Options</dt><dd>{appointmentOptions(serviceId)}</dd></div>}
+      <div><dt className="font-semibold">Requested Format</dt><dd>{requestedFormat}</dd></div>
     </dl>
-    <div className="mt-3 flex flex-wrap gap-x-3 border-t border-stone-300 pt-2"><Link className={textLink} to={BOOKING_POLICIES}>Fee & cancellation policies</Link>{!admin && <Link className={textLink} to="/preparation">Preparation guidance</Link>}</div>
+    <div className="mt-3 flex flex-wrap gap-x-3 border-t border-stone-300 pt-2"><a className={textLink} href={BOOKING_POLICIES} target="_blank" rel="noopener noreferrer">Fee & Cancellation Policies <span className="text-sm font-normal">(opens in a new tab)</span></a>{preparationLink}</div>
   </aside>;
 
   return <div className="space-y-5">
@@ -133,30 +141,30 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     <div className="min-w-0 space-y-5">
     <div className="lg:hidden">{summary}</div>
     {followUp && <details className={panel}>
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold">Retest fees and continuations</summary>
+      <summary className="min-h-11 cursor-pointer py-2 font-semibold">{RETEST_FEES_HEADING}</summary>
       <ul className="list-disc space-y-2 pl-5 text-sm">{RETEST_POLICY.map(rule => <li key={rule}>{rule}</li>)}</ul>
       <p className="mt-3 text-sm">Ryan will confirm the applicable fee and duration for your request.</p>
     </details>}
     <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 sm:p-6 text-emerald-950" aria-live="polite">
-      <h2 className="text-xl font-bold">{followUp ? 'Earliest preferred date for review' : 'Earliest time available to request'}</h2>
+      <h2 className="text-xl font-bold">{followUp ? 'Earliest Preferred Date for Review' : 'Earliest Time Available to Request'}</h2>
       {availability === 'loading' ? <p className="mt-2">Checking live availability…</p> : availability === 'error' ? <p className="mt-2">Live availability is temporarily unavailable. No dates or times can be selected until it is verified.</p> : first ? <>
         <p className="mt-2 text-lg font-semibold">{labelDate(first.day)}{!followUp && ` · ${first.slots[0].label} Eastern Time`}</p>
         <button type="button" className={`${button} mt-3 border border-emerald-700 bg-white text-emerald-900`} onClick={() => { selectDate(first.day); if (!followUp) setTime(first.slots[0].label); }}>
-          {followUp ? 'Use this preferred date' : 'Select earliest time'}
+          {followUp ? 'Use This Preferred Date' : 'Select Earliest Time'}
         </button>
         {admin && <div className="mt-4 border-t border-emerald-200 pt-3 text-sm">
-          <p className="font-semibold">Need an earlier appointment?</p>
+          <p className="font-semibold">Need an Earlier Appointment?</p>
           <p className="mt-1">If your administrative service is time-sensitive, an earlier appointment may be available. Message Ryan directly to request expedited processing, and he’ll do his best to accommodate you.</p>
-          <a className={textLink} href={examinerEmail(`Expedited processing request — ${service.name}`)}>Email Ryan about expedited processing</a>
+          <a className={textLink} href={examinerEmail(`Expedited processing request — ${service.name}`)}>Email Ryan About Expedited Processing</a>
         </div>}
       </> : <p className="mt-2">No dates are available in the current booking window. Check again later or <a className="underline" href={examinerEmail()}>contact Ryan</a>.</p>}
-      <button type="button" className={`${button} block pl-0 underline disabled:opacity-60`} disabled={availability === 'loading'} onClick={reload}>Refresh availability</button>
+      <button type="button" className={`${button} block pl-0 underline disabled:opacity-60`} disabled={availability === 'loading'} onClick={reload}>Refresh Availability</button>
     </section>
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-900">{error}</p>}
     {availability === 'ready' && <div className="grid gap-4 md:grid-cols-2">
       <section className={panel}>
         <h2 className="text-2xl font-semibold">{followUp ? 'Select a Preferred Date' : 'Select a Date'}</h2>
-        <label className="flex min-h-11 items-center gap-2 text-sm text-gray-800"><input type="checkbox" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} /> Show unavailable dates</label>
+        <label className="flex min-h-11 items-center gap-2 text-sm text-gray-800"><input type="checkbox" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} /> Show Unavailable Dates</label>
         <div className="grid grid-cols-2 gap-2 max-h-96 overflow-y-auto p-1">
           {days.filter(item => showUnavailable || item.hasAvailability).map(({ day, hasAvailability }) => <button key={day} type="button" disabled={!hasAvailability} aria-pressed={date === day} className={`${button} border text-sm ${date === day ? selected : 'border-gray-300 hover:bg-emerald-50'} disabled:bg-gray-100 disabled:text-gray-600`} onClick={() => selectDate(day)}>
             {labelDate(day)}{!hasAvailability && <span className="block font-normal">Unavailable</span>}
@@ -174,11 +182,11 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     <section className={panel} hidden={!validSelection}>
       <form ref={formRef} onSubmit={submit} className="space-y-4">
         <div hidden={review} className="space-y-4">
-        <h2 className="text-2xl font-semibold">Applicant details</h2>
+        <h2 className="text-2xl font-semibold">Applicant Details</h2>
         {admin && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-950">
-          {service.remote ? <label className="block max-w-lg space-y-2 font-semibold">Requested appointment format
+          {service.remote ? <label className="block max-w-lg space-y-2 font-semibold">Requested Appointment Format
             <select className={field} value={remote ? 'remote' : 'in-person'} onChange={event => setRemote(event.target.value === 'remote')}><option value="in-person">{APPOINTMENT_FORMAT.inPerson}</option><option value="remote">{APPOINTMENT_FORMAT.rt}</option></select>
-          </label> : <strong>Appointment format: {APPOINTMENT_FORMAT.inPerson}</strong>}
+          </label> : <strong>Appointment Format: {APPOINTMENT_FORMAT.inPerson}</strong>}
           {service.remote && <p className="mt-2 text-sm">{RT_REQUIREMENTS} Ryan will confirm eligibility.</p>}
           {remote && <label className="mt-2 flex min-h-11 items-center gap-2 text-sm"><input name="remoteIacraAcknowledged" type="checkbox" required /> I understand the IACRA and FAA requirements for an RT appointment.</label>}
         </div>}
@@ -190,7 +198,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
           {!admin && <BookingField name="aircraftMakeModel" label="Aircraft Make & Model" />}
           {followUp && <>
             <label className="block space-y-2 font-semibold">Original Practical Test Date *<input name="originalTestDate" className={field} type="date" max={easternDate()} required /></label>
-            <label className="block space-y-2 font-semibold">Certificate or Rating Sought *<select name="retestCertificationType" className={field} required defaultValue=""><option value="">Select a certificate or rating</option>{SERVICE_GROUPS.slice(0, 3).map(group => <optgroup label={group.label} key={group.label}>{group.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</optgroup>)}</select></label>
+            <label className="block space-y-2 font-semibold">Certificate or Rating Sought *<select name="retestCertificationType" className={field} required defaultValue="" onChange={event => setOriginalRating(event.target.value)}><option value="">Select a Certificate or Rating</option>{SERVICE_GROUPS.slice(0, 3).map(group => <optgroup label={group.label} key={group.label}>{group.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</optgroup>)}</select></label>
             <label className="block space-y-2 font-semibold md:col-span-2">Portions Remaining *<textarea className={field} name="portionsRemaining" rows={3} maxLength={600} required /></label>
           </>}
           <label className="block space-y-2 font-semibold md:col-span-2">Notes for Ryan (optional)<textarea className={field} name="notes" rows={3} maxLength={2000} /></label>
@@ -201,7 +209,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
           <h2 className="text-2xl font-semibold" ref={reviewRef} tabIndex={-1}>Review {APPOINTMENT_LABELS.requestTitle}</h2>
           <p className="break-words text-slate-700">{applicantSummary.name} · {applicantSummary.email}</p>
           <p>{WAIT_FOR_CONFIRMATION}</p>
-          <div className="flex flex-wrap gap-3"><button type="button" className={secondaryLink} onClick={() => setReview(false)}>Edit applicant details</button><button className={`${primaryLink} disabled:opacity-60`} type="submit" disabled={submitting}>{submitting ? 'Submitting…' : APPOINTMENT_LABELS.request}</button></div>
+          <div className="flex flex-wrap gap-3"><button type="button" className={secondaryLink} onClick={() => setReview(false)}>Edit Applicant Details</button><button className={`${primaryLink} disabled:opacity-60`} type="submit" disabled={submitting}>{submitting ? 'Submitting…' : APPOINTMENT_LABELS.request}</button></div>
         </div>}
       </form>
     </section>
@@ -212,7 +220,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
 }
 
 function BookingSteps({ active }: { active: number }) {
-  return <ol aria-label="Booking progress" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{['Service', 'Date & time', 'Applicant details', 'Review & request'].map((label,index) =>
+  return <ol aria-label="Booking progress" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{['Service', 'Date & Time', 'Applicant Details', 'Review & Request'].map((label,index) =>
     <li key={label} aria-current={index+1 === active ? 'step' : undefined} className={`flex min-h-11 items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold ${index+1 === active ? 'border-emerald-700 bg-emerald-50 text-emerald-900' : 'border-stone-200 text-slate-700'}`}><span aria-hidden="true">{index+1}.</span>{label}</li>
   )}</ol>;
 }
@@ -230,7 +238,7 @@ export function SchedulePage() {
             const next = new URLSearchParams(params);
             if (event.target.value) next.set('service', event.target.value); else next.delete('service');
             setParams(next);
-          }}><option value="">Select a service…</option>{SERVICE_GROUPS.map(group => <optgroup key={group.label} label={group.label}>{group.items.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</optgroup>)}</select>
+          }}><option value="">Select a Service…</option>{SERVICE_GROUPS.map(group => <optgroup key={group.label} label={group.label}>{group.items.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</optgroup>)}</select>
         </label>
         {isAdministrative(serviceId) && <p className="mt-3 text-sm text-slate-700">{RT_DESCRIPTION}</p>}
       </section>

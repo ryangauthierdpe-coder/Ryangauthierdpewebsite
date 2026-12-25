@@ -4,7 +4,7 @@ import { appliesTo, reviewId, slug, type Block, type ExperienceRow, type GuideSe
 import { airplaneClasses, appointmentTypes, type Progress } from './preparation-progress';
 import { Callout, PathwaySelect, pathwayGrid, QuickRequirement, QuickSection } from './preparation-ui';
 import { fieldClass, useWorkspace } from './preparation-worksheets';
-import { approvedTrainingOptions, checklistIndex, sectionTitles } from './preparation-editorial';
+import { approvedTrainingOptions, checklistIndex, experienceTitle, sectionTitles } from './preparation-editorial';
 import { PracticalTestFee } from './preparation-pathway-controls';
 import { PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
 import { maintenanceRows } from './private-pilot-guide-content';
@@ -24,11 +24,10 @@ const inspectionNotes: Record<string, string> = {
   '91.411': 'If operating under IFR in controlled airspace, verify the altimeter, static pressure system, and automatic pressure altitude reporting tests within the preceding 24 calendar months, and any required tests following relevant maintenance.',
   '91.413': 'If using the transponder, verify the 24-calendar-month inspection and any required tests following installation or maintenance.',
 };
-const conditionalInspections = new Set(['91.409(b)', '91.207(d)', '91.207(c)', '91.413', '91.411', '91.171']);
 // The Instrument equipment section covers § 61.45; keep worksheet indexes stable.
 export const omittedInstrumentMaintenanceRows: ReadonlySet<number> = new Set([11]);
 export const instrumentMaintenanceRows: MaintenanceRow[] = maintenanceRows.map(([subject, description, reference, tracking]) =>
-  [conditionalInspections.has(reference) ? `${subject} (if applicable)` : subject, inspectionNotes[reference] ?? description, reference, tracking]);
+  [subject, inspectionNotes[reference] ?? description, reference, tracking]);
 
 export function InstrumentPracticalTestFee() {
   const { data } = useWorkspace();
@@ -117,7 +116,7 @@ type QuickItem = { id: string; label: string; note?: string };
 const check = (section: string, subject: string, note?: string): QuickItem => ({ id: reviewId(section, subject), label: subject, note });
 const from = (section: string, ...subjects: string[]) => subjects.map(label => check(section, label));
 const experienceItems = (rows: ExperienceRow[], labels: string[]): QuickItem[] =>
-  labels.map((note, index) => ({ id: `${experiencePrefix(rows)}.${index}`, label: rows[index][0], note }));
+  labels.map((note, index) => ({ id: `${experiencePrefix(rows)}.${index}`, label: experienceTitle(rows[index]), note }));
 const quickGroups = [
   { title: sectionTitles.eligibility, items: [
     ...from('eligibility', 'Government-issued photo identification', 'Pilot certificate', 'Medical qualification (if applicable)', 'IACRA application', 'FAA Airman Knowledge Test Report', 'Pilot logbook and training records', 'Foreign-license documentation (if applicable)'),

@@ -1,4 +1,5 @@
 import { EXAMINER } from '../site-metadata';
+import { applicantResource } from '../applicant-links';
 
 export { PRACTICAL_TEST_PAYMENT } from '../booking-copy';
 export { USAS_PORTAL } from '../official-references';
@@ -7,7 +8,7 @@ export const INITIAL_PRIVATE_DURATION = 'Allow approximately five to six hours f
 export const PRIVATE_GROUND_DURATION = 'Approximately 1.5–2 hours';
 export const PRIVATE_FLIGHT_DURATION = 'Approximately 1.5–2 hours';
 export const TRAINING_LOG_GUIDANCE = 'Under § 61.51(h), document training received with a description and duration of the lesson and the authorized instructor’s legible endorsement, signature, certificate number, and applicable recent experience end date or certificate expiration date. Training received (dual received) and PIC time may overlap when each independently meets its logging requirements. Do not count the same flight twice toward a total.';
-export const FOREIGN_CHECKLIST = '/#service-foreign';
+export const FOREIGN_CHECKLIST = applicantResource('foreign').href;
 export const FOREIGN_DOCUMENTS = 'If required by your specific certification basis, have your current foreign pilot license, FAA verification letter, and supporting documents available. Confirm what applies to your application with your instructor or examiner.';
 export const USAS_GUIDANCE = 'If you have a foreign address and no U.S. physical address of record with the FAA, designate a U.S. Agent for Service as required by 14 CFR Part 3, Subpart C. The agent’s address does not replace your own address in IACRA.';
 

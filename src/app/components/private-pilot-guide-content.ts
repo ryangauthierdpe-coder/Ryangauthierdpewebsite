@@ -1,7 +1,8 @@
-import { CFR_SECTION, FAA_AIM, FAA_HANDBOOKS, IACRA, PRIVATE_ACS, USAS_FAQ } from '../official-references';
+import { CFR_SECTION, FAA_AIM, FAA_HANDBOOKS, IACRA, PRIVATE_ACS, PRIVATE_ACS_TITLE, USAS_FAQ } from '../official-references';
 import { EXAMINER_LOADING_DETAILS, FOREIGN_CHECKLIST, FOREIGN_DOCUMENTS, INITIAL_PRIVATE_DURATION, PREPARATION_INTAKE, PREPARATION_SCOPE, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION, TRAINING_LOG_GUIDANCE, USAS_GUIDANCE, USAS_PORTAL } from './preparation-shared';
 import type { Aircraft, Block, ExperienceRow, Group, GuideSection, Item, MaintenanceRow, Pathway, Reference } from './preparation-guide-model';
 import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
+import { digestTopic } from '../applicant-links';
 
 export type { GuideSection } from './preparation-guide-model';
 
@@ -16,7 +17,7 @@ const conditional = (only: Pathway[], title: string, ...blocks: Block[]): Group 
 const refs = (...links: Reference[]): Block => ({ kind: 'links', links });
 const cfr = (section: string, label = `§ ${section}`): Reference => [label, CFR_SECTION(section)];
 const rules = (...sections: string[]): Reference[] => sections.map(section => cfr(section));
-const acs: Reference = ['Private Pilot for Airplane Category ACS (FAA-S-ACS-6C)', PRIVATE_ACS];
+const acs: Reference = [PRIVATE_ACS_TITLE, PRIVATE_ACS];
 const ac: Reference = ['FAA AC 61-65K — Certification: Pilots and Flight and Ground Instructors', endorsementPdf];
 const iacra: Reference = ['IACRA', IACRA];
 const usas: Reference = ['U.S. Agent for Service FAQ', USAS_FAQ];
@@ -55,7 +56,19 @@ export function experienceRows(aircraft: Aircraft): ExperienceRow[] {
     ['Solo takeoffs at an airport with an operating control tower', '3', '(5)(iii)'],
     ['Solo full-stop landings at an airport with an operating control tower, each involving a traffic pattern', '3', '(5)(iii)'],
   ];
-  return rows.map(([subject, minimum, paragraph = '']) => [subject, minimum, `${basis}${paragraph}`]);
+  const display: Partial<Record<number, NonNullable<ExperienceRow[3]>>> = {
+    1: { title: 'Flight Training Received', description: 'Receive flight training from an authorized instructor.' },
+    3: { title: 'Cross-Country Flight Training', description: `Receive this training in a ${aircraft} airplane.` },
+    4: { title: 'Night Flight Training', description: `Receive this training in a ${aircraft} airplane.` },
+    7: { title: 'Night Full-Stop Landings', description: 'Each landing must involve a flight in the traffic pattern.' },
+    8: { title: 'Flight Training Solely by Reference to Instruments', description: `Receive this training in a ${aircraft} airplane.` },
+    9: { title: 'Practical Test Preparation Flight Training', description: `Receive this training in a ${aircraft} airplane within the required two-calendar-month period.` },
+    12: { title: 'Full-Stop Landings', description: 'Make the landings during the qualifying long solo cross-country flight.' },
+    13: { title: 'Straight-Line Segment', description: 'Meet this distance on one segment of the qualifying long solo cross-country flight.' },
+    14: { title: 'Solo Takeoffs', description: 'Make the takeoffs at an airport with an operating control tower.' },
+    15: { title: 'Solo Full-Stop Landings', description: 'Make the landings at an airport with an operating control tower. Each landing must involve a flight in the traffic pattern.' },
+  };
+  return rows.map(([subject, minimum, paragraph = ''], index) => [subject, minimum, `${basis}${paragraph}`, display[index]]);
 }
 
 export const maintenanceRows: MaintenanceRow[] = [
@@ -65,7 +78,7 @@ export const maintenanceRows: MaintenanceRow[] = [
   ['ELT inspection', 'Applicable 12-calendar-month inspection. Verify battery expiration or replacement requirements separately.', '91.207(d)', 'date'],
   ['ELT battery replacement or recharge', 'Check the marked expiration date and the maintenance entry. Replacement or recharge is required after more than one cumulative hour of use or when 50% of useful battery life (or useful charge life for rechargeable batteries) has expired, as applicable.', '91.207(c)', 'date'],
   ['Transponder inspection', 'Applicable 24-calendar-month inspection.', '91.413', 'date'],
-  ['Altimeter/static/altitude reporting system', 'Applicable 24-calendar-month inspection for IFR operations.', '91.411', 'date'],
+  ['Altimeter/static/altitude reporting system', 'For applicable IFR operations, verify the 24-calendar-month tests and inspections for the altimeter, static pressure system, and automatic pressure altitude reporting equipment.', '91.411', 'date'],
   ['VOR check', 'Applicable 30-day operational check if using VOR equipment under IFR.', '91.171', 'date'],
   ['Life-limited components and special inspections', 'Verify compliance with relevant limitations and inspection programs.', '91.403', 'both'],
   ['Maintenance entries', 'Verify appropriate signatures and approvals for return to service.', '91.417'],
@@ -138,7 +151,8 @@ export const guideSections: GuideSection[] = [
       ['A.36 — Aeronautical knowledge test', '§§ 61.35(a)(1), 61.103(d) and 61.105. Review the historical authorization if required; it does not need to be reissued just because the practical test is next.', undefined, [sample('A.36')]],
       ['A.1 — Practical test prerequisites', '§ 61.39(a)(6)(i) and (ii). Verify the required preparation training was received and logged within the two calendar months preceding the month of application, and the applicant was found prepared. When § 61.109(a)(4) or (b)(4) applies, separately verify three hours of practical test preparation training in the applicable airplane class within the preceding two calendar months from the month of the test. Verify both windows after rescheduling.', undefined, [sample('A.1')]],
       ['A.2 — Knowledge test deficiencies', '§ 61.39(a)(6)(iii), as applicable. Confirm you reviewed the deficient knowledge areas with your instructor and obtained the appropriate endorsement.', undefined, [sample('A.2')]],
-    ), { kind: 'reminders', topic: 'training' }, { kind: 'knowledge' }),
+    ), { kind: 'reminders', topic: 'training' }, { kind: 'knowledge' },
+    refs(['Debrief Digest: Turn Knowledge-Test Deficiencies into Scenarios', digestTopic('knowledge-test-deficiencies')])),
     conditional(['initial'], 'Initial Private Pilot flight proficiency', endorsements(
       ['A.37 — Private Pilot flight proficiency and practical test', '§§ 61.103(f), 61.107(b) and 61.109. Verify completion of applicable training, experience and preparation for the category and class sought.', undefined, [sample('A.37')]],
     )),
@@ -159,7 +173,7 @@ export const guideSections: GuideSection[] = [
     group('Aircraft-Specific and Conditional Endorsements', endorsements(
       ['Aircraft-specific endorsements/PIC authorization', 'If applicable, review the § 61.31 endorsements A.72–A.76 based on the aircraft and who will act as PIC. These are not universal test prerequisites.', undefined, aircraftEndorsementSamples],
       ['Other endorsements', 'Any required by the specific certification pathway or certificate limitations.'],
-    ), observations(['Missing signatures or referrals', 'Confirm that each underlying entry and endorsement supports the exact activity, pathway and date. Checking a box does not issue or replace an endorsement.']), refs(digest)),
+    ), observations(['Missing signatures or referrals', 'Confirm that each underlying entry and endorsement supports the exact activity, pathway and date. Checking a box does not issue or replace an endorsement.'])),
   ] },
   { id: 'airworthiness', title: 'Aircraft Airworthiness and Maintenance', short: 'Aircraft & maintenance', groups: [
     group(undefined, text('Provide a suitable, airworthy aircraft capable of performing the required ACS tasks under § 61.45.')),
@@ -176,7 +190,8 @@ export const guideSections: GuideSection[] = [
     conditional(['multiengine'], 'AMEL aircraft documents', text('Have the multiengine airplane’s applicable POH/AFM, performance charts and supplements for the actual aircraft configuration available, including any installed equipment that changes performance.')),
     group('Maintenance records', { kind: 'maintenance' },
       callout('Bring or arrange access to the relevant airframe, engine and propeller records on test day. A status sheet or spreadsheet may organize information, but it does not replace the underlying signed records.'),
-      observations(['Locate the actual inspection and AD compliance entries', 'Be prepared to find the signed entries and explain how you determined that the aircraft is airworthy.']), refs(digest),
+      observations(['Locate the actual inspection and AD compliance entries', 'Be prepared to find the signed entries and explain how you determined that the aircraft is airworthy.']),
+      refs(['Debrief Digest: Establish Airworthiness from the Actual Records', digestTopic('maintenance-records-and-airworthiness-directives')]),
       refs(...rules('61.45', '91.7', '91.9', '91.171', '91.203', '91.205', '91.207', '91.213', '91.403', '91.409', '91.411', '91.413', '91.417'))),
   ] },
   { id: 'planning', title: 'Assigned Scenario and Flight Planning', short: 'Scenario & flight planning', groups: [
@@ -191,7 +206,8 @@ export const guideSections: GuideSection[] = [
       ['Actual practical test flight calculations', `Prepare separate weight-and-balance and performance calculations for the actual aircraft, occupants, equipment, fuel, airports and conditions. ${EXAMINER_LOADING_DETAILS}`],
     ), callout('Bring both sets of calculations: the assigned scenario and the actual practical test flight. Update them for actual conditions on test day.'),
     text('If using electronic planning, verify the aircraft profile and performance inputs and be ready to explain the calculations. Discuss VFR flight plan procedures versus flight following and aircraft-specific fuel procedures with your instructor as applicable.'),
-    refs(...rules('91.103', '91.113', '91.119', '91.151', '91.155', '91.159'), weather, aim, digest)),
+    refs(...rules('91.103', '91.113', '91.119', '91.151', '91.155', '91.159'), weather, aim,
+      ['Debrief Digest: Check Electronic Planning and Weight-and-Balance Inputs', digestTopic('oral-and-ground-private-pilot-navigation')])),
   ] },
   { id: 'observations', title: 'ACS and Debrief Digest', short: 'ACS & Debrief Digest', groups: [
     group(undefined, text('Review the applicable Private Pilot ACS with your recommending instructor for your category and class. Use the Debrief Digest to familiarize yourself with common practical test deficiencies. Neither resource requires a checklist acknowledgement here.'), refs(acs, digest)),
