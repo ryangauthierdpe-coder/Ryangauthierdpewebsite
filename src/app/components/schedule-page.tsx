@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { CheckCircle } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ArrowRight, Check, CheckCircle } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { projectId, publicAnonKey } from '../utils/supabase/config';
 import { APPOINTMENT_FORMAT, appointmentOptions, availableSlots, bookingDays, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS, type BusyRange } from '../supabase/functions/server/scheduling';
@@ -14,7 +14,22 @@ const field = 'w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 p
 const button = 'min-h-11 rounded-lg px-4 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700';
 const selected = 'border-emerald-700 bg-emerald-50 text-emerald-900';
 const panel = 'rounded-lg border border-gray-200 bg-white p-4 sm:p-6';
+const stepHeading = 'text-2xl font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700';
 const labelDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
+type StepDestination = 'dates' | 'times' | 'details' | 'review' | 'submitted';
+
+function revealStep(heading: HTMLHeadingElement, visibleControl?: HTMLElement | null) {
+  const navigation = document.querySelector('[aria-label="Main navigation"]');
+  const headerHeight = navigation?.getBoundingClientRect().height ?? 64;
+  const { top, bottom } = heading.getBoundingClientRect();
+  const controlBottom = visibleControl?.getBoundingClientRect().bottom ?? bottom;
+  heading.focus({ preventScroll: true });
+  if (visibleControl && top >= headerHeight && controlBottom <= window.innerHeight) return;
+  window.scrollTo({
+    top: window.scrollY + top - headerHeight - 16,
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
+}
 
 function BookingField({ name, label, type = 'text', required = true }: { name: string; label: string; type?: string; required?: boolean }) {
   return <label className="block space-y-2 font-semibold">{label}{required ? ' *' : ' (optional)'}
@@ -41,8 +56,14 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   const [review, setReview] = useState(false);
   const [originalRating, setOriginalRating] = useState('');
   const [applicantSummary, setApplicantSummary] = useState({ name: '', email: '' });
+  const [stepRequest, setStepRequest] = useState<{ destination: StepDestination } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const datesRef = useRef<HTMLHeadingElement>(null);
+  const timesRef = useRef<HTMLHeadingElement>(null);
+  const firstTimeRef = useRef<HTMLButtonElement>(null);
+  const detailsRef = useRef<HTMLHeadingElement>(null);
   const reviewRef = useRef<HTMLHeadingElement>(null);
+  const submittedRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -66,8 +87,49 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   const first = days.find(item => item.hasAvailability);
   const current = days.find(item => item.day === date);
   const validSelection = availability === 'ready' && Boolean(current?.hasAvailability && (followUp || current.slots.some(slot => slot.label === time)));
-  const selectDate = (day: string) => { setDate(day); setTime(''); setError(''); setReview(false); };
+  const requestStep = (destination: StepDestination) => setStepRequest({ destination });
+  const selectDate = (day: string, earliestTime = '') => {
+    if (availability !== 'ready' || !days.some(item => item.day === day && item.hasAvailability &&
+      (!earliestTime || item.slots.some(slot => slot.label === earliestTime)))) return;
+    setDate(day);
+    setTime(earliestTime);
+    setError('');
+    setReview(false);
+    requestStep(followUp || earliestTime ? 'details' : 'times');
+  };
+  const selectTime = (label: string) => {
+    if (availability !== 'ready' || !current?.slots.some(slot => slot.label === label)) return;
+    setTime(label);
+    setError('');
+    setReview(false);
+    requestStep('details');
+  };
   const reload = () => { setAvailability('loading'); setRefresh(value => value + 1); };
+
+  // Consume an explicit action only after React has committed the destination.
+  useLayoutEffect(() => {
+    if (!stepRequest) return;
+    setStepRequest(null);
+    if (stepRequest.destination === 'submitted') {
+      if (submitted && submittedRef.current) revealStep(submittedRef.current);
+      return;
+    }
+    if (submitted || availability !== 'ready') return;
+    switch (stepRequest.destination) {
+      case 'dates':
+        if (datesRef.current) revealStep(datesRef.current);
+        break;
+      case 'times':
+        if (current?.hasAvailability && timesRef.current) revealStep(timesRef.current, firstTimeRef.current);
+        break;
+      case 'details':
+        if (validSelection && !review && detailsRef.current) revealStep(detailsRef.current);
+        break;
+      case 'review':
+        if (validSelection && review && reviewRef.current) revealStep(reviewRef.current);
+        break;
+    }
+  }, [stepRequest, availability, current, validSelection, review, submitted]);
 
   function showReview() {
     const form = formRef.current;
@@ -75,7 +137,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     const fields = new FormData(form);
     setApplicantSummary({ name: String(fields.get('name')), email: String(fields.get('email')) });
     setReview(true);
-    requestAnimationFrame(() => reviewRef.current?.focus());
+    requestStep('review');
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -98,6 +160,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
         throw new Error(result.error || 'The request could not be submitted. Please try again.');
       }
       setSubmitted(true);
+      requestStep('submitted');
     } catch (error) {
       setError(error instanceof Error ? error.message : 'The request could not be submitted.');
     } finally { setSubmitting(false); }
@@ -109,7 +172,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   </a>;
   const delay = notice && <aside role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"><strong className="block">Current Response Notice</strong>{notice}</aside>;
   if (submitted) return <div className="space-y-4">{delay}<section className={`${panel} text-emerald-950`} role="status">
-    <CheckCircle aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-700" /><h2 className="mb-3 text-2xl font-bold">{APPOINTMENT_LABELS.requestTitle} Submitted</h2>
+    <CheckCircle aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-700" /><h2 className={`mb-3 ${stepHeading}`} ref={submittedRef} tabIndex={-1}>{APPOINTMENT_LABELS.requestTitle} Submitted</h2>
     {admin && service?.fee !== undefined && <p className="mb-3"><strong>{service.name} Processing Fee:</strong> ${service.fee.toLocaleString('en-US')}</p>}
     {admin && <p className="mb-3"><strong>Requested Format:</strong> {requestedFormat}</p>}
     <p className="mb-2 font-semibold">{APPOINTMENT_LABELS.pending}</p>
@@ -121,13 +184,20 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   if (!service) return delay || null;
 
   const activeStep = !validSelection ? 2 : review ? 4 : 3;
+  const appointmentDescription = validSelection
+    ? `${labelDate(date)}${followUp ? ' · Time to be arranged' : ` at ${time.split(' - ')[0]} Eastern Time`}`
+    : '';
+  const dateAndTimeSummary = !date ? 'Not selected'
+    : availability !== 'ready' ? 'Availability not verified'
+    : !current?.hasAvailability ? 'Date no longer available'
+    : `${labelDate(date)}${validSelection && time ? ` · ${time}` : followUp ? ' · preferred date only' : ' · select a time'}`;
   const summary = <aside className="self-start rounded-lg border border-stone-200 bg-[#f3f1e9] p-5 lg:sticky lg:top-20" aria-label={`${APPOINTMENT_LABELS.requestTitle} Summary`}>
     <h2 className="font-display text-xl">{APPOINTMENT_LABELS.requestTitle} Summary</h2>
     <dl className="mt-3 space-y-3 text-sm">
       <div><dt className="font-semibold">Service</dt><dd className="break-words text-slate-700">{service.name}</dd></div>
       <div><dt className="font-semibold">{admin ? 'Processing Fee' : 'Practical Test Fee'}</dt><dd>{service.fee === undefined ? 'Confirmed after review' : `$${service.fee.toLocaleString('en-US')}`}</dd></div>
       <div><dt className="font-semibold">Duration</dt><dd>{service.hours === undefined ? 'Confirmed after review' : `${service.hours} ${service.hours === 1 ? 'hour' : 'hours'}`}</dd></div>
-      <div><dt className="font-semibold">Date & Time (Eastern Time)</dt><dd>{date ? `${labelDate(date)}${time ? ` · ${time}` : followUp ? ' · preferred date only' : ''}` : 'Not selected'}</dd></div>
+      <div><dt className="font-semibold">Date & Time (Eastern Time)</dt><dd>{dateAndTimeSummary}</dd></div>
       {admin && <div><dt className="font-semibold">Appointment Options</dt><dd>{appointmentOptions(serviceId)}</dd></div>}
       <div><dt className="font-semibold">Requested Format</dt><dd>{requestedFormat}</dd></div>
     </dl>
@@ -149,7 +219,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
       <h2 className="text-xl font-bold">{followUp ? 'Earliest Preferred Date for Review' : 'Earliest Time Available to Request'}</h2>
       {availability === 'loading' ? <p className="mt-2">Checking live availability…</p> : availability === 'error' ? <p className="mt-2">Live availability is temporarily unavailable. No dates or times can be selected until it is verified.</p> : first ? <>
         <p className="mt-2 text-lg font-semibold">{labelDate(first.day)}{!followUp && ` · ${first.slots[0].label} Eastern Time`}</p>
-        <button type="button" className={`${button} mt-3 border border-emerald-700 bg-white text-emerald-900`} onClick={() => { selectDate(first.day); if (!followUp) setTime(first.slots[0].label); }}>
+        <button type="button" className={`${button} mt-3 border border-emerald-700 bg-white text-emerald-900`} onClick={() => selectDate(first.day, followUp ? '' : first.slots[0].label)}>
           {followUp ? 'Use This Preferred Date' : 'Select Earliest Time'}
         </button>
         {admin && <div className="mt-4 border-t border-emerald-200 pt-3 text-sm">
@@ -163,26 +233,36 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-900">{error}</p>}
     {availability === 'ready' && <div className="grid gap-4 md:grid-cols-2">
       <section className={panel}>
-        <h2 className="text-2xl font-semibold">{followUp ? 'Select a Preferred Date' : 'Select a Date'}</h2>
+        <h2 className={stepHeading} tabIndex={-1} ref={datesRef}>{followUp ? 'Select a Preferred Date' : 'Select a Date'}</h2>
         <label className="flex min-h-11 items-center gap-2 text-sm text-gray-800"><input type="checkbox" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} /> Show Unavailable Dates</label>
         <div className="grid grid-cols-2 gap-2 max-h-96 overflow-y-auto p-1">
-          {days.filter(item => showUnavailable || item.hasAvailability).map(({ day, hasAvailability }) => <button key={day} type="button" disabled={!hasAvailability} aria-pressed={date === day} className={`${button} border text-sm ${date === day ? selected : 'border-gray-300 hover:bg-emerald-50'} disabled:bg-gray-100 disabled:text-gray-600`} onClick={() => selectDate(day)}>
+          {days.filter(item => showUnavailable || item.hasAvailability).map(({ day, hasAvailability }) => <button key={day} type="button" disabled={!hasAvailability} aria-pressed={hasAvailability && date === day} className={`${button} border text-sm ${hasAvailability && date === day ? selected : 'border-gray-300 hover:bg-emerald-50'} disabled:bg-gray-100 disabled:text-gray-600`} onClick={() => selectDate(day)}>
             {labelDate(day)}{!hasAvailability && <span className="block font-normal">Unavailable</span>}
           </button>)}
         </div>
       </section>
       <section className={panel}>
-        <h2 className="mb-3 text-2xl font-semibold">{followUp ? 'Time and Fee Review' : 'Select a Time'}</h2>
-        {followUp ? <p>Ryan will review the remaining portions and confirm the time, duration, and applicable fee. A preferred date does not reserve a time.</p> : !current?.slots.length ? <p>Choose an available date first.</p> : <div className="grid gap-2">
-          <p className="text-sm text-gray-700">All times are Eastern Time.</p>
-          {current.slots.map(slot => <button key={slot.label} type="button" aria-pressed={time === slot.label} className={`${button} border text-left ${time === slot.label ? selected : 'border-gray-300 hover:bg-emerald-50'}`} onClick={() => { setTime(slot.label); setReview(false); }}>{slot.label}</button>)}
+        <h2 className={`mb-3 ${stepHeading}`} tabIndex={-1} ref={timesRef}>{followUp ? 'Time and Fee Review' : 'Select a Time'}</h2>
+        {followUp ? <p>Ryan will review the remaining portions and confirm the time, duration, and applicable fee. A preferred date does not reserve a time.</p> : !current?.slots.length ? <p>{date ? 'That date is no longer available. Choose another date.' : 'Choose an available date first.'}</p> : <div className="grid gap-2">
+          <p className="text-sm text-gray-700">{labelDate(date)} · Eastern Time</p>
+          {time && !validSelection && <p role="status" className="text-sm text-amber-900">That time is no longer available. Select another time.</p>}
+          {current.slots.map((slot, index) => <button key={slot.label} ref={index === 0 ? firstTimeRef : undefined} type="button" aria-pressed={time === slot.label} className={`${button} border text-left ${time === slot.label ? selected : 'border-gray-300 hover:bg-emerald-50'}`} onClick={() => selectTime(slot.label)}>{slot.label}</button>)}
+          {validSelection && !review && <button type="button" className={`${textLink} w-fit text-left`} onClick={() => requestStep('details')}>Continue to Applicant Details <ArrowRight size={16} aria-hidden="true" /></button>}
         </div>}
       </section>
     </div>}
     <section className={panel} hidden={!validSelection}>
       <form ref={formRef} onSubmit={submit} className="space-y-4">
         <div hidden={review} className="space-y-4">
-        <h2 className="text-2xl font-semibold">Applicant Details</h2>
+        <h2 className={stepHeading} ref={detailsRef} tabIndex={-1} aria-describedby="selected-appointment">Applicant Details</h2>
+        <div className="rounded-lg border border-stone-200 bg-[#f3f1e9] px-4 pb-1 pt-3 text-slate-950">
+          <p id="selected-appointment" className="text-sm">
+            <strong className="block">{followUp ? 'Selected Preferred Date' : 'Selected Appointment'}</strong>
+            <span className="mt-1 block">{appointmentDescription}</span>
+          </p>
+          <p className="mt-2 text-sm text-slate-700">Complete your details below to continue your appointment request.</p>
+          <button type="button" className={textLink} onClick={() => requestStep('dates')}>{followUp ? 'Change Preferred Date' : 'Change Date & Time'}</button>
+        </div>
         {admin && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-950">
           {service.remote ? <label className="block max-w-lg space-y-2 font-semibold">Requested Appointment Format
             <select className={field} value={remote ? 'remote' : 'in-person'} onChange={event => setRemote(event.target.value === 'remote')}><option value="in-person">{APPOINTMENT_FORMAT.inPerson}</option><option value="remote">{APPOINTMENT_FORMAT.rt}</option></select>
@@ -206,10 +286,11 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
         <button className={primaryLink} type="button" onClick={showReview}>Review {APPOINTMENT_LABELS.requestTitle}</button>
         </div>
         {review && <div className="space-y-4">
-          <h2 className="text-2xl font-semibold" ref={reviewRef} tabIndex={-1}>Review {APPOINTMENT_LABELS.requestTitle}</h2>
+          <h2 className={stepHeading} ref={reviewRef} tabIndex={-1}>Review {APPOINTMENT_LABELS.requestTitle}</h2>
+          <p className="font-semibold text-slate-950">{appointmentDescription}</p>
           <p className="break-words text-slate-700">{applicantSummary.name} · {applicantSummary.email}</p>
           <p>{WAIT_FOR_CONFIRMATION}</p>
-          <div className="flex flex-wrap gap-3"><button type="button" className={secondaryLink} onClick={() => setReview(false)}>Edit Applicant Details</button><button className={`${primaryLink} disabled:opacity-60`} type="submit" disabled={submitting}>{submitting ? 'Submitting…' : APPOINTMENT_LABELS.request}</button></div>
+          <div className="flex flex-wrap gap-3"><button type="button" className={secondaryLink} onClick={() => { setReview(false); requestStep('details'); }}>Edit Applicant Details</button><button className={`${primaryLink} disabled:opacity-60`} type="submit" disabled={submitting}>{submitting ? 'Submitting…' : APPOINTMENT_LABELS.request}</button></div>
         </div>}
       </form>
     </section>
@@ -220,9 +301,15 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
 }
 
 function BookingSteps({ active }: { active: number }) {
-  return <ol aria-label="Booking progress" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{['Service', 'Date & Time', 'Applicant Details', 'Review & Request'].map((label,index) =>
-    <li key={label} aria-current={index+1 === active ? 'step' : undefined} className={`flex min-h-11 items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold ${index+1 === active ? 'border-emerald-700 bg-emerald-50 text-emerald-900' : 'border-stone-200 text-slate-700'}`}><span aria-hidden="true">{index+1}.</span>{label}</li>
-  )}</ol>;
+  return <ol aria-label="Booking progress" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{['Service', 'Date & Time', 'Applicant Details', 'Review & Request'].map((label, index) => {
+    const step = index + 1;
+    const complete = step < active;
+    const current = step === active;
+    return <li key={label} aria-current={current ? 'step' : undefined} className={`flex min-h-11 items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold ${current ? 'border-emerald-900 bg-emerald-900 text-white' : complete ? 'border-emerald-200 bg-emerald-50 text-emerald-950' : 'border-stone-200 text-slate-700'}`}>
+      <span className="shrink-0">{step}.</span>{label}
+      {complete && <><span className="sr-only"> (completed)</span><Check size={16} className="ml-auto shrink-0" aria-hidden="true" /></>}
+    </li>;
+  })}</ol>;
 }
 
 export function SchedulePage() {
