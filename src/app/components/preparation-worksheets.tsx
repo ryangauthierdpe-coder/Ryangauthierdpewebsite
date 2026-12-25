@@ -110,7 +110,7 @@ export function DirectiveWorksheet() {
 }
 
 const intervalMonths: Record<number, number> = { 0: 12, 3: 12, 5: 24, 6: 24 };
-export function MaintenanceWorksheet({ rows }: { rows: MaintenanceRow[] }) {
+export function MaintenanceWorksheet({ rows, omit }: { rows: MaintenanceRow[]; omit?: ReadonlySet<number> }) {
   const [open, setOpen] = useState(false);
   const tableId = useId();
   return <div className="space-y-2">
@@ -119,6 +119,7 @@ export function MaintenanceWorksheet({ rows }: { rows: MaintenanceRow[] }) {
     <table id={tableId} role="table" aria-label="Aircraft inspection and maintenance worksheet" className={tableStyle}>
       <thead className="pp-table-head sr-only md:not-sr-only"><tr>{['Reviewed', 'Inspection or maintenance requirement', 'Last completed (optional)', 'Next due (optional)'].map((title, index) => <th scope="col" data-worksheet-field={index >= 2 ? '' : undefined} hidden={index >= 2 && !open} className="border-b border-stone-300 py-2 pr-2" key={title}>{title}</th>)}</tr></thead>
       <tbody className="block md:table-row-group">{rows.map(([subject, description, reference, tracking], index) => {
+        if (omit?.has(index)) return null;
         const id = `maintenance.${index}`;
         const date = tracking === 'date' || tracking === 'both';
         const time = tracking === 'hours' || tracking === 'both';

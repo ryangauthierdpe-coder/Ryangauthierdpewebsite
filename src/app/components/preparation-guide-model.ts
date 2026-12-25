@@ -8,6 +8,7 @@ export type Aircraft = 'single-engine' | 'multiengine';
 export type Block =
   | { kind: 'checks' | 'notes' | 'observations'; items: Item[] }
   | { kind: 'text' | 'callout'; text: string }
+  | { kind: 'bullets'; items: string[] }
   | { kind: 'links'; links: Reference[] }
   | { kind: 'fields'; labels: string[]; notes?: boolean }
   | { kind: 'experience'; aircraft: Aircraft }

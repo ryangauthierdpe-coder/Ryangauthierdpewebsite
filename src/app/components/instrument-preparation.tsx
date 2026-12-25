@@ -1,6 +1,6 @@
 import { forwardRef } from 'react';
-import { instrumentAcsLabel, instrumentContact, instrumentScope, instrumentServiceId, instrumentTitle } from './instrument-guide-content';
-import { appliesTo, reviewId, slug, type Block, type GuideSection, type MaintenanceRow, type Pathway } from './preparation-guide-model';
+import { instrumentAcsLabel, instrumentContact, instrumentScope, instrumentServiceId, instrumentTime, instrumentTitle, standardPic } from './instrument-guide-content';
+import { appliesTo, reviewId, slug, type Block, type ExperienceRow, type GuideSection, type MaintenanceRow, type Pathway } from './preparation-guide-model';
 import { airplaneClasses, appointmentTypes, type Progress } from './preparation-progress';
 import { fieldClass, StatusControl, useWorkspace } from './preparation-worksheets';
 import { PracticalTestFee } from './preparation-pathway-controls';
@@ -9,6 +9,7 @@ import { maintenanceRows } from './private-pilot-guide-content';
 import { textLink } from './site-ui';
 
 const trainingLabels = { part61: 'Part 61', part141: 'Part 141', unsure: 'Other approved training program' };
+const aircraftOptions = { asel: 'Single-Engine Land (ASEL)', amel: 'Multiengine Land (AMEL)' };
 const circumstances = [
   ['otherRating', 'I already hold an instrument rating in another aircraft category.'],
   ['concurrent', 'I am applying concurrently for my Private Pilot Certificate and Instrument Rating.'],
@@ -22,6 +23,8 @@ const inspectionNotes: Record<string, string> = {
   '91.413': 'If using the transponder, verify the 24-calendar-month inspection and any required tests following installation or maintenance.',
 };
 const conditionalInspections = new Set(['91.409(b)', '91.207(d)', '91.207(c)', '91.413', '91.411', '91.171']);
+// The Instrument equipment section covers § 61.45; keep worksheet indexes stable.
+export const omittedInstrumentMaintenanceRows: ReadonlySet<number> = new Set([11]);
 export const instrumentMaintenanceRows: MaintenanceRow[] = maintenanceRows.map(([subject, description, reference, tracking]) =>
   [conditionalInspections.has(reference) ? `${subject} (if applicable)` : subject, inspectionNotes[reference] ?? description, reference, tracking]);
 
@@ -66,10 +69,10 @@ export function InstrumentPathwayControls() {
     </label>;
   }
   return <>
-    <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {selector('training', 'Training pathway', trainingLabels)}
-      {selector('airplaneClass', 'Aircraft used for the practical test', airplaneClasses)}
-      {selector('appointment', 'Appointment type', { initial: 'Initial practical test attempt', retest: 'Retest following disapproval', continuation: 'Continuation following discontinuance' })}
+    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {selector('training', 'Training pathway', { ...trainingLabels, unsure: 'Other approved program' })}
+      {selector('airplaneClass', 'Aircraft used for the practical test', aircraftOptions)}
+      {selector('appointment', 'Appointment type', { initial: 'First attempt', retest: 'Retest after disapproval', continuation: 'Continuation' })}
       <label className="block min-w-0 text-sm font-semibold">Practical test date (optional)
         <input className={fieldClass} type="date" value={data.date} onChange={event => {
           const date = event.target.value;
@@ -98,13 +101,14 @@ export function InstrumentPathwayControls() {
   </>;
 }
 
-export const instrumentExperiencePrefix = (block: Extract<Block, { kind: 'experience-rows' }>) => `experience.instrument.${slug(block.rows[0][0])}`;
+const experiencePrefix = (rows: ExperienceRow[]) => `experience.instrument.${slug(rows[0][0])}`;
+export const instrumentExperiencePrefix = (block: Extract<Block, { kind: 'experience-rows' }>) => experiencePrefix(block.rows);
 
 export function instrumentReviewKeys(section: GuideSection, tags: ReadonlySet<Pathway>) {
   function keys(block: Block): string[] {
     if (block.kind === 'checks') return block.items.map(([subject]) => reviewId(section.id, subject));
     if (block.kind === 'experience-rows') return block.rows.map((_, i) => `${instrumentExperiencePrefix(block)}.${i}`);
-    if (block.kind === 'maintenance') return instrumentMaintenanceRows.map((_, i) => `maintenance.${i}`);
+    if (block.kind === 'maintenance') return instrumentMaintenanceRows.flatMap((_, i) => omittedInstrumentMaintenanceRows.has(i) ? [] : [`maintenance.${i}`]);
     if (block.kind === 'supplement') return block.blocks.flatMap(keys);
     return [];
   }
@@ -112,17 +116,39 @@ export function instrumentReviewKeys(section: GuideSection, tags: ReadonlySet<Pa
 }
 
 type QuickItem = { id: string; label: string };
-const check = (section: string, label: string): QuickItem => ({ id: reviewId(section, label), label });
+const check = (section: string, subject: string, label = subject): QuickItem => ({ id: reviewId(section, subject), label });
 const from = (section: string, ...subjects: string[]) => subjects.map(label => check(section, label));
+const experienceItems = (rows: ExperienceRow[], labels: string[]): QuickItem[] =>
+  labels.map((label, index) => ({ id: `${experiencePrefix(rows)}.${index}`, label }));
 const quickGroups = [
   { title: 'Applicant eligibility & records', items: [
-    ...from('eligibility', 'Government-issued photo identification', 'Pilot certificate', 'Medical qualification (if applicable)', 'IACRA application', 'FAA Airman Knowledge Test Report', 'Pilot logbook and training records', 'Instructor endorsements', 'Foreign-license documentation (if applicable)'),
+    ...from('eligibility', 'Government-issued photo identification', 'Pilot certificate', 'Medical qualification (if applicable)', 'IACRA application', 'FAA Airman Knowledge Test Report', 'Pilot logbook and training records', 'Foreign-license documentation (if applicable)'),
     ...from('packing', 'Part 141 course documents available', 'Other approved program records available', 'Device documentation available'),
   ] },
-  { title: 'Experience & appointment requirements', items: [
-    { id: 'experience.instrument.actual-or-simulated-instrument-experience-in-the-required-areas-of-operation.0', label: '40 hours of qualifying instrument experience' },
-    ...from('experience', 'Concurrent cross-country credit and required totals', 'IFR cross-country documentation'),
-    ...from('part141', 'Qualifying IFR cross-country under the approved curriculum'),
+  { title: 'Part 61 aeronautical experience', items: [
+    ...experienceItems(standardPic, ['50 hours of qualifying PIC cross-country experience', '10 of those hours in airplanes']),
+    check('experience', 'Concurrent cross-country credit and required totals', 'Concurrent application: 50 hours of qualifying cross-country time, including 10 in airplanes, with § 61.65(g) credit as applicable'),
+    ...experienceItems(instrumentTime, [
+      '40 hours of qualifying actual or simulated instrument experience',
+      '15 of those hours of instrument instruction from an authorized instrument-airplane instructor',
+      '3 hours of instrument flight training in an appropriate airplane within two calendar months before the test',
+    ]),
+  ] },
+  { title: 'Part 61 qualifying 250-NM IFR cross-country', items: [
+    check('experience', 'Airplane and authorized instructor', 'Completed in an airplane with an authorized instructor'),
+    check('experience', 'Conducted under IFR', 'Conducted under IFR with a flight plan filed with ATC'),
+    check('experience', 'Qualifying 250-NM route', '250 NM along airways or ATC-directed routing'),
+    ...from('experience', 'Instrument approach at each airport'),
+    check('experience', 'Three different kinds of approaches', 'Three different kinds of approaches using navigation systems'),
+    ...from('experience', 'IFR cross-country documentation'),
+  ] },
+  { title: 'Part 141 approved course', items: [
+    ...from('part141', 'Graduation certificate'),
+    check('part141', 'Graduation date', 'Practical test within 60 days of graduation for § 61.71 credit'),
+    ...from('part141', 'Approved course training records', 'Approved curriculum requirements', 'Stage checks and end-of-course checks', 'Qualifying IFR cross-country under the approved curriculum'),
+  ] },
+  { title: 'Endorsements & appointment requirements', items: [
+    ...from('endorsements', 'Instrument training and practical test recommendation', 'Practical test prerequisites and recent preparation'),
     ...from('retest', 'Additional training and retest endorsement'),
     ...from('packing', 'Original Notice of Disapproval available', 'Original Letter of Discontinuance available'),
   ] },
@@ -130,7 +156,7 @@ const quickGroups = [
     ...from('packing', 'Aircraft documents and maintenance records available'),
     { id: 'maintenance.0', label: 'Annual inspection' },
     { id: 'maintenance.2', label: 'Airworthiness Directives (ADs)' },
-    ...from('equipment', 'Flight instruments', 'Navigation and approach capability', 'Multiengine test suitability and published VMC'),
+    ...from('equipment', 'Flight instruments', 'Instrument approach capability', 'Multiengine test suitability and published VMC'),
   ] },
   { title: 'Flight planning & arrival', items: [
     ...from('planning', 'Actual practical test flight calculations'),

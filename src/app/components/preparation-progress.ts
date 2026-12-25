@@ -71,6 +71,18 @@ function restoreConsolidatedReviews(fields: Record<string, string>, statuses: Re
   fields[marker] = 'yes';
 }
 
+function restoreInstrumentReviews(statuses: Record<string, Status | 'na'>, restored: Record<string, Status>) {
+  const replacements: [string, string[]][] = [
+    ['equipment.instrument-approach-capability', ['equipment.navigation-and-approach-capability']],
+    ['planning.ifr-route-navigation-and-flight-plan', ['planning.ifr-route-and-navigation-plan', 'planning.ifr-flight-plan-information']],
+  ];
+  for (const [id, previous] of replacements) {
+    if (previous.every(key => statuses[key] === 'reviewed')) restored[id] = 'reviewed';
+    // Consume the obsolete keys so a subsequent uncheck is not undone on reload.
+    for (const key of previous) delete restored[key];
+  }
+}
+
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -104,6 +116,7 @@ export function readPortable(raw: string, rating: Rating): Progress | null {
       restoreKnowledge(validFields, validRows, validStatuses);
       restoreConsolidatedReviews(validFields, validStatuses);
     }
+    if (rating === 'instrument') restoreInstrumentReviews(legacyStatuses, validStatuses);
     if (rating === 'instrument' && instrument !== undefined &&
       (!object(instrument) || typeof instrument.otherRating !== 'boolean' || typeof instrument.concurrent !== 'boolean' || typeof instrument.device !== 'boolean')) return null;
     const circumstances = rating === 'instrument' && object(instrument) ? {

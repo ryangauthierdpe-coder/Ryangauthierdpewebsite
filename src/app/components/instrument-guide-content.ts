@@ -1,13 +1,10 @@
 import { ENDORSEMENTS_AC, INSTRUMENT_ACS, PART_61 } from '../official-references';
 import type { Block, ExperienceRow, Group, GuideSection, Item, Pathway, Reference } from './preparation-guide-model';
-import { FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
+import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
 
 export const instrumentTitle = 'Instrument Rating — Airplane Preparation Guide';
-export const instrumentIntro = [
-  'This interactive guide is designed to help you and your instructor verify that you have the necessary qualifications, documentation, endorsements, aircraft records, and planning materials for your instrument rating practical test.',
-  'You are encouraged to complete this checklist in advance, either independently or with your instructor. Your progress is saved locally on your device and is not submitted to Ryan. If you encounter questions or are uncertain whether a particular requirement has been satisfied, you are welcome to reach out in advance.',
-];
-export const instrumentScope = 'This is a preparation aid, not a training syllabus or an eligibility determination. Your recommending instructor determines whether you are ready for the practical test against the applicable ACS.';
+export const instrumentIntro = 'This guide is designed to help you and your instructor verify that you have everything necessary for your instrument rating practical test. You are encouraged to complete it in advance, either independently or with your instructor. Your progress is saved privately on your device and is not submitted to Ryan. If you have any questions regarding your preparation or eligibility, you are always welcome to reach out in advance.';
+export const instrumentScope = 'This guide is a preparation aid, not a training syllabus or an official determination of eligibility. Your recommending instructor determines whether you are ready for the practical test against the applicable ACS.';
 export const instrumentAcsLabel = 'Instrument Rating – Airplane ACS (FAA-S-ACS-8C)';
 export const instrumentServiceId = 'ir-airplane';
 export const instrumentContact = 'mailto:RyanGauthierDPE@gmail.com';
@@ -27,14 +24,20 @@ const arrival: Reference = ['Practical test meeting location and arrival instruc
 const acs: Reference = [instrumentAcsLabel, INSTRUMENT_ACS];
 const creditWindow = 'For credit for a previously passed area of operation, § 61.43(f) generally requires passing the remainder within 60 days of the discontinuance, presenting the original notice or letter, completing required additional training and endorsements, and presenting a properly completed and signed application.';
 const rows = (values: ExperienceRow[]): Block => ({ kind: 'experience-rows', rows: values });
-const standardPic: ExperienceRow[] = [
+export const standardPic: ExperienceRow[] = [
   ['PIC cross-country experience', '50 hours', '61.65(d)(1)'],
   ['PIC cross-country in airplanes (included in the 50 hours)', '10 hours', '61.65(d)(1)'],
 ];
-const instrumentTime: ExperienceRow[] = [
+export const instrumentTime: ExperienceRow[] = [
   ['Actual or simulated instrument experience in the required areas of operation', '40 hours', '61.65(d)(2)'],
   ['Training from an authorized instructor who holds an instrument-airplane instructor rating (included in the 40 hours)', '15 hours', '61.65(d)(2)'],
   ['Recent instrument flight training in an appropriate airplane with an authorized instructor, within two calendar months before the test (included in the 40 hours)', '3 hours', '61.65(d)(2)(i)'],
+];
+export const appendixCCrossCountry = [
+  'At least 250 nautical miles along airways or ATC-directed routing.',
+  'At least one segment of 100 nautical miles straight-line distance between airports.',
+  'An instrument approach at each airport.',
+  'Three different kinds of instrument approaches using navigation systems.',
 ];
 
 export const instrumentSections: GuideSection[] = [
@@ -60,12 +63,10 @@ export const instrumentSections: GuideSection[] = [
       ['Medical or certificate limitations (if applicable)', 'Review and comply with applicable limitations, including corrective lenses.'],
       ['IACRA application', 'Check accuracy, completeness, the correct rating and all required signatures, including the recommending instructor’s.'],
       ['Pilot logbook and training records', 'Make the records that establish eligibility accessible, including electronic records if used.'],
-      ['Instructor endorsements', 'Verify completion of the applicable endorsements using the endorsement section below.'],
       ['Name and personal information consistency', 'Compare identification, pilot certificate, application and any required testing records.'],
-    ), text('Review the applicable English-language eligibility requirement and any FAA-authorized limitations with your instructor. No advance submission of this checklist, logbooks, aircraft records, or planning materials is required.'), links(['IACRA', 'https://iacra.faa.gov/'], rule('61.39'), rule('61.65'))),
+    ), text('Review the applicable English-language eligibility requirement and any FAA-authorized limitations with your instructor.'), links(['Instructor endorsements', '/preparation/instrument#instrument-endorsements'], ['IACRA', 'https://iacra.faa.gov/'], rule('61.39'), rule('61.65'))),
     when('ir-knowledge', 'Instrument knowledge test (if required)', checks(
       ['FAA Airman Knowledge Test Report', 'Verify that the required test was passed and remains valid under § 61.39 (normally within the preceding 24 calendar months).'],
-      ['Knowledge test deficiencies (if applicable)', 'Verify that the instructor addressed missed subject areas and provided the applicable § 61.39 endorsement.'],
     )),
     when('ir-other-rating', 'Already instrument-rated in another aircraft category', text('§ 61.65(a)(7) does not require another instrument knowledge test when you already hold an FAA instrument rating. This does not waive other eligibility, training, or practical test requirements. It does not waive the separate Private Pilot knowledge test for a concurrent applicant.')),
     when('foreign-license', 'FAA certificate based on a foreign pilot license', checks(
@@ -84,7 +85,7 @@ export const instrumentSections: GuideSection[] = [
     group('Qualifying IFR cross-country flight (§ 61.65(d)(2)(ii))', checks(
       ['Airplane and authorized instructor', 'Verify the training flight was conducted in an airplane with an appropriately authorized instructor.'],
       ['Conducted under IFR', 'Verify the flight was conducted under IFR and a flight plan was filed with ATC. Filing alone does not establish that the flight was conducted under IFR.'],
-      ['Qualifying 250-NM route', 'Verify 250 NM along airways or ATC-directed routing. Part 61 does not impose the Part 141 100-NM individual segment requirement.'],
+      ['Qualifying 250-NM route', 'Verify 250 NM along airways or ATC-directed routing.'],
       ['Instrument approach at each airport', 'Verify the flight record shows an instrument approach at each airport.'],
       ['Three different kinds of approaches', 'Verify three different kinds using navigation systems. Different airports or runways do not by themselves establish different kinds. Ask Ryan in advance if the approach combination is uncertain.'],
       ['IFR cross-country documentation', 'Verify the qualifying flight and approaches are properly documented in the training records.'],
@@ -95,16 +96,18 @@ export const instrumentSections: GuideSection[] = [
   ] },
   { id: 'part141', short: 'Part 141 course', title: 'Part 141 Approved Course', only: ['part141'], groups: [
     group(undefined, checks(
-      ['Graduation certificate', 'Have the certificate for the applicable approved course available to present.'],
+      ['Graduation certificate', 'Verify that the certificate documents graduation from the applicable approved course.'],
       ['Graduation date', 'To use § 61.71 credit, present the certificate and pass the test within 60 days of graduation. If outside the window, coordinate an alternative pathway with your instructor and Ryan.'],
       ['Approved course training records', 'Have sufficient records available to substantiate completion.'],
       ['Approved curriculum requirements', 'Verify all classroom and flight training and any approved credit against the curriculum actually completed.'],
       ['Stage checks and end-of-course checks', 'Confirm completion and documentation as required by the approved course.'],
-      ['Qualifying IFR cross-country under the approved curriculum', 'Verify the flight and documentation against your course requirements.'],
-      ['Practical test endorsements and prerequisites', 'Confirm the applicable recommendations and prerequisites with your school and instructor.'],
-    ), text('Applicants relying on § 61.71 graduation credit do not also need to meet the standard Part 61 experience minimums. Confirm which other prerequisites, knowledge-test documentation, and application requirements apply.'), details('Standard Instrument–Airplane course under Appendix C',
+    )),
+    group(undefined, checks(
+      ['Qualifying IFR cross-country under the approved curriculum', 'Verify the flight and its documentation against your approved curriculum. The standard Appendix C airplane course calls for an IFR flight with an instrument-rated flight instructor in the approved category and class of airplane, with all of the following:'],
+    ), { kind: 'bullets', items: appendixCCrossCountry }),
+    group(undefined, text('If relying on § 61.71 graduation credit, do not apply the standard Part 61 experience minimums. Use the shared endorsement checklist with your school and instructor to confirm the endorsements and other prerequisites that still apply.'),
+      links(['Instructor endorsements', '/preparation/instrument#instrument-endorsements']), details('Standard Instrument–Airplane course under Appendix C',
       text('An initial instrument rating course includes at least 30 hours of ground training and 35 hours of instrument training. An additional instrument rating course includes at least 20 hours of ground training and 15 hours of instrument training, when applicable. Use your approved curriculum and authorized training credit, including any approved variations.'),
-      text('The standard airplane course cross-country is conducted under IFR with an instrument-rated flight instructor in the class and category of airplane approved for the course. It includes at least 250 NM along airways or ATC-directed routing, at least one 100-NM straight-line segment between airports, an instrument approach at each airport, and three different kinds of approaches using navigation systems.'),
       links(appendix, rule('61.71'))), links(contact)),
   ] },
   { id: 'device', short: 'Device credit', title: 'Simulator & Aviation Training Device Credit', only: ['ir-device'], groups: [
@@ -122,10 +125,10 @@ export const instrumentSections: GuideSection[] = [
   { id: 'endorsements', short: 'Endorsements', title: 'Instructor Endorsements', groups: [
     group(undefined, checks(
       ['Instrument training and practical test recommendation', 'Verify completion of applicable ground training or qualifying home study, logged flight training, and the instructor’s practical test recommendation (§ 61.65(a); AC sample A.43).'],
-      ['Practical test prerequisites and recent preparation', 'Verify applicable recent training and readiness under § 61.39. Confirm the endorsement covers review of any knowledge-test deficiencies where applicable (AC sample A.44).'],
+      ['Practical test prerequisites and recent preparation', 'Verify the applicable recent training and readiness endorsement under § 61.39 (AC sample A.44). If a knowledge test was required, confirm that the instructor reviewed and addressed any deficiencies and that the endorsement documents satisfactory knowledge in those areas.'],
       ['Other applicant or aircraft endorsements (if applicable)', 'Verify only endorsements required for the actual operation or privileges exercised; do not assume complex, high-performance, or tailwheel endorsements are required in every case.'],
     ), details('FAA endorsement samples', text('AC 61-65K Appendix A gives sample A.42 for the aeronautical knowledge test, A.43 for flight proficiency and the practical test, A.44 for instrument practical test prerequisites, and A.77 for retesting after failure. The samples are guidance; different wording does not invalidate a legally sufficient endorsement. A properly worded endorsement may address more than one requirement.'), links(ac, acSamples, rule('61.35'), rule('61.39'), rule('61.65')))),
-    when('ir-knowledge', 'Previous knowledge test endorsement', checks(['Historical knowledge test endorsement (if applicable)', 'Verify the instructor endorsement used to authorize the knowledge test where required (A.42). It does not need to be issued again for the practical test.'])),
+    when('ir-knowledge', undefined, details('Previous knowledge test endorsement', text('Sample A.42 is for authorization to take the knowledge test, when required. It does not need to be issued again for the practical test.'))),
   ] },
   { id: 'airworthiness', short: 'Airworthiness', title: 'Aircraft Airworthiness & Maintenance', groups: [
     group('Aircraft documentation', checks(
@@ -133,34 +136,36 @@ export const instrumentSections: GuideSection[] = [
       ['Aircraft registration', 'Verify current registration and availability in the aircraft.'],
       ['Operating limitations and POH/AFM', 'Verify applicable manuals, placards and limitations are available.'],
       ['Current aircraft weight and balance information', 'Use actual current empty weight, moment/CG and equipment data.'],
-    ), text('Verify inspections and required equipment against the actual operation and aircraft. For example, § 91.411 applies to IFR in controlled airspace, and § 91.171 applies when using VOR equipment under IFR. Aircraft suitability under § 61.45 is a separate question even if the flight is conducted under VFR.'), { kind: 'maintenance' }, links(rule('61.45'), rule('91.205'), rule('91.411'), rule('91.413'), rule('91.171'))),
+    ), text('Verify inspections and required equipment against the actual operation and aircraft. For example, § 91.411 applies to IFR in controlled airspace, and § 91.171 applies when using VOR equipment under IFR.'), { kind: 'maintenance' }, links(rule('91.205'), rule('91.411'), rule('91.413'), rule('91.171'))),
   ] },
   { id: 'equipment', short: 'Instrument equipment', title: 'Instrument Aircraft & Equipment Suitability', groups: [
     group(undefined, checks(
-      ['Flight instruments', 'Verify they are appropriate and operative for the planned operation and required test tasks.'],
-      ['Navigation and approach capability', 'Confirm the installed equipment and applicable procedures support the required ACS tasks. Coordinate with Ryan if capability or local procedure availability is uncertain.'],
+      ['Flight instruments', 'Verify the flight instruments are appropriate and operative for the planned operation and the required test tasks. Equipment that is legal to defer under § 91.213 must not prevent completion of required tasks under § 61.45, even if the test flight is conducted under VFR.'],
+      ['Instrument approach capability', "Verify that the aircraft's installed and operative navigation equipment, together with available instrument procedures, supports the required practical test. The Instrument Rating ACS requires at least two different nonprecision approaches and a qualifying precision approach. If you are uncertain whether your aircraft's avionics are suitable, please contact Ryan in advance."],
       ['Avionics database and operating limitations', 'Verify database currency and suitability under the relevant approvals, limitations and procedure requirements. Have applicable avionics supplements available.'],
-    ), links(acs, rule('61.45'), contact)),
+    ), details('ACS equipment and approach requirements',
+      text('If the aircraft has an installed IFR-approved RNAV or RNP system, the ACS requires an approach using that system. Check that the approval, operating limitations and available procedures support its use. A portable EFB is not a substitute for approved aircraft navigation equipment.'),
+      text('Check that the installed equipment and available procedures can support a qualifying precision approach to a decision altitude using approved lateral and vertical guidance. Confirm with Ryan if you are unsure whether a particular procedure qualifies.'),
+      text('The ACS calls for a nonprecision approach using backup or partial-panel instrumentation or navigation displays to represent a realistic failure for the installed avionics. Confirm that the aircraft configuration can accommodate the simulation safely; do not disable required equipment to prepare for the test.'),
+      links(acs, rule('61.45'))), links(contact)),
     when('ir-multiengine', 'Multiengine test aircraft', checks(
       ['Multiengine test suitability and published VMC', 'Confirm suitability for applicable multiengine instrument tasks. The ACS requires a multiengine airplane with a published VMC unless the airman’s certificate has a center-thrust limitation.'],
       ['Multiengine operating and performance data', 'Have applicable aircraft-specific limitations and performance information, including relevant engine-inoperative data, available.'],
     )),
   ] },
   { id: 'planning', short: 'IFR flight planning', title: 'IFR Cross-Country & Actual Flight Planning', groups: [
-    group('Assigned scenario (if provided)', checks(
-      ['Assigned cross-country scenario (if provided)', 'Review the assignment and prepare the applicable products below.'],
-      ['IFR route and navigation plan', 'Include pertinent departure, enroute, arrival and approach information.'],
+    group('Assigned scenario (if provided)', text('Review the assignment and prepare the applicable products below.'), checks(
+      ['IFR route, navigation and flight plan', 'Include pertinent departure, enroute, arrival and approach information and prepare the applicable IFR flight plan information. Do not file a real flight plan solely for a hypothetical scenario.'],
       ['Weather briefing', 'Prepare a briefing appropriate to the proposed route and operation.'],
       ['NOTAMs and airport information', 'Include pertinent runway, navigation facility, procedure, airport and airspace limitations.'],
       ['Destination and alternate planning', 'Determine alternate requirements and suitability under § 91.169.'],
       ['IFR fuel planning', 'Account for applicable § 91.167 fuel requirements.'],
       ['Scenario weight and balance', 'Use the assigned occupants and baggage, and appropriate aircraft data.'],
       ['Scenario takeoff, landing and performance calculations', 'Use the applicable POH/AFM and scenario conditions.'],
-      ['IFR flight plan information', 'Prepare as appropriate. Do not file a real flight plan solely for a hypothetical scenario.'],
     )),
     group('Actual practical test flight', checks(
       ['Actual practical test flight calculations', PRACTICAL_TEST_FLIGHT_PLANNING],
-    ), text('Update your actual-flight review for current conditions, aircraft loading, weather, NOTAMs, available procedures and the planned operation. Confirm the PIC arrangement with Ryan in advance if actual IFR or IMC is anticipated.'), links(rule('91.167'), rule('91.169'), rule('61.47'))),
+    ), links(rule('91.167'), rule('91.169'), rule('61.47'))),
   ] },
   { id: 'retest', short: 'Retest', title: 'Retest Following Disapproval', only: ['retest'], groups: [
     group(undefined, checks(
@@ -185,7 +190,7 @@ export const instrumentSections: GuideSection[] = [
       ['Electronic flight bag readiness (if applicable)', 'Charge devices, download charts for offline use, and pack backups and accessories as appropriate.'],
       ['Practical test fee', 'Bring the applicable payment using an accepted method.'],
       ['Appointment and arrival arrangements', 'Verify the confirmed time and meeting location using your appointment briefing; the terminal meeting point is distinct from the office address. Confirm the PIC arrangement in advance if IFR or IMC is anticipated.'],
-    ), text(PRACTICAL_TEST_FLIGHT_PLANNING), links(arrival, policy, rule('61.47'))),
+    ), text(`For the actual practical test flight only: ${EXAMINER_LOADING_DETAILS}`), links(arrival, policy, rule('61.47'))),
     when('ir-knowledge', undefined, checks(['Knowledge test report available', 'Bring the required FAA Airman Knowledge Test Report.'])),
     when('part141', undefined, checks(['Part 141 course documents available', 'Bring the applicable graduation certificate and approved training records.'])),
     when('ir-other-program', undefined, checks(['Other approved program records available', 'Bring all completion records identified when confirming your training basis.'])),

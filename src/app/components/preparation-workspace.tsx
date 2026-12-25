@@ -12,7 +12,7 @@ import { activeTags, isGuidance, itemApplies, itemPathwayNote, knowledgeTest, pa
 import { ApplicantPathwayControls, knowledgeTestMessage, pathwayEdition, pathwaySummary, PracticalTestFee, UNSURE_TRAINING_GUIDANCE } from './preparation-pathway-controls';
 import { PreparationFeedback } from './preparation-feedback';
 import { instrumentIntro, instrumentScope } from './instrument-guide-content';
-import { instrumentEdition, instrumentExperiencePrefix, instrumentMaintenanceRows, instrumentPathway, InstrumentPathwayControls, InstrumentPracticalTestFee, instrumentQuickCounts, InstrumentQuickReview, instrumentReviewKeys, instrumentTags } from './instrument-preparation';
+import { instrumentEdition, instrumentExperiencePrefix, instrumentMaintenanceRows, instrumentPathway, InstrumentPathwayControls, InstrumentPracticalTestFee, instrumentQuickCounts, InstrumentQuickReview, instrumentReviewKeys, instrumentTags, omittedInstrumentMaintenanceRows } from './instrument-preparation';
 
 export type Guide = { rating: Rating; title: string; short: string; acs: string; acsLabel: string; sections: GuideSection[] };
 const privacy = 'Your preparation checklist is private. Information entered here is saved on your device and is not submitted to Ryan. This guide is intended for independent use by applicants and their flight instructors.';
@@ -50,6 +50,7 @@ function GuideBlock({ block, section, privatePath, instrument = false }: { block
     }
     case 'callout': return <p className="pp-callout rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 p-4 text-emerald-950">{block.text}</p>;
     case 'text': return <p>{block.text}</p>;
+    case 'bullets': return <ul className="list-disc space-y-1 pl-6">{block.items.map(item => <li key={item}>{item}</li>)}</ul>;
     case 'links': return <ul className="flex flex-wrap gap-x-5">{block.links.map(([label, href]) => <li key={href} className="max-w-full">
       {href.startsWith('/') ? <Link to={href} className={textLink}>{label}</Link> : <a href={href} className={textLink}>{label}</a>}
     </li>)}</ul>;
@@ -63,7 +64,7 @@ function GuideBlock({ block, section, privatePath, instrument = false }: { block
       <summary className="min-h-11 cursor-pointer rounded py-2.5 font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">{block.title}</summary>
       <div className="space-y-2 border-t border-stone-200 py-3">{block.blocks.map((part, index) => <GuideBlock key={index} block={part} section={section} privatePath={privatePath} instrument={instrument} />)}</div>
     </details>;
-    case 'maintenance': return <MaintenanceWorksheet rows={instrument ? instrumentMaintenanceRows : maintenanceRows} />;
+    case 'maintenance': return <MaintenanceWorksheet rows={instrument ? instrumentMaintenanceRows : maintenanceRows} omit={instrument ? omittedInstrumentMaintenanceRows : undefined} />;
     case 'knowledge': {
       const show = !privatePath || knowledgeTest(privatePath) !== 'exempt';
       return <div hidden={!show} data-inactive={!show ? '' : undefined}><Field id="knowledge.codes" label="Missed ACS codes (optional)" note /></div>;
@@ -265,7 +266,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           <Link to="/preparation" className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-200 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200"><ArrowLeft size={17} aria-hidden="true" /> Preparation Center</Link>
           <p className="mt-3 text-sm font-semibold tracking-widest text-emerald-200">APPLICANT WORKSPACE</p>
           <h1 className="mt-2 max-w-4xl font-display text-3xl leading-tight sm:text-5xl">{guide.title}</h1>
-          <p className="mt-3 max-w-2xl text-base text-slate-200">{isPrivate ? guidePurpose : isInstrument ? instrumentIntro[0] : 'Use the existing applicant and instructor checklist. A more detailed rating-specific guide is planned.'}</p>
+          <p className="mt-3 max-w-2xl text-base text-slate-200">{isPrivate ? guidePurpose : isInstrument ? instrumentIntro : 'Use the existing applicant and instructor checklist. A more detailed rating-specific guide is planned.'}</p>
         </div>
       </header>
       <div data-workspace={guide.rating} className={`${siteWidth} space-y-5 py-6 sm:py-8`}>
@@ -273,9 +274,8 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           <div className="grid gap-4 md:grid-cols-[1fr_minmax(13rem,.42fr)]">
             <div>
               <h2 id="prep-dashboard" className="font-display text-2xl text-slate-950">Your preparation</h2>
-              <p className="mt-2 text-sm leading-relaxed">{privacy}</p>
+              {!isInstrument && <p className="mt-2 text-sm leading-relaxed">{privacy}</p>}
               {isPrivate && <p className="mt-2 text-sm leading-relaxed">{reviewInstructions}</p>}
-              {isInstrument && <p className="mt-2 text-sm leading-relaxed">{instrumentIntro[1]}</p>}
             </div>
             <div aria-live="polite" className="rounded-md bg-emerald-50 px-4 py-3 text-emerald-950">
               <div className="flex items-baseline justify-between gap-3"><label htmlFor="prep-progress" className="font-semibold">{inQuickReview ? 'Quick Review progress' : 'Review progress'}</label><span className="font-display text-2xl">{percent}%</span></div>
@@ -373,10 +373,10 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                 {isPrivate && data.certificate === 'category' && <p data-print-not-all>Additional category: {knowledgeTestMessage[knowledgeTest(data)]}</p>}
                 {isPrivate && data.training === 'unsure' && <p data-print-not-all>{UNSURE_TRAINING_GUIDANCE}</p>}
                 <p>Applicable ACS: <a href={guide.acs}>{guide.acsLabel}</a></p>
-                <p>{optional}</p>
+                {!isInstrument && <p>{optional}</p>}
                 {isPrivate && <><p>{reviewInstructions}</p><p>{reviewMeaning}</p></>}
-                {isInstrument && <p data-long-intro>{instrumentScope}</p>}
-                <p data-long-intro>{privacy}</p>
+                {isInstrument && <p>{instrumentScope}</p>}
+                <p data-long-intro>{isInstrument ? instrumentIntro : privacy}</p>
               </header>
               {isPrivate && <><details data-print-exclude className="rounded-lg border border-stone-300 bg-white px-4">
                 <summary className="min-h-11 cursor-pointer rounded py-3 font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">How to use this guide</summary>
