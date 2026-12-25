@@ -1,8 +1,9 @@
 import { ACS_DIRECTORY, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PRIVATE_ACS, PRIVATE_ACS_TITLE } from '../official-references';
+import { general, privateAndCommercial, type TopicDetails } from './digest-topics';
 
 type Reference = { label: string; href: string };
 type Source = { name: string; href?: string };
-export type Notes = { observation: string; focus: string; references: readonly Reference[]; sources: readonly Source[] };
+export type Notes = { observation: string; why?: string; focus: string; references: readonly Reference[]; sources: readonly Source[] };
 
 const site = 'https://www.faa.gov';
 const handbook = `${site}/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation`;
@@ -62,10 +63,11 @@ function notes(observation: string, focus: string, references: Reference[], ...s
 
 // Keys are the original public topic fragments. The page keeps them even when the title changes.
 export const revisions: Record<string, Notes> = {
-  'qualifying-general-endorsements': notes(
-    'An endorsement can look current yet apply to a different make and model. That matters when the solo flights are being used to establish eligibility, not just when deciding whether today’s solo is authorized.',
+  'qualifying-general-endorsements': { ...notes(
+    'An endorsement can look current yet apply to a different make and model.',
     'Trace the solo history with your instructor. For a transition such as a Cessna 172 to a PA-28-180, check the applicable make/model knowledge and flight-training endorsements and current solo authorization before counting that experience. In AC 61-65K, the additional 90-day example (A.7) does not replace the applicable pre-solo examples A.4 and A.5. Use the current revision and verify questionable entries before the test.',
     [...regulation('61.39', '61.87'), endorsements]),
+    why: 'That matters when the solo flights are being used to establish eligibility, not just when deciding whether today’s solo is authorized.' },
   'qualifying-general-night-takeoffs-and-landings': notes(
     'A lesson that begins in daylight and ends after dark can include more qualifying night landings than night takeoffs. A logbook total can hide that difference.',
     'For Private ASEL under § 61.109(a)(2)(ii), verify the ten night takeoffs and ten full-stop night landings, each landing involving a flight in the traffic pattern. Check the individual entries and the applicable definition of night; do not assume night currency and training use the same time window.',
@@ -220,55 +222,53 @@ export const revisions: Record<string, Notes> = {
     [adm, privateAcs]),
 };
 
-type NewEntry = { id: string; title: string; theme: 'preparation' | 'knowledge' | 'planning' | 'flight' | 'instrument'; ratings: readonly Rating[]; notes: Notes };
-export type Rating = 'Private Pilot' | 'Instrument Rating' | 'Commercial Pilot' | 'General';
-const privateAndCommercial = ['Private Pilot', 'Commercial Pilot'] as const;
+type NewEntry = TopicDetails & { id: string; title: string; notes: Notes };
 export const additions: readonly NewEntry[] = [
-  { id: 'knowledge-test-deficiencies', title: 'Turn Knowledge-Test Deficiencies into Scenarios', theme: 'preparation', ratings: ['General'], notes: notes(
+  { id: 'knowledge-test-deficiencies', title: 'Turn Knowledge-Test Deficiencies into Scenarios', theme: 'eligibility-documentation', appliesTo: general, tags: ['AKTR', 'Airman Knowledge Test Report', 'endorsements', 'pilot development'], notes: notes(
     'Broad oral preparation can leave gaps in the subjects identified on the knowledge-test report. A memorized answer may not transfer to a different flight scenario.',
     'Review each deficiency with your instructor and connect it to a realistic decision. Explain the principle, find the governing reference and verify the applicable instructor endorsement before the practical test.',
     [...regulation('61.39'), standards], rohlfing, schmelzer) },
-  { id: 'aeronautical-experience-training-records', title: 'Verify Training and Experience in the Logbook', theme: 'preparation', ratings: ['General'], notes: notes(
+  { id: 'aeronautical-experience-training-records', title: 'Verify Training and Experience in the Logbook', theme: 'eligibility-documentation', appliesTo: general, tags: ['practical test eligibility', 'training records'], notes: notes(
     'A sufficient total time does not show that each prerequisite was met. It may not identify the correct cross-country distance, night experience, training or endorsement for the certificate or rating sought.',
     'Use the recommending instructor’s review to match each requirement to actual ground or flight entries. Check the applicable cross-country definition and distance, training, night experience and endorsements rather than inferring eligibility from totals.',
     [...regulation('61.1', '61.39', '61.51', '61.65', '61.109', '61.129'), endorsements], rohlfing, hooverLogbook) },
-  { id: 'maintenance-records-and-airworthiness-directives', title: 'Establish Airworthiness from the Actual Records', theme: 'preparation', ratings: ['General'], notes: notes(
+  { id: 'maintenance-records-and-airworthiness-directives', title: 'Establish Airworthiness from the Actual Records', theme: 'airworthiness-systems', appliesTo: general, tags: ['AD', 'Airworthiness Directive', 'inspections', 'maintenance logbooks'], related: ['oral-and-ground-private-pilot-elt-inspection-requirements', 'oral-and-ground-private-pilot-inoperative-equipment'], notes: notes(
     'Reciting inspection acronyms does not establish the status of the airplane. A recurring airworthiness directive can also have its own compliance interval.',
     'Locate the applicable inspection entries and determine what is next due. Review the AD applicability and compliance record with the owner, operator or maintenance provider. Explain how you would confirm the next recurring action before dispatch.',
     [...regulation('91.7', '91.409', '91.417'), { label: 'FAA Airworthiness Directives', href: `${site}/regulations_policies/airworthiness_directives` }, aircraftDocs], schmelzerAirworthiness, hoover, modine) },
-  { id: 'apply-airspace-to-a-route', title: 'Apply Airspace Rules to a Route', theme: 'knowledge', ratings: privateAndCommercial, notes: notes(
+  { id: 'apply-airspace-to-a-route', title: 'Apply Airspace Rules to a Route', theme: 'knowledge-regulations', appliesTo: general, tags: ['flight planning', 'sectional chart', 'ADS-B', 'transponder'], notes: notes(
     'Naming an airspace class does not tell you whether a proposed route, altitude or equipment configuration works.',
     'Trace a route on a current chart. Identify lateral and vertical boundaries, communication or clearance requirements and applicable equipment rules. Change the altitude or route and explain what would change before entering the airspace.',
     [airspace, aim(3, 2), aim(3, 3), ...regulation('91.131', '91.215', '91.225')], schmelzer, verville) },
-  { id: 'pilotage-and-diversion', title: 'Use Pilotage and Make a Workable Diversion', theme: 'planning', ratings: privateAndCommercial, notes: notes(
+  { id: 'pilotage-and-diversion', title: 'Use Pilotage and Make a Workable Diversion', theme: 'flight-planning-navigation', appliesTo: privateAndCommercial, tags: ['risk management', 'dead reckoning', 'lost procedures'], notes: notes(
     'GPS can make it easy to lose track of visual landmarks or nearby alternatives. Distraction during a diversion can make a reasonable plan unsafe to execute.',
     'Practice pilotage and dead reckoning without relying on the tablet. Review the Private ACS pilotage accuracy criterion (including the 3 NM distance, where applicable). For a diversion, maintain control and estimate course, groundspeed, distance, time or ETA and fuel while assessing airport suitability. Practice identifying a VOR and using the radial on a FROM indication to establish position; review course interception, tracking and lost procedures.',
     [navigation, privateAcs, commercialAcs], schmelzer, rohlfing) },
-  { id: 'take-responsibility-for-the-flight', title: 'Make the Safety Decision Without Waiting for a Prompt', theme: 'flight', ratings: ['General'], notes: notes(
+  { id: 'take-responsibility-for-the-flight', title: 'Make the Safety Decision Without Waiting for a Prompt', theme: 'pilot-development', appliesTo: general, tags: ['pilot in command', 'PIC', 'ADM', 'risk management'], notes: notes(
     'The presence of an examiner can make it tempting to wait for a cue. A delay during a developing traffic conflict or an unstable approach can narrow the safer options.',
     'Agree on PIC responsibilities under § 61.47 before flight. Show the judgment expected of the pilot flying: scan, correct, avoid traffic or go around when appropriate. Maintain control and communicate your decision without waiting for the examiner to make it.',
     [...regulation('61.47', '91.3', '91.113'), adm, standards], hoover) },
-  { id: 'simulated-engine-failure-landing-area', title: 'Plan an Emergency Landing You Can Actually Reach', theme: 'flight', ratings: privateAndCommercial, notes: notes(
+  { id: 'simulated-engine-failure-landing-area', title: 'Plan an Emergency Landing You Can Actually Reach', theme: 'emergency-operations', appliesTo: general, tags: ['simulated engine failure', 'forced landing', 'glide planning', 'risk management'], notes: notes(
     'Choosing a field is only the first step. Wind, terrain, obstacles, height and runway or field geometry can turn a promising option into an approach that will not work.',
     'With a qualified instructor, practice maintaining control and managing glide energy while reassessing usable landing areas and planning a realistic approach. Follow aircraft-specific immediate actions and checklists when appropriate; do not let troubleshooting displace flying the airplane.',
     [emergency, aircraftDocs, privateAcs, commercialAcs], schmelzerEmergency, rohlfing) },
-  { id: 'stall-recognition-and-recovery', title: 'Recognize and Recover from a Stall with Coordination', theme: 'flight', ratings: privateAndCommercial, notes: notes(
+  { id: 'stall-recognition-and-recovery', title: 'Recognize and Recover from a Stall with Coordination', theme: 'flight-technique', appliesTo: privateAndCommercial, tags: ['angle of attack', 'loss of control', 'slow flight'], notes: notes(
     'Premature recovery, uncoordinated inputs or abrupt control movement can miss the point of the demonstration and make recovery less predictable.',
     'Practice recognizing the cues, managing angle of attack and using coordinated aircraft controls with an instructor. In the Private power-off task, review the stabilized descent and specified heading or bank: if assigned a turning stall, the specified bank is not to exceed 20°, with the task’s published tolerance. For power-on stalls, account for configuration, fuel imbalance and trim. Compare the Private and Commercial ACS before assuming when recovery is expected.',
     [stalls, privateAcs, commercialAcs, aircraftDocs], schmelzerStalls) },
-  { id: 'commercial-aeronautical-experience', title: 'Document Commercial-Specific Experience Separately', theme: 'preparation', ratings: ['Commercial Pilot'], notes: notes(
+  { id: 'commercial-aeronautical-experience', title: 'Document Commercial-Specific Experience Separately', theme: 'eligibility-documentation', appliesTo: ['commercial'], aircraft: ['ASEL', 'AMEL'], tags: ['logbook', 'training records'], related: ['aeronautical-experience-training-records'], notes: notes(
     'Meeting the total-hours threshold or holding an instrument rating does not establish that the logbook documents each commercial aeronautical experience requirement.',
     'Review § 61.129(a) or (b) for the certificate pathway and class sought. Verify the applicable instrument training, day and night cross-country flights, night takeoffs and landings at an airport with an operating control tower, and the appropriate solo or performing-PIC-duties pathway with the recommending instructor.',
     [...regulation('61.51', '61.129'), commercialAcs], rohlfing) },
-  { id: 'power-off-180-accuracy-approach', title: 'Adapt the Power-Off 180 to Wind and Energy', theme: 'flight', ratings: ['Commercial Pilot'], notes: notes(
+  { id: 'power-off-180-accuracy-approach', title: 'Power-Off 180° Accuracy Approach and Landing', theme: 'flight-technique', appliesTo: ['commercial'], aircraft: ['ASEL'], tags: ['accuracy landing', 'energy management', 'CA.IV.M'], notes: notes(
     'A pattern that works in familiar conditions can leave the airplane high, low or poorly positioned when the wind or energy state changes.',
     'With your instructor, vary conditions and practice assessing the glide early, changing the pattern appropriately, and aiming for the selected touchdown point within the applicable ACS. Do not trade safe aircraft control for an attempt to make the point.',
     [energy, landing, commercialAcs, aircraftDocs], rohlfing) },
-  { id: 'eights-on-pylons-pivotal-altitude', title: 'Connect Groundspeed and Pivotal Altitude on Eights on Pylons', theme: 'flight', ratings: ['Commercial Pilot'], notes: notes(
+  { id: 'eights-on-pylons-pivotal-altitude', title: 'Connect Groundspeed and Pivotal Altitude on Eights on Pylons', theme: 'flight-technique', appliesTo: ['commercial'], aircraft: ['ASEL'], tags: ['ground reference maneuvers', 'pivotal altitude'], notes: notes(
     'Confusing AGL with MSL or treating pivotal altitude as fixed can lead to a poor setup as groundspeed changes around the pylon.',
     'Explain how groundspeed affects pivotal altitude above the pylon and relate that to terrain and the altimeter indication. Practice anticipating the wind, maintaining awareness of traffic and terrain, and prioritizing safe aircraft control throughout.',
     [ground, commercialAcs], verville) },
-  { id: 'multiengine-directional-control-engine-identification', title: 'Maintain Directional Control and Verify Engine Identification', theme: 'flight', ratings: privateAndCommercial, notes: notes(
+  { id: 'multiengine-directional-control-engine-identification', title: 'Maintain Directional Control and Verify Engine Identification', theme: 'emergency-operations', appliesTo: ['private', 'instrument', 'commercial'], aircraft: ['AMEL'], tags: ['OEI', 'one engine inoperative', 'multiengine engine failure'], notes: notes(
     'Rushing a memorized procedure can cost directional control or lead to manipulating the wrong engine’s controls.',
     'Work with a qualified multiengine instructor within aircraft limitations. Prioritize aircraft control, accurately identify and verify the affected engine, and use the aircraft-specific procedure before manipulating critical engine controls. Review the ACS tasks for the multiengine class sought.',
     [multiengine, aircraftDocs, privateAcs, commercialAcs], verville) },
