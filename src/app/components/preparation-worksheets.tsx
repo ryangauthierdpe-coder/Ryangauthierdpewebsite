@@ -1,6 +1,6 @@
 import { createContext, useContext, type Dispatch, type SetStateAction } from 'react';
 import { experienceRows, maintenanceRows } from './private-pilot-guide-content';
-import { dateReminder, type Progress, type Status } from './preparation-progress';
+import { dateReminder, type Progress } from './preparation-progress';
 import { secondaryLink } from './site-ui';
 
 export const fieldClass = 'mt-1 block min-h-11 w-full min-w-0 rounded-md border border-stone-400 bg-white px-3 py-2 text-sm text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800';
@@ -9,12 +9,7 @@ export const worksheetGrid = 'grid min-w-0 gap-3 sm:grid-cols-2';
 export const WorkspaceContext = createContext<{ data: Progress; setData: Dispatch<SetStateAction<Progress>> } | null>(null);
 export const useWorkspace = () => useContext(WorkspaceContext)!;
 export const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-export function canSkip(subject: string, description = '', conditional = false) {
-  if (/^A\.(1|77) —|^IACRA instructor recommendation/.test(subject)) return false;
-  return conditional || /when required|when applicable|if applicable|as applicable|if required|Part 141 graduation|Retest or continuation|Special documentation|Completed checklist|view-limiting|special airworthiness certificates/i.test(`${subject} ${description}`);
-}
 export const inspectionRefs = ['91.409(a)', '91.409(b)', '91.403', '91.207(d)', '91.207(c)', '91.413', '91.411', '91.171', '91.403', '91.417', '91.213', '61.45', '91.215 / § 91.225', '91.9'];
-export const optionalInspection = (index: number) => ![2, 9, 11].includes(index);
 
 export function Field({ id, label, type = 'text', note = false, suffix, compact = false, context }: { id: string; label: string; type?: string; note?: boolean; suffix?: string; compact?: boolean; context?: string }) {
   const { data, setData } = useWorkspace();
@@ -33,24 +28,20 @@ export function Field({ id, label, type = 'text', note = false, suffix, compact 
   </label>;
 }
 
-export function StatusControl({ id, label, optional = false, separateOption = false, inputPrefix = 'review', children }: { id: string; label: string; optional?: boolean; separateOption?: boolean; inputPrefix?: string; children?: React.ReactNode }) {
+export function StatusControl({ id, label, inputPrefix = 'review', children }: { id: string; label: string; inputPrefix?: string; children?: React.ReactNode }) {
   const { data, setData } = useWorkspace();
-  const status = data.statuses[id] === 'na' && !optional ? '' : data.statuses[id] ?? '';
-  const change = (value?: Status) => setData(previous => {
+  const change = (checked: boolean) => setData(previous => {
     const statuses = { ...previous.statuses };
-    if (value) statuses[id] = value;
+    if (checked) statuses[id] = 'reviewed';
     else delete statuses[id];
     return { ...previous, statuses };
   });
-  return <div className={`min-w-0 ${optional && !separateOption ? 'sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-x-2' : ''}`}>
-    <label className={`pp-check-label flex min-h-11 cursor-pointer items-start gap-3 py-2.5 ${children ? '' : 'w-11 justify-center'}`}>
-      <input id={`${inputPrefix}-${id}`} type="checkbox" data-review={id} data-na={status === 'na' ? '' : undefined}
-        aria-label={label} checked={status === 'reviewed'} onChange={e => change(e.target.checked ? 'reviewed' : undefined)}
+  return <label className={`pp-check-label flex min-h-11 min-w-0 cursor-pointer items-start gap-3 py-2.5 ${children ? '' : 'w-11 justify-center'}`}>
+      <input id={`${inputPrefix}-${id}`} type="checkbox" data-review={id}
+        aria-label={label} checked={data.statuses[id] === 'reviewed'} onChange={e => change(e.target.checked)}
         className="mt-0.5 size-5 shrink-0 accent-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800" />
       {children && <span>{children}</span>}
-    </label>
-    {optional && !separateOption && <div className="-mt-2 ml-8 sm:mt-0 sm:ml-0"><NotApplicable id={id} label={label} /></div>}
-  </div>;
+  </label>;
 }
 
 const tableStyle = 'pp-table w-full border-collapse text-left';
@@ -114,7 +105,7 @@ export function DirectiveWorksheet() {
 const intervalMonths: Record<number, number> = { 0: 12, 3: 12, 5: 24, 6: 24 };
 export function MaintenanceWorksheet() {
   return <div className="space-y-2">
-    <p>Use the signed maintenance records to review each applicable item. Dates and aircraft times are optional; follow the aircraft’s applicable inspection program.</p>
+    <p>Use the signed maintenance records to review each item and determine which requirements apply. Dates and aircraft times are optional; follow the aircraft’s applicable inspection program.</p>
     <table role="table" aria-label="Aircraft inspection and maintenance worksheet" className={tableStyle}>
       <thead className="pp-table-head sr-only md:not-sr-only"><tr>{['Reviewed', 'Inspection or maintenance requirement', 'Last completed (optional)', 'Next due (optional)'].map(title => <th scope="col" className="border-b border-stone-300 py-2 pr-2" key={title}>{title}</th>)}</tr></thead>
       <tbody className="block md:table-row-group">{maintenanceRows.map(([subject, description], index) => {
@@ -123,12 +114,11 @@ export function MaintenanceWorksheet() {
         const time = [1, 2, 8].includes(index);
         return <tr role="row" key={subject} className={rowStyle}>
           <td role="cell" className="row-span-3 align-top">
-            <StatusControl id={id} label={subject} optional={optionalInspection(index)} separateOption />
+            <StatusControl id={id} label={subject} />
           </td>
           <th scope="row" role="rowheader" className={`${cellStyle} font-normal`}>
             <label htmlFor={`review-${id}`} className="cursor-pointer font-semibold text-slate-950">{subject}</label> <span className="whitespace-normal">· § {inspectionRefs[index]}</span>
             <p>{description}</p>
-            {optionalInspection(index) && <NotApplicable id={id} label={subject} />}
           </th>
           <td role="cell" className={`${cellStyle} space-y-1 md:w-[24%]`}>
             {date && <Field id={`${id}.last`} label="Last completed date" context={subject} type="date" />}
@@ -142,18 +132,6 @@ export function MaintenanceWorksheet() {
       })}</tbody>
     </table>
   </div>;
-}
-
-function NotApplicable({ id, label }: { id: string; label: string }) {
-  const { data, setData } = useWorkspace();
-  const skipped = data.statuses[id] === 'na';
-  return <button type="button" data-print-exclude aria-label={`Not applicable: ${label}`} aria-pressed={skipped}
-    onClick={() => setData(previous => {
-      const statuses = { ...previous.statuses };
-      if (statuses[id] === 'na') delete statuses[id];
-      else statuses[id] = 'na';
-      return { ...previous, statuses };
-    })} className={`min-h-11 rounded text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-800 ${skipped ? 'font-semibold text-emerald-900 underline' : 'text-slate-700'}`}>Not applicable</button>;
 }
 
 export function MaintenanceTools() {
@@ -173,13 +151,13 @@ export function MaintenanceTools() {
       const last = data.fields[`${id}.aircraft-time`];
       const next = data.fields[`${id}.due-time`];
       const end = next !== undefined ? Number(next) : index === 1 && last !== undefined ? Number(last) + 100 : NaN;
-      const applicable = data.statuses[id] !== 'na';
-      const result = applicable && current !== undefined && Number.isFinite(end)
+      const result = current !== undefined && Number.isFinite(end)
         ? `${end.toFixed(1)} hours due; ${(end - Number(current)).toFixed(1)} hours remaining on the entered figures.` : '';
-      if (!result && !(applicable && data.fields[`${id}.last`] && (intervalMonths[index] || index === 7))) return null;
+      const hasDateReminder = data.fields[`${id}.last`] && (intervalMonths[index] || index === 7);
+      if (!result && !hasDateReminder) return null;
       return <div data-result key={subject}>
         <p><strong className="text-slate-950">{subject}</strong></p>
-        {applicable && data.fields[`${id}.last`] && (intervalMonths[index] || index === 7) && <p data-result className="my-2">
+        {Boolean(hasDateReminder) && <p data-result className="my-2">
           {index === 7 ? `VOR check: ${dateReminder(data.fields[`${id}.last`], data.date, 30, 'days')}` :
             dateReminder(data.fields[`${id}.last`], data.date, intervalMonths[index], 'expiry')}
         </p>}

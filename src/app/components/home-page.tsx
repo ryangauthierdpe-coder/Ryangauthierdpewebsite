@@ -81,14 +81,9 @@ export function HomePage() {
         </div>
       </div>
     </section>
-    <section className={`${siteWidth} py-12 sm:py-16`}>
-      <p className="text-sm font-semibold text-emerald-800">From scheduling to test day</p>
-      <h2 className="mt-2 font-display text-3xl text-slate-950">How it works</h2>
-      <ol className="mt-5 grid gap-x-6 gap-y-2 md:grid-cols-3">
-        {steps.map(({title,description,icon:Icon,href},i) => <li key={title} className="border-t border-stone-200 pt-4">
-          <div className="flex items-center justify-between text-emerald-800"><Icon aria-hidden="true" size={23}/><span className="text-sm font-semibold">0{i+1}</span></div><h3 className="mt-4 text-lg font-semibold">{title}</h3><p className="mt-2 leading-relaxed text-slate-700">{description}</p><Link className={textLink} to={href}>{title}<ArrowRight aria-hidden="true" size={15}/></Link>
-        </li>)}
-      </ol>
+    <section className={`${siteWidth} grid items-center gap-8 py-12 sm:py-16 md:grid-cols-2`}>
+      <figure className="aspect-[4/3] overflow-hidden rounded-lg bg-stone-200"><ImageWithFallback className="size-full object-cover" src={examinerImage} alt="Ryan Gauthier with a pilot applicant" loading="lazy" /></figure>
+      <div><p className="text-sm font-semibold text-emerald-800">Meet your examiner</p><h2 className="mt-2 font-display text-3xl">Ryan Gauthier</h2><p className="mt-4 max-w-lg leading-relaxed text-slate-700">My goal is to provide a fair, thorough, and consistent evaluation in accordance with FAA regulations and the applicable Airman Certification Standards, while fostering a professional and supportive environment that allows applicants to demonstrate their proficiency, judgment, and commitment to safe flight.</p><div className="mt-5 flex flex-wrap gap-3"><Link className={secondaryLink} to="/about">About Ryan</Link><button type="button" className={textLink} onClick={() => setContactSubject('General Inquiry')}>Contact Ryan</button></div></div>
     </section>
     <section id="services-section" className="scroll-mt-20 border-y border-stone-200 bg-[#f2f0e9]">
       <div className={`${siteWidth} space-y-9 py-12 sm:py-16`}>
@@ -131,9 +126,14 @@ export function HomePage() {
         <p className="text-sm text-slate-700">Need a service not listed? <a className={textLink} href="https://designee.faa.gov/designeeLocator">Find an examiner in the FAA Designee Locator</a>.</p>
       </div>
     </section>
-    <section className={`${siteWidth} grid items-center gap-8 py-12 sm:py-16 md:grid-cols-2`}>
-      <figure className="aspect-[4/3] overflow-hidden rounded-lg bg-stone-200"><ImageWithFallback className="size-full object-cover" src={examinerImage} alt="Ryan Gauthier with a pilot applicant" loading="lazy" /></figure>
-      <div><p className="text-sm font-semibold text-emerald-800">Meet your examiner</p><h2 className="mt-2 font-display text-3xl">Ryan Gauthier</h2><p className="mt-4 max-w-lg leading-relaxed text-slate-700">I conduct fair, thorough practical tests in accordance with FAA regulations and the applicable Airman Certification Standards, with a focus on safety, proficiency, and sound aeronautical decision-making.</p><div className="mt-5 flex flex-wrap gap-3"><Link className={secondaryLink} to="/about">About Ryan</Link><button type="button" className={textLink} onClick={() => setContactSubject('General Inquiry')}>Contact Ryan</button></div></div>
+    <section className={`${siteWidth} py-12 sm:py-16`}>
+      <p className="text-sm font-semibold text-emerald-800">From scheduling to test day</p>
+      <h2 className="mt-2 font-display text-3xl text-slate-950">How it works</h2>
+      <ol className="mt-5 grid gap-x-6 gap-y-2 md:grid-cols-3">
+        {steps.map(({title,description,icon:Icon,href},i) => <li key={title} className="border-t border-stone-200 pt-4">
+          <div className="flex items-center justify-between text-emerald-800"><Icon aria-hidden="true" size={23}/><span className="text-sm font-semibold">0{i+1}</span></div><h3 className="mt-4 text-lg font-semibold">{title}</h3><p className="mt-2 leading-relaxed text-slate-700">{description}</p><Link className={textLink} to={href}>{title}<ArrowRight aria-hidden="true" size={15}/></Link>
+        </li>)}
+      </ol>
     </section>
   </div>;
 }

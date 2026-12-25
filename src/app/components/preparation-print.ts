@@ -18,8 +18,7 @@ export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: s
     const output = document.createElement('span');
     if (original.dataset.review !== undefined || original.type === 'checkbox') {
       output.className = 'print-status';
-      output.textContent = completed && original.hasAttribute('data-na') ? '[N/A]' :
-        completed && original instanceof HTMLInputElement && original.checked ? '[X]' : '[  ]';
+      output.textContent = completed && original instanceof HTMLInputElement && original.checked ? '[X]' : '[  ]';
     } else {
       output.className = 'print-field-value';
       if (completed && original.value.trim()) output.dataset.entered = '';

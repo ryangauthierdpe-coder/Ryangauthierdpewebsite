@@ -3,10 +3,10 @@ import { ArrowDown, ArrowLeft, ChevronDown, Download, Printer, Share2 } from 'lu
 import { Link, useLocation } from 'react-router';
 import { appointmentTypes, certificates, downloadFile, emptyProgress, portable, readPortable, REVISION, storageKey, trainingPaths, VERSION, type Progress, type Rating } from './preparation-progress';
 import { makeGuidePdf, openPrint, prepareDocument, printModes, shareGuide, type PrintMode } from './preparation-print';
-import { canSkip, DateWorksheet, ExperienceAudit, Field, fieldClass, MaintenanceTools, MaintenanceWorksheet, optionalInspection, slug, StatusControl, useWorkspace, WorkspaceContext, worksheetGrid } from './preparation-worksheets';
-import { introduction, experienceRows, maintenanceRows, type Block, type GuideSection, type Pathway } from './private-pilot-guide-content';
+import { DateWorksheet, ExperienceAudit, Field, fieldClass, MaintenanceTools, MaintenanceWorksheet, slug, StatusControl, useWorkspace, WorkspaceContext, worksheetGrid } from './preparation-worksheets';
+import { guidePurpose, introduction, experienceRows, maintenanceRows, reviewInstructions, reviewMeaning, type Block, type GuideSection, type Pathway } from './private-pilot-guide-content';
 import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
-import { packingDescription, privateItemOptional, privateItemVisible, PrivatePilotQuickReview, quickCounts } from './private-pilot-review';
+import { packingDescription, privateItemVisible, PrivatePilotQuickReview, quickCounts } from './private-pilot-review';
 
 export type Guide = { rating: Rating; title: string; short: string; acs: string; acsLabel: string; sections: GuideSection[] };
 const privacy = 'Your preparation checklist is private. Information entered here is saved on your device and is not submitted to Ryan. This guide is intended for independent use by applicants and their flight instructors.';
@@ -20,9 +20,6 @@ const guidanceOnly: Record<string, string[]> = {
   'test-day': ['Additional training and endorsement', 'IACRA', 'Expiring documents'],
 };
 const isGuidance = (section: string, subject: string) => section === 'timeline' || Boolean(guidanceOnly[section]?.includes(subject));
-const isOptional = (section: string, subject: string, desc?: string, conditional?: boolean) =>
-  canSkip(subject, desc, conditional && !/^A\.(37|78) —/.test(subject)) && !(section === 'test-day' && /^Original (Notice|Letter)/.test(subject));
-
 function activeTags(data: Progress): Set<Pathway> {
   const tags = new Set<Pathway>();
   const initial = data.certificate === 'asel' || data.certificate === 'amel';
@@ -40,9 +37,9 @@ function criteria(only: Pathway[] | undefined, tags: Set<Pathway>) {
 function reviewKeys(section: GuideSection, tags: Set<Pathway>, privatePath?: Progress) {
   return section.groups.filter(group => criteria(group.only, tags)).flatMap(group => group.blocks.flatMap(block => {
     if (block.kind === 'checks') return block.items.filter(([subject]) => !isGuidance(section.id, subject) && (!privatePath || privateItemVisible(section.id, subject, privatePath)))
-      .map(([subject, desc]) => ({ id: itemKey(section.id, subject), optional: privatePath ? privateItemOptional(section.id, subject, privatePath) : isOptional(section.id, subject, desc, block.optional) }));
-    if (block.kind === 'experience') return experienceRows(block.aircraft).map((_, i) => ({ id: `experience.${block.aircraft}.${i}`, optional: false }));
-    if (block.kind === 'maintenance') return maintenanceRows.map((_, i) => ({ id: `maintenance.${i}`, optional: optionalInspection(i) }));
+      .map(([subject]) => itemKey(section.id, subject));
+    if (block.kind === 'experience') return experienceRows(block.aircraft).map((_, i) => `experience.${block.aircraft}.${i}`);
+    if (block.kind === 'maintenance') return maintenanceRows.map((_, i) => `maintenance.${i}`);
     return [];
   }));
 }
@@ -58,7 +55,7 @@ function GuideBlock({ block, section, privatePath }: { block: Block; section: st
           <><span data-print-not-all> — {tailored}</span><span data-print-all hidden> — {description}</span></>)}</>;
         return <li key={id} hidden={!show} data-inactive={!show ? '' : undefined} className="min-w-0">
           {isGuidance(section, subject) ? <p className={section === 'timeline' ? undefined : 'py-2'}>{words}</p>
-            : <StatusControl id={id} label={subject} optional={privatePath ? privateItemOptional(section, subject, privatePath) : isOptional(section, subject, description, block.optional)}>{words}</StatusControl>}
+            : <StatusControl id={id} label={subject}>{words}</StatusControl>}
         </li>;
       })}
     </ul>;
@@ -147,8 +144,8 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   const tags = activeTags(data);
   const sections = guide.sections.filter(section => criteria(section.only, tags));
   const counts = sections.map(section => {
-    const applicable = reviewKeys(section, tags, isPrivate ? data : undefined).filter(item => !item.optional || data.statuses[item.id] !== 'na');
-    return { id: section.id, remaining: applicable.filter(item => data.statuses[item.id] !== 'reviewed').length, items: applicable.length };
+    const items = reviewKeys(section, tags, isPrivate ? data : undefined);
+    return { id: section.id, remaining: items.filter(id => data.statuses[id] !== 'reviewed').length, items: items.length };
   });
   const tracked = counts.filter(count => count.items);
   const allItems = counts.reduce((n, count) => n + count.items, 0);
@@ -188,7 +185,8 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   }, [visible, inQuickReview]);
 
   useEffect(() => {
-    const id = location.hash.slice(1);
+    const requested = location.hash.slice(1);
+    const id = guide.rating === 'private-pilot' && requested === 'private-pilot-readiness' ? 'private-pilot-observations' : requested;
     const section = guide.sections.find(item => sectionAnchor(guide, item.id) === id);
     if (!section) return;
     setActive(section.id);
@@ -274,7 +272,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           <Link to="/preparation" className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-200 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200"><ArrowLeft size={17} aria-hidden="true" /> Preparation Center</Link>
           <p className="mt-3 text-sm font-semibold tracking-widest text-emerald-200">APPLICANT WORKSPACE</p>
           <h1 className="mt-2 max-w-4xl font-display text-3xl leading-tight sm:text-5xl">{guide.title}</h1>
-          <p className="mt-3 max-w-2xl text-base text-slate-200">{isPrivate ? 'Review each requirement and check it off. Worksheet entries are optional, and you can pick up where you left off.' : 'Use the existing applicant and instructor checklist. A more detailed rating-specific guide is planned.'}</p>
+          <p className="mt-3 max-w-2xl text-base text-slate-200">{isPrivate ? guidePurpose : 'Use the existing applicant and instructor checklist. A more detailed rating-specific guide is planned.'}</p>
         </div>
       </header>
       <div data-workspace={guide.rating} className={`${siteWidth} space-y-5 py-6 sm:py-8`}>
@@ -283,11 +281,12 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
             <div>
               <h2 id="prep-dashboard" className="font-display text-2xl text-slate-950">Your preparation</h2>
               <p className="mt-2 text-sm leading-relaxed">{privacy}</p>
+              {isPrivate && <p className="mt-2 text-sm leading-relaxed">{reviewInstructions}</p>}
             </div>
             <div aria-live="polite" className="rounded-md bg-emerald-50 px-4 py-3 text-emerald-950">
               <div className="flex items-baseline justify-between gap-3"><label htmlFor="prep-progress" className="font-semibold">{inQuickReview ? 'Quick Review progress' : 'Review progress'}</label><span className="font-display text-2xl">{percent}%</span></div>
               <progress id="prep-progress" value={percent} max={100} className="my-1 h-3 w-full accent-emerald-800" />
-              <p className="text-sm">{quickCount ? `${quickCount.reviewed} of ${quickCount.total}` : `${allItems - remaining} of ${allItems}`} applicable items reviewed</p>
+              <p className="text-sm">{quickCount ? `${quickCount.reviewed} of ${quickCount.total}` : `${allItems - remaining} of ${allItems}`} checklist items reviewed</p>
               {!inQuickReview && <p className="text-sm">{reviewed} sections reviewed · {tracked.length - reviewed} remaining</p>}
             </div>
           </div>
@@ -319,7 +318,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
             <p role="status" className="text-sm font-semibold text-emerald-900">{save}</p>
             {next && !inQuickReview && <button type="button" className={primaryLink} onClick={() => jump(next.id)}>Resume incomplete section <ArrowDown size={16} aria-hidden="true" /></button>}
           </div>
-          <p className="mt-2 text-sm">{optional}</p>
+          <p className="mt-2 text-sm">{isPrivate ? reviewMeaning : optional}</p>
         </section>
         {isPrivate && <section aria-label="Guide view and printing" className="space-y-3 rounded-lg border border-stone-300 bg-white p-4 sm:px-6">
           <div role="group" aria-label="Guide view" className="flex flex-wrap gap-2">
@@ -397,6 +396,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                 <p data-print-edition />
                 <p>Applicable ACS: <a href={guide.acs}>{guide.acsLabel}</a></p>
                 <p>{optional}</p>
+                {isPrivate && <><p>{reviewInstructions}</p><p>{reviewMeaning}</p></>}
                 <p data-long-intro>{privacy}</p>
               </header>
               {isPrivate && <><details data-print-exclude className="rounded-lg border border-stone-300 bg-white px-4">

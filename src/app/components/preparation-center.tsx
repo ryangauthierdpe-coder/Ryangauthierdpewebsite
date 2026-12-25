@@ -8,7 +8,7 @@ import { ImageWithFallback } from './figma/ImageWithFallback';
 import { guideSections, privatePilotTitle, type GuideSection } from './private-pilot-guide-content';
 import { PreparationWorkspace, type Guide } from './preparation-workspace';
 import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
-import { INITIAL_PRIVATE_DURATION } from './preparation-shared';
+import { INITIAL_PRIVATE_DURATION, PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
 
 const prepRatings = [
   { key: 'private-pilot', title: 'Private Pilot', label: 'Full interactive guide', description: 'Comprehensive eligibility, aeronautical experience, endorsements, aircraft airworthiness, flight planning, and practical test preparation.' },
@@ -31,6 +31,7 @@ function legacyGuide(rating: 'instrument' | 'commercial', short: string, acs: st
       ['Review the applicable standards', 'Review the current FAA regulations, applicable ACS, and endorsement guidance with your instructor. If you are unsure what applies, ask Ryan before your appointment.'],
       ['Applicable ACS task areas', item],
     ] }, { kind: 'callout', text: 'Preparation aid only: This checklist does not add eligibility requirements.' }] }] },
+    { id: 'planning', short: 'Flight planning', title: 'Practical Test Flight Planning', groups: [{ blocks: [{ kind: 'text', text: PRACTICAL_TEST_FLIGHT_PLANNING }] }] },
     { id: 'references', short: 'Official references', title: 'Official FAA References', groups: [{ blocks: [{ kind: 'links', links: [
       ['Current 14 CFR Part 61', PART_61], ['Applicable FAA ACS', acs], ['Current AC 61-65K', ENDORSEMENTS_AC],
     ] }] }] },
@@ -93,7 +94,7 @@ export function PreparationCenter() {
           <h2 id="resources-heading" className="flex items-center gap-2 font-display text-2xl text-slate-950"><Bookmark size={21} aria-hidden="true" className="text-emerald-800" /> Before test day</h2>
           {[
             ['required-documents', 'Documents and endorsements', 'Bring your applicable pilot certificate, identification, medical qualification and signed training records. Follow your rating guide for conditional documents.'],
-            ['flight-planning', 'Flight planning', 'Follow the assigned scenario and your briefing. Use the actual aircraft data; ask Ryan for the examiner’s weight if the briefing does not provide it.'],
+            ['flight-planning', 'Flight planning', PRACTICAL_TEST_FLIGHT_PLANNING],
             ['day-of-test', 'What to expect', `${INITIAL_PRIVATE_DURATION} Arrive about 15 minutes early unless instructed otherwise.`],
           ].map(([id, title, desc]) => <div key={id} id={id} className="mt-3 scroll-mt-24 border-t border-stone-200 pt-3 text-sm"><h3 className="font-semibold text-slate-950">{title}</h3><p className="mt-1 leading-relaxed">{desc}</p></div>)}
           <div className="mt-2 flex flex-wrap gap-x-4"><Link to="/faq#booking-policies" className={textLink}>Payment & booking policies</Link><Link to="/references" className={textLink}>FAA references</Link><Link to="/debrief-digest" className={textLink}>Debrief Digest</Link></div>

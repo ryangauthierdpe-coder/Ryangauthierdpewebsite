@@ -3,7 +3,7 @@ import { isValidElement, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ENDORSEMENTS_AC } from '../official-references';
 import { RETEST_POLICY } from '../retest-policy';
-import { PRACTICAL_TEST_PAYMENT, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION } from './preparation-shared';
+import { PRACTICAL_TEST_FLIGHT_PLANNING, PRACTICAL_TEST_PAYMENT, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION } from './preparation-shared';
 import { HelpCircle, ChevronDown, BookOpen, ChevronRight, AlertCircle } from 'lucide-react';
 
 interface FAQItem {
@@ -721,6 +721,10 @@ export function FAQPage() {
         {
           question: "Who provides the aircraft?",
           answer: "The applicant must provide an airworthy aircraft that meets regulatory and ACS requirements."
+        },
+        {
+          question: "What examiner weight and equipment should I use for flight planning?",
+          answer: PRACTICAL_TEST_FLIGHT_PLANNING
         },
         {
           question: "Can inoperative equipment be present?",

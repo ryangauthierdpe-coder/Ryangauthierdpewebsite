@@ -12,7 +12,7 @@ export const appointmentTypes = {
 } as const;
 
 export type Rating = 'private-pilot' | 'instrument' | 'commercial';
-export type Status = 'reviewed' | 'na';
+export type Status = 'reviewed';
 export type Progress = {
   certificate: keyof typeof certificates;
   training: keyof typeof trainingPaths;
@@ -43,6 +43,27 @@ function restoreKnowledge(fields: Record<string, string>, rows: Record<string, s
   fields['knowledge.codes-migrated'] = 'yes';
 }
 
+const consolidatedReviews: Record<string, string[]> = {
+  'eligibility.knowledge-test-and-iacra-record': ['eligibility.knowledge-test', 'eligibility.knowledge-test-information'],
+  'eligibility.application-pathway-and-aircraft-details': ['eligibility.application-pathway', 'eligibility.category-and-class'],
+  'planning.route-and-navigation-log': ['navigation-log', 'visual-checkpoints', 'navigation-calculations', 'cruising-altitude', 'navigation-and-communications'].map(id => `planning.${id}`),
+  'planning.weather-briefing-notams-and-tfrs': ['weather-briefing', 'weather-products', 'weather-hazards', 'notams-and-tfrs', 'personal-minimums', 'risk-mitigation'].map(id => `planning.${id}`),
+  'planning.scenario-weight-and-balance': ['actual-aircraft-data', 'loading', 'weight-limits', 'center-of-gravity', 'scenario-feasibility'].map(id => `planning.${id}`),
+  'planning.scenario-performance-and-fuel': ['takeoff-and-landing-data-told', 'density-altitude-and-runway-conditions', 'performance-margins', 'fuel-plan', 'fuel-management'].map(id => `planning.${id}`),
+  'planning.actual-practical-test-flight-calculations': ['planning.actual-checkride-weight-and-balance', 'planning.examiner-weight', 'planning.actual-flight-performance'],
+  'packing.flight-planning-materials-available': ['assigned-scenario-and-navigation-log', 'weather-notams-and-tfr-information', 'weight-and-balance', 'takeoff-landing-and-fuel-calculations'].map(id => `packing.${id}`),
+};
+function restoreConsolidatedReviews(fields: Record<string, string>, statuses: Record<string, Status>) {
+  const marker = 'migration.admin-prep-checks';
+  const groups = Object.entries(consolidatedReviews);
+  if (fields[marker] || !groups.some(([, previous]) => previous.some(id => statuses[id]))) return;
+  // A partial review can’t complete a merged item. Leave unchanged IDs and worksheet entries alone.
+  for (const [id, previous] of groups) {
+    if (previous.every(key => statuses[key] === 'reviewed')) statuses[id] = 'reviewed';
+  }
+  fields[marker] = 'yes';
+}
+
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -63,12 +84,17 @@ export function readPortable(raw: string, rating: Rating): Progress | null {
     const { certificate, training, appointment, date, statuses, fields, rows, collapsed } = data.progress;
     if (!matches(certificates, certificate) || !matches(trainingPaths, training) || !matches(appointmentTypes, appointment) ||
       typeof date !== 'string' || (date !== '' && !dateParts(date))) return null;
-    const validStatuses = record(statuses, (v): v is Status => v === 'reviewed' || v === 'na');
+    const legacyStatuses = record(statuses, (v): v is Status | 'na' => v === 'reviewed' || v === 'na');
     const validFields = record(fields, (v): v is string => typeof v === 'string' && v.length <= 2500);
     const validRows = record(rows, (v): v is string[] => Array.isArray(v) && v.length <= 60 && new Set(v).size === v.length && v.every(x => typeof x === 'string' && /^[a-z0-9-]{1,60}$/.test(x)));
     const validCollapsed = record(collapsed, (v): v is boolean => typeof v === 'boolean');
-    if (!validStatuses || !validFields || !validRows || !validCollapsed) return null;
-    if (rating === 'private-pilot') restoreKnowledge(validFields, validRows, validStatuses);
+    if (!legacyStatuses || !validFields || !validRows || !validCollapsed) return null;
+    // A recorded applicability decision counts as a review, not as verification of compliance.
+    const validStatuses: Record<string, Status> = Object.fromEntries(Object.keys(legacyStatuses).map(id => [id, 'reviewed']));
+    if (rating === 'private-pilot') {
+      restoreKnowledge(validFields, validRows, validStatuses);
+      restoreConsolidatedReviews(validFields, validStatuses);
+    }
     return { certificate, training, appointment, date, statuses: validStatuses, fields: validFields, rows: validRows, collapsed: validCollapsed };
   } catch {
     return null;
