@@ -13,6 +13,8 @@ import { ApplicantPathwayControls, knowledgeTestMessage, pathwayEdition, pathway
 import { PreparationFeedback } from './preparation-feedback';
 import { instrumentIntro, instrumentScope } from './instrument-guide-content';
 import { instrumentEdition, instrumentExperiencePrefix, instrumentMaintenanceRows, instrumentPathway, InstrumentPathwayControls, InstrumentPracticalTestFee, instrumentQuickCounts, InstrumentQuickReview, instrumentReviewKeys, instrumentTags, omittedInstrumentMaintenanceRows } from './instrument-preparation';
+import { commercialIntro, commercialScope } from './commercial-guide-content';
+import { commercialEdition, commercialExperiencePrefix, commercialMaintenanceRows, commercialPathway, CommercialPathwayControls, CommercialPracticalTestFee, commercialQuickCounts, CommercialQuickReview, commercialReviewKeys, commercialTags } from './commercial-preparation';
 
 export type Guide = { rating: Rating; title: string; short: string; acs: string; acsLabel: string; sections: GuideSection[] };
 const privacy = 'Your preparation checklist is private. Information entered here is saved on your device and is not submitted to Ryan. This guide is intended for independent use by applicants and their flight instructors.';
@@ -21,9 +23,11 @@ const navClass = 'flex min-h-11 items-center gap-2 rounded px-2.5 py-1.5 text-sm
 const sectionAnchor = (guide: Guide, id: string) => `${guide.rating}-${id}`;
 const pathwayNote = (only: Pathway[]) => `Applies to: ${only.map(tag => pathwayLabels[tag]).join('; ')}.`;
 
-function GuideBlock({ block, section, privatePath, instrument = false }: { block: Block; section: string; privatePath?: Progress; instrument?: boolean }) {
+function GuideBlock({ block, section, privatePath, rating }: { block: Block; section: string; privatePath?: Progress; rating: Rating }) {
+  const instrument = rating === 'instrument';
+  const commercial = rating === 'commercial';
   switch (block.kind) {
-    case 'checks': return <ul className={section === 'timeline' ? 'list-disc space-y-1 pl-5' : 'pp-checks divide-y divide-stone-200'}>
+    case 'checks': return <ul className={section === 'timeline' && !commercial ? 'list-disc space-y-1 pl-5' : 'pp-checks divide-y divide-stone-200'}>
       {block.items.map(([subject, description]) => {
         const id = reviewId(section, subject);
         const show = !privatePath || itemApplies(id, privatePath);
@@ -32,10 +36,10 @@ function GuideBlock({ block, section, privatePath, instrument = false }: { block
         const words = <><strong className="text-slate-950">{subject}</strong>{description && (tailored === description ? <> — {description}</> :
           <><span data-print-not-all> — {tailored}</span><span data-print-all hidden> — {description}</span></>)}</>;
         return <li key={id} hidden={!show} data-inactive={!show ? '' : undefined} className="min-w-0">
-          {isGuidance(section, subject) ? <p className={section === 'timeline' ? undefined : 'py-2'}>{words}</p>
+          {!commercial && isGuidance(section, subject) ? <p className={section === 'timeline' ? undefined : 'py-2'}>{words}</p>
             : <StatusControl id={id} label={subject}>{words}</StatusControl>}
           {printNote && <p data-print-all hidden>{printNote}</p>}
-          {id === 'packing.practical-test-fee' && (instrument ? <InstrumentPracticalTestFee /> : privatePath && <PracticalTestFee />)}
+          {id === 'packing.practical-test-fee' && (commercial ? <CommercialPracticalTestFee /> : instrument ? <InstrumentPracticalTestFee /> : privatePath && <PracticalTestFee />)}
         </li>;
       })}
     </ul>;
@@ -58,13 +62,13 @@ function GuideBlock({ block, section, privatePath, instrument = false }: { block
       {block.labels.map(label => <Field key={label} id={`${section}.${slug(label)}`} label={label} type={label.toLowerCase().endsWith('date') ? 'date' : 'text'} />)}
     </div>;
     case 'experience': return <ExperienceAudit aircraft={block.aircraft} prefix={`experience.${block.aircraft}`} rows={experienceRows(block.aircraft)} />;
-    case 'experience-rows': return <ExperienceAudit aircraft="instrument-airplane" prefix={instrumentExperiencePrefix(block)} rows={block.rows} />;
+    case 'experience-rows': return <ExperienceAudit aircraft={commercial ? 'commercial-airplane' : 'instrument-airplane'} prefix={commercial ? commercialExperiencePrefix(block) : instrumentExperiencePrefix(block)} rows={block.rows} />;
     case 'supplement': return <details data-print-expand={!block.optional ? '' : undefined} data-print-if-filled={block.optional ? '' : undefined}
       className="rounded-md border border-stone-300 px-3">
       <summary className="min-h-11 cursor-pointer rounded py-2.5 font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">{block.title}</summary>
-      <div className="space-y-2 border-t border-stone-200 py-3">{block.blocks.map((part, index) => <GuideBlock key={index} block={part} section={section} privatePath={privatePath} instrument={instrument} />)}</div>
+      <div className="space-y-2 border-t border-stone-200 py-3">{block.blocks.map((part, index) => <GuideBlock key={index} block={part} section={section} privatePath={privatePath} rating={rating} />)}</div>
     </details>;
-    case 'maintenance': return <MaintenanceWorksheet rows={instrument ? instrumentMaintenanceRows : maintenanceRows} omit={instrument ? omittedInstrumentMaintenanceRows : undefined} />;
+    case 'maintenance': return <MaintenanceWorksheet rows={commercial ? commercialMaintenanceRows : instrument ? instrumentMaintenanceRows : maintenanceRows} omit={instrument ? omittedInstrumentMaintenanceRows : undefined} />;
     case 'knowledge': {
       const show = !privatePath || knowledgeTest(privatePath) !== 'exempt';
       return <div hidden={!show} data-inactive={!show ? '' : undefined}><Field id="knowledge.codes" label="Missed ACS codes (optional)" note /></div>;
@@ -127,17 +131,18 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   const location = useLocation();
   const isPrivate = guide.rating === 'private-pilot';
   const isInstrument = guide.rating === 'instrument';
-  const fullGuide = isPrivate || isInstrument;
+  const isCommercial = guide.rating === 'commercial';
+  const fullGuide = isPrivate || isInstrument || isCommercial;
   const inQuickReview = fullGuide && view === 'quick';
-  const tags = isInstrument ? instrumentTags(data) : activeTags(data);
+  const tags = isCommercial ? commercialTags(data) : isInstrument ? instrumentTags(data) : activeTags(data);
   const sections = guide.sections.filter(section => appliesTo(section.only, tags) && section.groups.some(group => appliesTo(group.only, tags)));
   const visibleReviewIds = new Set<string>();
   const counts = sections.map(section => {
-    const items = isInstrument ? instrumentReviewKeys(section, tags) : reviewKeys(section, tags, isPrivate ? data : undefined);
+    const items = isCommercial ? commercialReviewKeys(section, tags) : isInstrument ? instrumentReviewKeys(section, tags) : reviewKeys(section, tags, data);
     items.forEach(id => visibleReviewIds.add(id));
     return { id: section.id, remaining: items.filter(id => data.statuses[id] !== 'reviewed').length, items: items.length };
   });
-  const quickCount = inQuickReview ? (isInstrument ? instrumentQuickCounts : quickCounts)(data, visibleReviewIds) : undefined;
+  const quickCount = inQuickReview ? (isCommercial ? commercialQuickCounts : isInstrument ? instrumentQuickCounts : quickCounts)(data, visibleReviewIds) : undefined;
   const tracked = counts.filter(count => count.items);
   const allItems = counts.reduce((n, count) => n + count.items, 0);
   const remaining = counts.reduce((n, count) => n + count.remaining, 0);
@@ -147,8 +152,10 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   const current = sections.find(section => section.id === active)?.id ?? sections[0]?.id;
   const inactiveAnchor = guide.sections.find(section => sectionAnchor(guide, section.id) === location.hash.slice(1) && !sections.includes(section));
   const displayCertificate = isPrivate ? certificates[data.certificate] : guide.short;
-  const edition = isInstrument ? instrumentEdition(data) : pathwayEdition(data, displayCertificate, isPrivate);
-  const editionLabel = (kind: PrintMode) => isInstrument && kind === 'quick' ? 'Instrument Rating Quick Review' : printModes[kind];
+  const edition = isCommercial ? commercialEdition(data) : isInstrument ? instrumentEdition(data) : pathwayEdition(data, displayCertificate, isPrivate);
+  const editionLabel = (kind: PrintMode) => kind === 'quick' && !isPrivate ? `${guide.short} Quick Review` : printModes[kind];
+  const intro = isCommercial ? commercialIntro : instrumentIntro;
+  const scope = isCommercial ? commercialScope : instrumentScope;
 
   useEffect(() => {
     if (data === lastSaved.current) return;
@@ -180,7 +187,9 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
     const requested = location.hash.slice(1);
     const id = guide.rating === 'private-pilot' && requested === 'private-pilot-readiness' ? 'private-pilot-observations'
       : guide.rating === 'instrument' && requested === 'instrument-readiness' ? 'instrument-references'
-        : guide.rating === 'instrument' && requested === 'instrument-final-review' ? 'instrument-packing' : requested;
+        : guide.rating === 'instrument' && requested === 'instrument-final-review' ? 'instrument-packing'
+          : guide.rating === 'commercial' && requested === 'commercial-readiness' ? 'commercial-references'
+            : guide.rating === 'commercial' && requested === 'commercial-final-review' ? 'commercial-packing' : requested;
     const section = guide.sections.find(item => sectionAnchor(guide, item.id) === id);
     if (!section) return;
     setActive(section.id);
@@ -266,7 +275,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           <Link to="/preparation" className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-200 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200"><ArrowLeft size={17} aria-hidden="true" /> Preparation Center</Link>
           <p className="mt-3 text-sm font-semibold tracking-widest text-emerald-200">APPLICANT WORKSPACE</p>
           <h1 className="mt-2 max-w-4xl font-display text-3xl leading-tight sm:text-5xl">{guide.title}</h1>
-          <p className="mt-3 max-w-2xl text-base text-slate-200">{isPrivate ? guidePurpose : isInstrument ? instrumentIntro : 'Use the existing applicant and instructor checklist. A more detailed rating-specific guide is planned.'}</p>
+          <p className="mt-3 max-w-2xl text-base text-slate-200">{isPrivate ? guidePurpose : intro}</p>
         </div>
       </header>
       <div data-workspace={guide.rating} className={`${siteWidth} space-y-5 py-6 sm:py-8`}>
@@ -274,7 +283,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           <div className="grid gap-4 md:grid-cols-[1fr_minmax(13rem,.42fr)]">
             <div>
               <h2 id="prep-dashboard" className="font-display text-2xl text-slate-950">Your preparation</h2>
-              {!isInstrument && <p className="mt-2 text-sm leading-relaxed">{privacy}</p>}
+              {isPrivate && <p className="mt-2 text-sm leading-relaxed">{privacy}</p>}
               {isPrivate && <p className="mt-2 text-sm leading-relaxed">{reviewInstructions}</p>}
             </div>
             <div aria-live="polite" className="rounded-md bg-emerald-50 px-4 py-3 text-emerald-950">
@@ -284,7 +293,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
               {!inQuickReview && <p className="text-sm">{reviewed} sections reviewed · {tracked.length - reviewed} remaining</p>}
             </div>
           </div>
-          {isInstrument ? <InstrumentPathwayControls /> : <ApplicantPathwayControls privatePilot={isPrivate} certificateLabel={displayCertificate} />}
+          {isCommercial ? <CommercialPathwayControls /> : isInstrument ? <InstrumentPathwayControls /> : <ApplicantPathwayControls privatePilot={isPrivate} certificateLabel={displayCertificate} />}
           {isPrivate && (data.training === 'unsure' || (data.training === 'part141' && ['class', 'category'].includes(data.certificate))) && <p className="mt-3 rounded-md border border-emerald-800 bg-emerald-50 p-3 text-sm">
             {data.training === 'unsure' ? UNSURE_TRAINING_GUIDANCE : 'Confirm that your approved Part 141 curriculum and graduation certificate cover the additional rating sought. The applicable § 61.63 and Part 141 information is shown for review; selecting both does not establish eligibility.'}
           </p>}
@@ -293,7 +302,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
             <p role="status" className="text-sm font-semibold text-emerald-900">{save}</p>
             {next && !inQuickReview && <button type="button" className={primaryLink} onClick={() => jump(next.id)}>Resume incomplete section <ArrowDown size={16} aria-hidden="true" /></button>}
           </div>
-          <p className="mt-2 text-sm">{isPrivate ? reviewMeaning : isInstrument ? instrumentScope : optional}</p>
+          <p className="mt-2 text-sm">{isPrivate ? reviewMeaning : scope}</p>
         </section>
         {fullGuide && <section aria-label="Guide view and printing" className="space-y-3 rounded-lg border border-stone-300 bg-white p-4 sm:px-6">
           <div role="group" aria-label="Guide view" className="flex flex-wrap gap-2">
@@ -339,6 +348,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
         {message && <p role="status" className="rounded-md bg-[#f1f3ed] p-3 text-sm font-semibold">{message}</p>}
         {isPrivate && <div hidden={!inQuickReview}><PrivatePilotQuickReview ref={quickSource} data={data} visibleIds={visibleReviewIds} acs={guide.acs} acsLabel={guide.acsLabel} /></div>}
         {isInstrument && <div hidden={!inQuickReview}><InstrumentQuickReview ref={quickSource} visibleIds={visibleReviewIds} acs={guide.acs} /></div>}
+        {isCommercial && <div hidden={!inQuickReview}><CommercialQuickReview ref={quickSource} visibleIds={visibleReviewIds} acs={guide.acs} /></div>}
         <div hidden={inQuickReview} className={inQuickReview ? 'hidden' : 'grid items-start gap-5 lg:grid-cols-[minmax(10rem,.27fr)_minmax(0,1fr)] lg:gap-7'}>
           <aside className="min-w-0 lg:sticky lg:top-20">
             <div className="rounded-lg border border-stone-300 bg-white p-3">
@@ -373,10 +383,10 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                 {isPrivate && data.certificate === 'category' && <p data-print-not-all>Additional category: {knowledgeTestMessage[knowledgeTest(data)]}</p>}
                 {isPrivate && data.training === 'unsure' && <p data-print-not-all>{UNSURE_TRAINING_GUIDANCE}</p>}
                 <p>Applicable ACS: <a href={guide.acs}>{guide.acsLabel}</a></p>
-                {!isInstrument && <p>{optional}</p>}
+                {isPrivate && <p>{optional}</p>}
                 {isPrivate && <><p>{reviewInstructions}</p><p>{reviewMeaning}</p></>}
-                {isInstrument && <p>{instrumentScope}</p>}
-                <p data-long-intro>{isInstrument ? instrumentIntro : privacy}</p>
+                {!isPrivate && <p>{scope}</p>}
+                <p data-long-intro>{isPrivate ? privacy : intro}</p>
               </header>
               {isPrivate && <><details data-print-exclude className="rounded-lg border border-stone-300 bg-white px-4">
                 <summary className="min-h-11 cursor-pointer rounded py-3 font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">How to use this guide</summary>
@@ -408,7 +418,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                       return <div key={group.title ?? i} data-inactive={!show ? '' : undefined} hidden={!show} className="space-y-3">
                         {group.title && <h3 className="text-base font-semibold text-slate-950">{group.title}</h3>}
                         {group.only && <p data-print-all hidden>{pathwayNote(group.only)}</p>}
-                        {blocks.map((block, b) => <GuideBlock key={b} block={block} section={section.id} privatePath={isPrivate ? data : undefined} instrument={isInstrument} />)}
+                        {blocks.map((block, b) => <GuideBlock key={b} block={block} section={section.id} privatePath={isPrivate ? data : undefined} rating={guide.rating} />)}
                       </div>;
                     })}
                     <SectionNotes section={section} />
@@ -421,7 +431,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           </div>
         </div>
         <PreparationFeedback key={guide.rating} guideTitle={guide.title} revision={REVISION}
-          pathway={isInstrument ? instrumentPathway(data) : pathwaySummary(data, displayCertificate, isPrivate)} />
+          pathway={isCommercial ? commercialPathway(data) : isInstrument ? instrumentPathway(data) : pathwaySummary(data, displayCertificate, isPrivate)} />
       </div>
     </div>
   </WorkspaceContext.Provider>;

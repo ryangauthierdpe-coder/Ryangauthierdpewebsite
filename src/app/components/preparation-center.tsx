@@ -1,48 +1,29 @@
 import { useEffect } from 'react';
 import { ArrowRight, Bookmark, ClipboardCheck, MapPin } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { COMMERCIAL_ACS, ENDORSEMENTS_AC, INSTRUMENT_ACS, PART_61, PRIVATE_ACS } from '../official-references';
+import { COMMERCIAL_ACS, INSTRUMENT_ACS, PRIVATE_ACS } from '../official-references';
 import { EXAMINER_LOCATION } from '../site-metadata';
 import airportMap from '../../../assets/3d0596824d53551a76219554a0024979bae2da40.png';
 import { ImageWithFallback } from './figma/ImageWithFallback';
-import { guideSections, privatePilotTitle, type GuideSection } from './private-pilot-guide-content';
+import { guideSections, privatePilotTitle } from './private-pilot-guide-content';
 import { PreparationWorkspace, type Guide } from './preparation-workspace';
 import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 import { INITIAL_PRIVATE_DURATION, PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
 import { instrumentAcsLabel, instrumentSections, instrumentTitle } from './instrument-guide-content';
+import { commercialAcsLabel, commercialSections, commercialTitle } from './commercial-guide-content';
 
 const prepRatings = [
   { key: 'private-pilot', title: 'Private Pilot', label: 'Full interactive guide', description: 'Comprehensive eligibility, aeronautical experience, endorsements, aircraft airworthiness, flight planning, and practical test preparation.' },
   { key: 'instrument', title: 'Instrument Rating', label: 'Full interactive guide', description: 'Pathway-specific eligibility, IFR experience, endorsements, aircraft and equipment suitability, flight planning, and test-day preparation.' },
-  { key: 'commercial', title: 'Commercial Pilot', label: 'Applicant & CFI checklist', description: 'A starting point for aeronautical experience, endorsements, professional standards, and flight proficiency. Use the applicable ACS for details.' },
+  { key: 'commercial', title: 'Commercial Pilot', label: 'Full interactive guide', description: 'Initial and additional-rating pathways, aeronautical experience, endorsements, aircraft records, flight planning, and test-day preparation.' },
 ] as const;
 
 const guidePrefix = '/preparation/';
 const legacy: Record<string, string> = { 'private-pilot': 'private-pilot', 'instrument-rating': 'instrument', 'commercial-pilot': 'commercial' };
 const directGuide: Guide = { rating: 'private-pilot', short: 'Private Pilot', title: privatePilotTitle, sections: guideSections, acs: PRIVATE_ACS, acsLabel: 'Private Pilot for Airplane Category (FAA-S-ACS-6C)' };
 
-function legacyGuide(rating: 'commercial', short: string, acs: string, acsLabel: string, item: string): Guide {
-  const sections: GuideSection[] = [
-    { id: 'timeline', short: 'Preparation timeline', title: 'Preparation Timeline', groups: [{ blocks: [{ kind: 'checks', items: [
-      ['Practical Test Briefing', 'Confirm that you received Ryan’s Practical Test Briefing. The preparation timeline recommends checking 10 days before the test.'],
-      ['IACRA', 'Submit the appropriate IACRA application and confirm your instructor has signed it where required. The preparation timeline recommends doing this 7 days before the test.'],
-      ['Documents and materials', 'Review the general preparation guidance and use your Practical Test Briefing to assemble your documents and materials.'],
-    ] }] }] },
-    { id: 'readiness', short: 'Ground & flight readiness', title: 'Ground & Flight Readiness', groups: [{ blocks: [{ kind: 'checks', items: [
-      ['Review the applicable standards', 'Review the current FAA regulations, applicable ACS, and endorsement guidance with your instructor. If you are unsure what applies, ask Ryan before your appointment.'],
-      ['Applicable ACS task areas', item],
-    ] }, { kind: 'callout', text: 'Preparation aid only: This checklist does not add eligibility requirements.' }] }] },
-    { id: 'planning', short: 'Flight planning', title: 'Practical Test Flight Planning', groups: [{ blocks: [{ kind: 'text', text: PRACTICAL_TEST_FLIGHT_PLANNING }] }] },
-    { id: 'references', short: 'Official references', title: 'Official FAA References', groups: [{ blocks: [{ kind: 'links', links: [
-      ['Current 14 CFR Part 61', PART_61], ['Applicable FAA ACS', acs], ['Current AC 61-65K', ENDORSEMENTS_AC],
-    ] }] }] },
-    { id: 'final-review', short: 'Private notes', title: 'Private Preparation Notes', groups: [{ blocks: [{ kind: 'fields', labels: ['Review date'], notes: true }] }] },
-  ];
-  return { rating, short, acs, acsLabel, title: `${short} — Applicant and CFI Pre-Test Checklist`, sections };
-}
 const instrument: Guide = { rating: 'instrument', short: 'Instrument Rating', title: instrumentTitle, sections: instrumentSections, acs: INSTRUMENT_ACS, acsLabel: instrumentAcsLabel };
-const commercial = legacyGuide('commercial', 'Commercial Pilot', COMMERCIAL_ACS, 'Commercial Pilot for Airplane Category',
-  'Use the Commercial Pilot Airplane ACS to review the knowledge, risk management, and skill areas for the class you are seeking.');
+const commercial: Guide = { rating: 'commercial', short: 'Commercial Pilot', title: commercialTitle, sections: commercialSections, acs: COMMERCIAL_ACS, acsLabel: commercialAcsLabel };
 
 export function PrivatePreparationPage() { return <PreparationWorkspace key="private-pilot" guide={directGuide} />; }
 export function InstrumentPreparationPage() { return <PreparationWorkspace key="instrument" guide={instrument} />; }

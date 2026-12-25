@@ -28,8 +28,8 @@ const publicPages = {
     description: 'Prepare for your instrument-airplane practical test with pathway-specific eligibility, IFR experience, endorsements, aircraft and avionics checks, flight planning, and printable checklists.',
   },
   '/preparation/commercial': {
-    title: `Commercial Pilot Pre-Test Checklist | ${SITE_NAME}`,
-    description: 'Review the Commercial Pilot applicant and CFI checklist and applicable FAA standards for your practical test.',
+    title: `Commercial Pilot — Airplane Preparation Guide | ${SITE_NAME}`,
+    description: 'Prepare for your Commercial Pilot airplane practical test with pathway-specific eligibility, experience, endorsements, aircraft records, and printable checklists.',
   },
   '/references': {
     title: `FAA References and Pilot Resources | ${SITE_NAME}`,

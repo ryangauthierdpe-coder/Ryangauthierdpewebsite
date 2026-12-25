@@ -1,5 +1,6 @@
 export type Pathway = 'asel' | 'amel' | 'initial' | 'part141' | 'class' | 'category' | 'retest' | 'continuation' | 'multiengine' | 'foreign-license' | 'foreign-address'
-  | 'ir-part61' | 'ir-other-program' | 'ir-knowledge' | 'ir-other-rating' | 'ir-concurrent' | 'ir-standard-pic' | 'ir-device' | 'ir-multiengine';
+  | 'ir-part61' | 'ir-other-program' | 'ir-knowledge' | 'ir-other-rating' | 'ir-concurrent' | 'ir-standard-pic' | 'ir-device' | 'ir-multiengine'
+  | 'cp-initial' | 'cp-knowledge' | 'cp-asel-part61' | 'cp-amel-part61' | 'cp-initial-141' | 'cp-additional-141' | 'cp-other' | 'cp-device' | 'cp-no-instrument';
 export type Item = readonly [subject: string, description?: string];
 export type ExperienceRow = readonly [subject: string, minimum: string, reference: string];
 export type MaintenanceRow = readonly [subject: string, description: string, reference: string, tracking?: 'date' | 'hours' | 'both'];
@@ -42,4 +43,13 @@ export const pathwayLabels: Record<Pathway, string> = {
   'ir-standard-pic': 'Standard Part 61 PIC cross-country requirements (non-concurrent application)',
   'ir-device': 'Simulator or training device credit claimed',
   'ir-multiengine': 'Multiengine airplane used for the practical test',
+  'cp-initial': 'Initial Commercial Pilot certificate',
+  'cp-knowledge': 'Commercial knowledge test required or applicability not yet confirmed',
+  'cp-asel-part61': 'Part 61 initial certificate or additional airplane category — ASEL',
+  'cp-amel-part61': 'Part 61 initial certificate or additional airplane category — AMEL',
+  'cp-initial-141': 'Part 141 initial Commercial Pilot airplane course',
+  'cp-additional-141': 'Part 141 additional category or class course',
+  'cp-other': 'Other approved commercial training program',
+  'cp-device': 'Qualifying simulator or flight training device credit claimed',
+  'cp-no-instrument': 'Applicable instrument rating or privileges not held',
 };

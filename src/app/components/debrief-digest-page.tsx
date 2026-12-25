@@ -11,7 +11,10 @@ const indexedThemes = digestThemes.map(([id, title]) => ({ id, title, observatio
   ].join(' ').toLowerCase() })) }));
 const choices = ['All', ...ratings] as const;
 const referenceLink = `${textLink} min-w-0 break-words py-2`;
-const linkedRating = (search: string) => new URLSearchParams(search).get('rating') === 'instrument' ? 'Instrument Rating' : 'All';
+const linkedRating = (search: string) => {
+  const rating = new URLSearchParams(search).get('rating');
+  return rating === 'instrument' ? 'Instrument Rating' : rating === 'commercial' ? 'Commercial Pilot' : 'All';
+};
 
 export function DebriefDigestPage() {
   const [query, setQuery] = useState('');
