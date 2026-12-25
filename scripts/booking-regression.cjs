@@ -15,6 +15,7 @@ let calendarAvailable = true;
 let failCalendarWrite = false;
 let rejectSender = false;
 let uncertainSend = false;
+let leaseErrorCode = '';
 let handler;
 const leases = new Map();
 const env = { SUPABASE_URL: 'https://db.example.test', SUPABASE_SERVICE_ROLE_KEY: 'fixture', SUPABASE_ANON_KEY: 'anon', DPE_ADMIN_EMAILS: 'admin@example.test', GOOGLE_CALENDAR_ID: 'fixture', GOOGLE_SERVICE_ACCOUNT_EMAIL: 'fixture', GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: 'fixture', RESEND_API_KEY: 'fixture' };
@@ -101,6 +102,7 @@ function load(file) {
           }
           assert.equal(name, 'dpe_booking_lease');
           if (p_release) return { data: leases.get(p_booking) === p_owner && leases.delete(p_booking) };
+          if (leaseErrorCode) return { error: { code: leaseErrorCode, message: 'Internal fixture diagnostic' } };
           if (leases.has(p_booking)) return { data: false };
           leases.set(p_booking, p_owner);
           return { data: true };
@@ -437,6 +439,28 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   const corrected = (await (await atAdmin('GET', manualRoute)).json()).booking;
   assert.notEqual(corrected.notes, 'Stale edit');
   assert.ok(corrected.history.some(e => e.action === 'Booking Record Corrected'));
+  const beforeLockError = structuredClone(records.get(manualBooking.bookingId));
+  for (const [code, guidance] of [
+    ['PGRST202', /booking-lock migration and API schema cache/],
+    ['42883', /booking-lock migration and API schema cache/],
+    ['42501', /service-role permissions/],
+    ['08006', /Refresh the dashboard before retrying/],
+  ]) {
+    leaseErrorCode = code;
+    const emailCount = sent.length;
+    const calendarCount = calendarWrites.length;
+    const failedMove = await atAdmin('DELETE', `${manualRoute}?version=${corrected.recordVersion}&sendEmail=true`);
+    assert.equal(failedMove.status, 503);
+    const message = (await failedMove.json()).error;
+    assert.match(message, guidance);
+    assert.match(message, /did not change the booking, send email, or update Google Calendar/);
+    assert.doesNotMatch(message, /Internal fixture diagnostic/);
+    assert.deepEqual(records.get(manualBooking.bookingId), beforeLockError);
+    assert.equal(records.has(`deleted_${manualBooking.bookingId}`), false);
+    assert.equal(sent.length, emailCount);
+    assert.equal(calendarWrites.length, calendarCount);
+  }
+  leaseErrorCode = '';
   assert.equal((await atAdmin('PUT', manualRoute, { status: 'cancelled', sendEmail: false, expectedVersion: corrected.recordVersion })).status, 200);
   assert.equal(records.get(manualBooking.bookingId).closeType, 'decline');
   assert.equal((await atAdmin('DELETE', `${manualRoute}?sendEmail=false`)).status, 200);

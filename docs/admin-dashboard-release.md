@@ -21,3 +21,7 @@ No hosted deployment is part of this change. Follow [Appointment Operations Rele
 ## Local Verification
 
 Run `node scripts/booking-regression.cjs`, `node scripts/admin-dashboard-regression.cjs`, `sh scripts/check-booking-migration.sh` (disposable PostgreSQL), Edge Function `deno check`, `pnpm exec tsc --noEmit`, and `pnpm build`. Local checks do not establish the deployed version, hosted permissions, inbox delivery, or Calendar access.
+
+## Troubleshooting a Trash Lock Error
+
+If the dialog says “Booking operations are temporarily unavailable,” the previous Edge Function could not acquire the booking lock. That failure occurs before the Trash action changes the record, sends mail, or calls Calendar. Check the affected environment without retrying on a real applicant: verify that `20261226000000_booking_operation_leases.sql` is applied to the Supabase project used by the Edge Function and that the `public.dpe_booking_lease(text, uuid, boolean)` RPC is visible to PostgREST. If the function exists but is absent from the API schema cache, have the site operator reload the cache. Verify `service_role` can execute the RPC and use the private KV table; do not grant access to `anon` or `authenticated`. Separately verify that `20261227000000_admin_booking_movement.sql` is installed for the subsequent Trash move. Then test both Trash and restoration with a fictional staging booking.

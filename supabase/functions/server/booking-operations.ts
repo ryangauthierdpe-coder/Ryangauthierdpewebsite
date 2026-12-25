@@ -60,7 +60,16 @@ async function lease<T>(id: string, run: () => Promise<T>) {
   const owner = crypto.randomUUID();
   const args = { p_booking: id, p_owner: owner };
   const { data, error } = await client.rpc('dpe_booking_lease', { ...args, p_release: false });
-  if (error) throw new Problem('Booking operations are temporarily unavailable.', 503);
+  if (error) {
+    const unchanged = 'This attempt did not change the booking, send email, or update Google Calendar.';
+    if (['PGRST202', '42883'].includes(error.code)) {
+      throw new Problem(`The booking lock is not available in Supabase. Ask the site operator to verify the booking-lock migration and API schema cache. ${unchanged}`, 503);
+    }
+    if (error.code === '42501') {
+      throw new Problem(`The booking service cannot access its Supabase lock. Ask the site operator to verify service-role permissions. ${unchanged}`, 503);
+    }
+    throw new Problem(`The booking service could not verify its lock. Refresh the dashboard before retrying. ${unchanged}`, 503);
+  }
   if (!data) throw new Problem('Another action is in progress for this booking. Refresh before retrying.', 409);
   try { return await run(); }
   finally { await client.rpc('dpe_booking_lease', { ...args, p_release: true }).then(() => {}, () => {}); }
