@@ -6,11 +6,11 @@ export const endorsementPdf = 'https://www.faa.gov/documentLibrary/media/Advisor
 const samples = {
   'A.1': ['Practical test prerequisites', '§ 61.39(a)(6)(i) and (ii)',
     'I certify that [First name, MI, Last name] has received and logged training time within 2 calendar months preceding the month of application in preparation for the practical test and they are prepared for the required practical test for the issuance of [applicable] certificate.'],
-  'A.2': ['Review of knowledge test deficiencies (if applicable)', '§ 61.39(a)(6)(iii)',
+  'A.2': ['Knowledge Test Deficiencies (if applicable)', '§ 61.39(a)(6)(iii)',
     'I certify that [First name, MI, Last name] has demonstrated satisfactory knowledge of the subject areas in which they were deficient on the [applicable] airman knowledge test.'],
   'A.3': ['Pre-solo aeronautical knowledge', '§ 61.87(b)',
     'I certify that [First name, MI, Last name] has satisfactorily completed the pre-solo knowledge test of 14 CFR § 61.87(b) for the [make and model (M/M)] aircraft.'],
-  'A.4': ['Pre-solo flight training', '§ 61.87(c)(1) and (2)',
+  'A.4': ['Pre-Solo Flight Training and Proficiency', '§ 61.87(c)(1) and (2)',
     'I certify that [First name, MI, Last name] has received and logged pre-solo flight training for the maneuvers and procedures that are appropriate to the [M/M] aircraft. I have determined they have demonstrated satisfactory proficiency and safety on the maneuvers and procedures required by 14 CFR § 61.87 in this or similar make and model of aircraft to be flown.'],
   'A.5': ['Pre-solo flight training at night', '§ 61.87(o)',
     'I certify that [First name, MI, Last name] has received flight training at night on night flying procedures that include takeoffs, approaches, landings, and go-arounds at night at the [airport name] airport where the solo flight will be conducted; navigation training at night in the vicinity of the [airport name] airport where the solo flight will be conducted. This endorsement expires 90 calendar days from the date the flight training at night was received.'],
@@ -40,7 +40,7 @@ const samples = {
     'I certify that [First name, MI, Last name] has received the required training of 14 CFR §§ 61.127 and 61.129. I have determined that they are prepared for the [name of] practical test.'],
   'A.42': ['Instrument aeronautical knowledge test', '§§ 61.35(a)(1) and 61.65(a) and (b)',
     'I certify that [First name, MI, Last name] has received the required training of 14 CFR § 61.65(b). I have determined that they are prepared for the Instrument–[airplane, helicopter, or powered-lift] knowledge test.'],
-  'A.43': ['Instrument flight proficiency and practical test', '§ 61.65(a)(6)',
+  'A.43': ['Instrument Flight Proficiency and Practical Test Recommendation', '§ 61.65(a)(6)',
     'I certify that [First name, MI, Last name] has received the required training of 14 CFR § 61.65(c) and (d). I have determined they are prepared for the Instrument–[airplane, helicopter, or powered-lift] practical test.'],
   'A.44': ['Instrument practical test prerequisites', '§ 61.39(a)',
     'I certify that [First name, MI, Last name] has received and logged the required flight time/training of 14 CFR § 61.39(a) in preparation for the practical test within 2 calendar months preceding the date of the test and has satisfactory knowledge of the subject areas in which they were shown to be deficient by the FAA Airman Knowledge Test Report. I have determined they are prepared for the Instrument–[airplane, helicopter, or powered-lift] practical test.'],
@@ -60,16 +60,16 @@ const samples = {
     'I certify that [First name, MI, Last name], [grade of pilot certificate], [certificate number], has received the required training for an additional [aircraft category/class rating]. I have determined that they are prepared for the [name of] practical test for the addition of a [name of specific aircraft category/class/type] type rating.'],
 } as const;
 
-function sample(id: keyof typeof samples, title: string, extra: Block[]): Block {
+function sample(id: keyof typeof samples, extra: Block[]): Block {
   const [purpose, citation, quotation] = samples[id];
-  return { kind: 'supplement', title, endorsement: { id, purpose, citation }, blocks: [{ kind: 'text', text: `“${quotation}”` }, ...extra] };
+  return { kind: 'supplement', title: purpose, endorsement: { id, purpose, citation }, blocks: [{ kind: 'text', text: `“${quotation}”` }, ...extra] };
 }
 
 export function endorsementSample(id: keyof typeof samples, ...extra: Block[]): Block {
-  return sample(id, `View sample endorsement — ${id}`, extra);
+  return sample(id, extra);
 }
 
 export const aircraftEndorsementSamples: Block[] = [{
   kind: 'supplement', title: 'Aircraft-specific endorsement examples (if applicable)',
-  blocks: (['A.72', 'A.73', 'A.74', 'A.75', 'A.76'] as const).map(id => sample(id, `${id} — ${samples[id][0]}`, [])),
+  blocks: (['A.72', 'A.73', 'A.74', 'A.75', 'A.76'] as const).map(id => sample(id, [])),
 }];

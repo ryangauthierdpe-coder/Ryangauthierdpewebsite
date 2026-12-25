@@ -1,16 +1,17 @@
 import { forwardRef } from 'react';
-import { commercialAcsLabel, commercialAmelRows, commercialAselRows, commercialContact, commercialEndorsementItems, commercialInstrumentCreditSummary, commercialScope, commercialServices, commercialSoloGuidance, commercialTitle, commercialTotals } from './commercial-guide-content';
+import { commercialAcsLabel, commercialAmelRows, commercialAselRows, commercialContact, commercialEndorsementItems, commercialInstrumentCreditSummary, commercialScope, commercialSections, commercialServices, commercialSoloGuidance, commercialTitle, commercialTotals } from './commercial-guide-content';
 import { appliesTo, reviewId, slug, type Block, type ExperienceRow, type GuideSection, type Item, type Pathway } from './preparation-guide-model';
 import { airplaneClasses, appointmentTypes, type Progress } from './preparation-progress';
-import { Callout, PathwaySelect, pathwayGrid } from './preparation-ui';
-import { fieldClass, StatusControl, useWorkspace } from './preparation-worksheets';
+import { Callout, PathwaySelect, pathwayGrid, QuickRequirement, QuickSection } from './preparation-ui';
+import { fieldClass, useWorkspace } from './preparation-worksheets';
+import { approvedTrainingOptions, checklistIndex, sectionTitles } from './preparation-editorial';
 import { PracticalTestFee } from './preparation-pathway-controls';
 import { PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
 import { instrumentMaintenanceRows } from './instrument-preparation';
 import { textLink } from './site-ui';
 
-const objectives = { asel: 'Initial Commercial Pilot Certificate', amel: 'Initial Commercial Pilot Certificate', category: 'Additional aircraft category rating', class: 'Additional aircraft class rating' } as const;
-const trainingLabels = { part61: 'Part 61', part141: 'Part 141', unsure: 'Other approved training program' };
+const objectives = { asel: 'Initial Commercial Pilot Certificate', amel: 'Initial Commercial Pilot Certificate', category: 'Additional Aircraft Category Rating', class: 'Additional Aircraft Class Rating' } as const;
+const trainingLabels = approvedTrainingOptions;
 const defaults = { device: false, noInstrument: false };
 const circumstances = [
   ['foreignLicense', 'I hold an FAA pilot certificate issued on the basis of a foreign pilot license.'],
@@ -68,7 +69,7 @@ export function CommercialPathwayControls() {
     </div>}
     {data.training === 'unsure' && <p className="mt-2 text-sm"><a href={commercialContact} className={textLink}>Confirm your approved program and eligibility basis with Ryan.</a></p>}
     <details className="mt-3 rounded-md border border-stone-300 px-3">
-      <summary className="min-h-11 cursor-pointer rounded py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">Additional circumstances (optional)</summary>
+      <summary className="min-h-11 cursor-pointer rounded py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">Additional Circumstances (optional)</summary>
       <div className="border-t border-stone-200 py-2 text-sm">
         {circumstances.map(([key, label]) => <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
           <input type="checkbox" checked={key === 'foreignLicense' ? data.foreignLicense : flags[key]}
@@ -105,36 +106,42 @@ export function commercialReviewKeys(section: GuideSection, tags: ReadonlySet<Pa
   return section.groups.filter(group => appliesTo(group.only, tags)).flatMap(group => group.blocks.flatMap(keys));
 }
 
+const checklist = checklistIndex(commercialSections);
 const from = (section: string, ...subjects: string[]) => subjects.map(label => ({ id: reviewId(section, label), label }));
-type QuickItem = { id: string; label: string; note?: string };
+type QuickItem = { id: string; label: string; note?: string; minimum?: string };
 const endorsement = (section: string, [subject, , label = subject]: Item): QuickItem => ({ id: reviewId(section, subject), label });
 const experience = (rows: ExperienceRow[]): QuickItem[] => rows.map(([subject, minimum], i) => ({
-  id: `${experiencePrefix(rows)}.${i}`, label: `${subject} — ${minimum}`,
+  id: `${experiencePrefix(rows)}.${i}`, label: subject, minimum,
   note: rows !== commercialTotals ? i === 1 ? commercialInstrumentCreditSummary : i === 6 ? commercialSoloGuidance : undefined : undefined,
 }));
 const quickGroups: { title: string; items: QuickItem[] }[] = [
-  { title: 'Applicant eligibility and documents', items: [
+  { title: sectionTitles.eligibility, items: [
     ...from('eligibility', 'Government-issued photo identification', 'Pilot certificate', 'Medical qualification and limitations (if applicable)', 'IACRA application', 'FAA Airman Knowledge Test Report (if required)', 'Applicable instrument privileges and certificate limitations'),
     ...from('packing', 'Applicant credentials and records available', 'Foreign-license documents available (if applicable)', 'Device documentation available'),
   ] },
-  { title: 'Part 61 aeronautical experience', items: [...experience(commercialTotals), ...experience(commercialAselRows), ...experience(commercialAmelRows)] },
-  { title: 'Approved training course', items: [
+  { title: sectionTitles.experience, items: [...experience(commercialTotals), ...experience(commercialAselRows), ...experience(commercialAmelRows)] },
+  { title: 'Approved Training Course', items: [
     ...from('part141', 'Approved course graduation certificate', 'Graduation credit and timing', 'Approved curriculum and training records'),
     ...from('timeline', 'Approved program basis and completion records'),
   ] },
-  { title: 'Endorsements and appointment requirements', items: [
+  { title: sectionTitles.endorsements, items: [
     ...[commercialEndorsementItems.initial, commercialEndorsementItems.category, commercialEndorsementItems.class, commercialEndorsementItems.prerequisites].map(item => endorsement('endorsements', item)),
     endorsement('retest', commercialEndorsementItems.retest),
     ...from('continuation', 'Remaining requirements and continuation credit'),
     ...from('packing', 'Original Notice of Disapproval available', 'Original Letter of Discontinuance available'),
   ] },
-  { title: 'Aircraft, planning and arrival', items: [
-    { id: 'maintenance.0', label: 'Annual inspection' },
-    { id: 'maintenance.2', label: 'Airworthiness Directives (ADs)' },
-    { id: 'maintenance.11', label: 'Practical test suitability' },
+  { title: sectionTitles.airworthiness, items: [
+    { id: 'maintenance.0', label: commercialMaintenanceRows[0][0] },
+    { id: 'maintenance.2', label: commercialMaintenanceRows[2][0] },
+    { id: 'maintenance.11', label: commercialMaintenanceRows[11][0] },
     ...from('airworthiness', 'Multiengine aircraft configuration and performance data'),
+    ...from('packing', 'Aircraft documents and maintenance records available'),
+  ] },
+  { title: sectionTitles.planning, items: [
     ...from('planning', 'Actual practical test flight calculations'),
-    ...from('packing', 'Aircraft documents and maintenance records available', 'Planning materials and equipment available', 'Practical test fee', 'Confirmed appointment and meeting location'),
+  ] },
+  { title: 'Day-of-Test Preparation', items: [
+    ...from('packing', 'Planning materials and equipment available', 'Practical test fee', 'Confirmed appointment and meeting location'),
   ] },
 ];
 const applicableQuickGroups = (visibleIds: ReadonlySet<string>) =>
@@ -155,17 +162,16 @@ export const CommercialQuickReview = forwardRef<HTMLDivElement, { acs: string; v
         <p>Applicable ACS: <a href={acs}>{commercialAcsLabel}</a></p>
       </header>
       <Callout><p>These items share their completion status with the Complete Guide. {commercialScope}</p></Callout>
-      {applicableQuickGroups(visibleIds).map(group => <section key={group.title} data-section={slug(group.title)} className="rounded-lg border border-stone-300 bg-white px-4 py-2 sm:px-5">
-        <h2 className="pt-2 font-display text-xl text-slate-950">{group.title}</h2>
-        <ul className="pp-checks divide-y divide-stone-200">{group.items.map(item => <li key={item.id}>
-          <StatusControl {...item} inputPrefix="quick-review"><strong className="text-slate-950">{item.label}</strong></StatusControl>
+      {applicableQuickGroups(visibleIds).map(group => <QuickSection key={group.title} title={group.title}>
+        <ul className="pp-checks divide-y divide-stone-200">{group.items.map(item => <QuickRequirement key={item.id} {...item} source={checklist.get(item.id)}>
+          {item.minimum && <p className="pb-2">Minimum: {item.minimum}</p>}
           {item.note && <p className="pb-2">{item.note}</p>}
           {item.id === reviewId('endorsements', commercialEndorsementItems.prerequisites[0]) && visibleIds.has(reviewId('eligibility', 'FAA Airman Knowledge Test Report (if required)')) &&
             <p className="pb-2">Include review of knowledge test deficiencies, if applicable (A.2).</p>}
           {item.id === 'packing.practical-test-fee' && <CommercialPracticalTestFee />}
           {item.id === 'planning.actual-practical-test-flight-calculations' && <p>{PRACTICAL_TEST_FLIGHT_PLANNING}</p>}
-        </li>)}</ul>
-      </section>)}
+        </QuickRequirement>)}</ul>
+      </QuickSection>)}
     </div>;
   },
 );

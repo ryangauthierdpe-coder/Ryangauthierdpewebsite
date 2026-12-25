@@ -3,6 +3,7 @@ import { activeTags } from './private-pilot-applicability';
 import type { Aircraft, ExperienceRow, MaintenanceRow } from './preparation-guide-model';
 import { dateReminder, type Progress } from './preparation-progress';
 import { secondaryLink } from './site-ui';
+import { guideTitleCase, requirementTitle } from './preparation-editorial';
 
 export const fieldClass = 'mt-1 block min-h-11 w-full min-w-0 rounded-md border border-stone-400 bg-white px-3 py-2 text-sm text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800';
 const card = 'min-w-0 rounded-lg border border-stone-200 bg-[#faf9f5] p-3 sm:p-4';
@@ -11,6 +12,7 @@ export const WorkspaceContext = createContext<{ data: Progress; setData: Dispatc
 export const useWorkspace = () => useContext(WorkspaceContext)!;
 
 export function Field({ id, label, type = 'text', note = false, suffix, compact = false, context }: { id: string; label: string; type?: string; note?: boolean; suffix?: string; compact?: boolean; context?: string }) {
+  const title = guideTitleCase(label);
   const { data, setData } = useWorkspace();
   const value = data.fields[id] ?? '';
   const update = (v: string) => setData(previous => {
@@ -20,9 +22,9 @@ export function Field({ id, label, type = 'text', note = false, suffix, compact 
     return { ...previous, fields };
   });
   return <label className={`pp-field block min-w-0 font-medium text-slate-800 ${compact ? 'pp-compact-field' : ''}`}>
-    <span className={compact ? 'md:sr-only' : undefined} data-print-exclude={compact ? '' : undefined}>{label}{suffix && <span data-print-exclude className="font-normal"> {suffix}</span>}</span>
+    <span className={compact ? 'md:sr-only' : undefined} data-print-exclude={compact ? '' : undefined}>{title}{suffix && <span data-print-exclude className="font-normal"> {suffix}</span>}</span>
     {note ? <textarea data-field={id} className={`${fieldClass} resize-y`} rows={2} maxLength={2500} value={value} onChange={e => update(e.target.value)} />
-      : <input data-field={id} aria-label={context ? `${label} — ${context}` : undefined} className={fieldClass} type={type} min={type === 'number' ? 0 : undefined} step={type === 'number' ? 'any' : undefined}
+      : <input data-field={id} aria-label={context ? `${title} — ${requirementTitle(context)}` : undefined} className={fieldClass} type={type} min={type === 'number' ? 0 : undefined} step={type === 'number' ? 'any' : undefined}
         maxLength={type === 'text' ? 300 : undefined} value={value} onChange={e => update(e.target.value)} />}
   </label>;
 }
@@ -50,7 +52,7 @@ const cellStyle = 'min-w-0 md:py-2 md:pr-3 md:align-top';
 
 function WorksheetToggle({ open, toggle, tableId }: { open: boolean; toggle: () => void; tableId: string }) {
   return <button data-print-exclude type="button" aria-expanded={open} aria-controls={tableId} className={secondaryLink} onClick={toggle}>
-    {open ? 'Hide optional worksheet fields' : 'Show optional worksheet fields'}
+    {open ? 'Hide Optional Worksheet Fields' : 'Show Optional Worksheet Fields'}
   </button>;
 }
 
@@ -60,14 +62,14 @@ export function ExperienceAudit({ aircraft, prefix, rows, startIndex = 0, rowInd
   return <div className="space-y-2">
     <WorksheetToggle open={open} toggle={() => setOpen(!open)} tableId={tableId} />
     <table id={tableId} role="table" aria-label={`${aircraft} experience worksheet`} className={tableStyle}>
-      <thead className="pp-table-head sr-only md:not-sr-only"><tr>{['Reviewed', 'Experience requirement', 'Minimum', 'Actual (optional)'].map((title, index) => <th scope="col" key={title} data-worksheet-field={index === 3 ? '' : undefined} hidden={index === 3 && !open} className="border-b border-stone-300 py-2 pr-2">{title}</th>)}</tr></thead>
+      <thead className="pp-table-head sr-only md:not-sr-only"><tr>{['Reviewed', 'Experience Requirement', 'Minimum', 'Actual (optional)'].map((title, index) => <th scope="col" key={title} data-worksheet-field={index === 3 ? '' : undefined} hidden={index === 3 && !open} className="border-b border-stone-300 py-2 pr-2">{title}</th>)}</tr></thead>
       <tbody className="block md:table-row-group">{rows.map(([subject, minimum, reference], rowIndex) => {
       const index = rowIndices?.[rowIndex] ?? startIndex + rowIndex;
       const id = `${prefix}.${index}`;
       const guidance = renderGuidance?.(index);
       return <Fragment key={id}><tr role="row" className={rowStyle}>
-        <td role="cell" className="row-span-3 align-top"><StatusControl id={id} label={subject} /></td>
-        <th role="rowheader" scope="row" className={cellStyle}><label htmlFor={`review-${id}`} className="cursor-pointer font-semibold text-slate-950">{subject}</label><span className="block font-normal text-slate-700">§ {reference}</span></th>
+        <td role="cell" className="row-span-3 align-top"><StatusControl id={id} label={requirementTitle(subject)} /></td>
+        <th role="rowheader" scope="row" className={cellStyle}><label htmlFor={`review-${id}`} className="cursor-pointer font-semibold text-slate-950">{requirementTitle(subject)}</label><span className="block font-normal text-slate-700">§ {reference}</span></th>
         <td role="cell" className={`${cellStyle} font-semibold tabular-nums text-slate-950 md:w-28`}><span data-print-exclude className="font-normal md:hidden">Minimum: </span>{minimum}</td>
         <td data-worksheet-field hidden={!open} role="cell" className={`${cellStyle} md:w-28`}><Field id={`${id}.actual`} label="Actual (optional)" context={subject} type="number" compact /></td>
       </tr>{guidance && <tr data-worksheet-guidance role="row" className="block border-b border-stone-200 md:table-row">
@@ -111,7 +113,7 @@ export function DirectiveWorksheet() {
     {!ids.length && <p data-print-exclude>No entries yet.</p>}
     {ids.map((id, index) => renderRow(id, index))}
     {renderRow('blank', 0, true)}
-    <button type="button" data-print-exclude className={secondaryLink} disabled={ids.length >= 60} onClick={add}>Add {spec.title.toLowerCase()}</button>
+    <button type="button" data-print-exclude className={secondaryLink} disabled={ids.length >= 60} onClick={add}>Add {spec.title}</button>
   </div>;
 }
 
@@ -123,7 +125,7 @@ export function MaintenanceWorksheet({ rows, omit }: { rows: MaintenanceRow[]; o
     <p>Use the signed maintenance records to review each item and determine which requirements apply. Dates and aircraft times are optional; follow the aircraft’s applicable inspection program.</p>
     <WorksheetToggle open={open} toggle={() => setOpen(!open)} tableId={tableId} />
     <table id={tableId} role="table" aria-label="Aircraft inspection and maintenance worksheet" className={tableStyle}>
-      <thead className="pp-table-head sr-only md:not-sr-only"><tr>{['Reviewed', 'Inspection or maintenance requirement', 'Last completed (optional)', 'Next due (optional)'].map((title, index) => <th scope="col" data-worksheet-field={index >= 2 ? '' : undefined} hidden={index >= 2 && !open} className="border-b border-stone-300 py-2 pr-2" key={title}>{title}</th>)}</tr></thead>
+      <thead className="pp-table-head sr-only md:not-sr-only"><tr>{['Reviewed', 'Inspection or Maintenance Requirement', 'Last Completed (optional)', 'Next Due (optional)'].map((title, index) => <th scope="col" data-worksheet-field={index >= 2 ? '' : undefined} hidden={index >= 2 && !open} className="border-b border-stone-300 py-2 pr-2" key={title}>{title}</th>)}</tr></thead>
       <tbody className="block md:table-row-group">{rows.map(([subject, description, reference, tracking], index) => {
         if (omit?.has(index)) return null;
         const id = `maintenance.${index}`;
@@ -131,10 +133,10 @@ export function MaintenanceWorksheet({ rows, omit }: { rows: MaintenanceRow[]; o
         const time = tracking === 'hours' || tracking === 'both';
         return <tr role="row" key={subject} className={rowStyle}>
           <td role="cell" className="row-span-3 align-top">
-            <StatusControl id={id} label={subject} />
+            <StatusControl id={id} label={requirementTitle(subject)} />
           </td>
           <th scope="row" role="rowheader" className={`${cellStyle} font-normal`}>
-            <label htmlFor={`review-${id}`} className="cursor-pointer font-semibold text-slate-950">{subject}</label> <span className="whitespace-normal">· § {reference}</span>
+            <label htmlFor={`review-${id}`} className="cursor-pointer font-semibold text-slate-950">{requirementTitle(subject)}</label><span className="block font-normal text-slate-700">§ {reference}</span>
             <p>{description}</p>
           </th>
           <td data-worksheet-field hidden={!open} role="cell" className={`${cellStyle} space-y-1 md:w-[24%]`}>
@@ -154,7 +156,7 @@ export function MaintenanceWorksheet({ rows, omit }: { rows: MaintenanceRow[]; o
 export function MaintenanceTools({ rows }: { rows: MaintenanceRow[] }) {
   const { data } = useWorkspace();
   return <div className="space-y-4">
-    <h3 className="text-base font-semibold text-slate-950">Aircraft details and inspection reminders</h3>
+    <h3 className="text-base font-semibold text-slate-950">Aircraft Details and Inspection Reminders</h3>
     <div className={worksheetGrid}>
       <Field id="aircraft.registration" label="Aircraft registration (optional)" />
       <Field id="aircraft.model" label="Aircraft make and model" />

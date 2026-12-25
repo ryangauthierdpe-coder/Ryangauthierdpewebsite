@@ -72,7 +72,7 @@ export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: s
     link.append(address);
   });
   const sheet = content.querySelector('[data-print-edition]');
-  if (sheet) sheet.textContent = `${editionLabel} · ${mode === 'all' ? 'Instructor reference: all pathways' : edition} · Revision ${REVISION}`;
+  if (sheet) sheet.textContent = `${editionLabel} · ${mode === 'all' ? 'Instructor Reference: All Pathways' : edition} · Revision ${REVISION}`;
   return content;
 }
 
@@ -88,6 +88,8 @@ const styles = `
   [data-section] { border-top: 1px solid #111; margin-top: .2in; padding-top: .06in; }
   .pp-checks { list-style: none; padding-left: 0; } .pp-checks li { margin-bottom: .1in; }
   .pp-entry, .pp-checks > li { break-inside: avoid; }
+  details[data-endorsement] { break-inside: avoid; }
+  .pp-endorsement-heading { margin-top: 0; }
   .pp-entry { border: 1px solid #777; padding: .08in; margin: .07in 0; }
   .pp-field { display: inline-block; width: 46%; margin: .035in 3% .035in 0; vertical-align: top; }
   .print-field-value { display: block; white-space: pre-wrap; font-size: 10pt; }
@@ -155,26 +157,27 @@ function pdfText(value: string) {
   }).join('');
 }
 function textBlocks(root: HTMLElement) {
-  const blocks: { text: string; level: number; tableRow?: boolean }[] = [];
+  const blocks: { text: string; level: number; tableRow?: boolean; group?: HTMLElement }[] = [];
   let carry = '';
-  const push = (level = 0) => {
-    if (carry.trim()) blocks.push({ text: carry.replace(/[ \t]+/g, ' ').trim(), level });
+  const push = (level = 0, group?: HTMLElement) => {
+    if (carry.trim()) blocks.push({ text: carry.replace(/[ \t]+/g, ' ').trim(), level, group });
     carry = '';
   };
-  function visit(node: Node) {
+  function visit(node: Node, currentGroup?: HTMLElement) {
     if (node.nodeType === Node.TEXT_NODE) { carry += node.textContent ?? ''; return; }
     if (!(node instanceof HTMLElement) || node.hidden || node.classList.contains('sr-only')) return;
     if (node instanceof HTMLTableRowElement && !node.hasAttribute('data-worksheet-guidance')) {
-      push();
+      push(0, currentGroup);
       const cells = [...node.cells].filter(cell => !cell.hidden).map(cell => cell.innerText.replace(/\s+/g, ' ').trim());
       blocks.push({ text: cells.join('  |  '), level: 0, tableRow: true });
       return;
     }
     const title = /^H[1-6]$/.test(node.tagName) ? Number(node.tagName[1]) : node.tagName === 'SUMMARY' ? 4 : 0;
     const block = /^(SECTION|ARTICLE|HEADER|DIV|P|LI|UL|OL|H[1-6]|SUMMARY)$/.test(node.tagName) || node.classList.contains('print-field-value');
-    if (block) push();
-    [...node.childNodes].forEach(visit);
-    if (block) push(title);
+    if (block || node.hasAttribute('data-endorsement')) push(0, currentGroup);
+    const group = node.hasAttribute('data-endorsement') || node.matches('.pp-checks > li') ? node : currentGroup;
+    [...node.childNodes].forEach(child => visit(child, group));
+    if (block) push(title, group);
     else if (node.classList.contains('print-status')) carry += ' ';
   }
   visit(root);
@@ -191,7 +194,7 @@ export function makeGuidePdf(content: HTMLElement, filename: string) {
   const write = (line: string, size: number, bold: boolean, x = 45) => {
     pages[pages.length - 1] += `BT /${bold ? 'F2' : 'F1'} ${size} Tf ${x} ${y} Td (${pdfText(line)}) Tj ET\n`;
   };
-  for (const { text, level, tableRow } of textBlocks(content)) {
+  const layout = textBlocks(content).map(({ text, level, tableRow, group }) => {
     const size = level === 1 ? 18 : level === 2 ? 14 : level ? 11.5 : 10.5;
     const leading = size * 1.35;
     if (ctx) ctx.font = `${level ? 'bold ' : ''}${size}px Arial`;
@@ -210,13 +213,25 @@ export function makeGuidePdf(content: HTMLElement, filename: string) {
       }
       lines.push(line);
     }
-    if (y - leading * (level ? lines.length + 2 : tableRow ? lines.length : 1) < 54) nextPage();
+    const spacing = level ? 4 : 3;
+    return { lines, level, leading, size, tableRow, spacing, group, height: lines.length * leading + spacing };
+  });
+  for (let i = 0; i < layout.length; i++) {
+    const { level, lines, size, leading, tableRow, spacing, height, group } = layout[i];
+    let keep = level || tableRow ? height : leading * Math.min(2, lines.length);
+    if (level && layout[i + 1]) keep += layout[i + 1].leading * Math.min(2, layout[i + 1].lines.length);
+    if (group && group !== layout[i - 1]?.group) {
+      let contiguous = height;
+      for (let next = i + 1; layout[next]?.group === group; next++) contiguous += layout[next].height;
+      if (contiguous <= 693) keep = Math.max(keep, contiguous);
+    }
+    if (y < 747 && y - Math.min(keep, 693) < 54) nextPage();
     for (const line of lines) {
       if (y < 54) nextPage();
       write(line, size, level > 0);
       y -= leading;
     }
-    y -= level ? 4 : 3;
+    y -= spacing;
   }
   const objects = ['', '<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
   const kids: string[] = [];

@@ -36,11 +36,11 @@ export function ApplicantPathwayControls({ certificateLabel, privatePilot }: { c
   return <>
     <div className={pathwayGrid}>
       {privatePilot ? selector('certificate', 'Certification objective', certificates)
-        : <div className="text-sm font-semibold">Certificate or rating sought<p className="mt-1 min-h-11 rounded-md bg-stone-100 px-3 py-2">{certificateLabel}</p></div>}
+        : <div className="text-sm font-semibold">Certificate or Rating Sought<p className="mt-1 min-h-11 rounded-md bg-stone-100 px-3 py-2">{certificateLabel}</p></div>}
       {privatePilot && isAdditional(data) && selector('airplaneClass', 'Aircraft rating sought', { asel: 'Single-Engine Land (ASEL)', amel: 'Multiengine Land (AMEL)' })}
       {selector('training', 'Training pathway', trainingPaths)}
       {selector('appointment', 'Appointment type', appointmentTypes)}
-      <label className="block min-w-0 text-sm font-semibold">Practical test date (optional)
+      <label className="block min-w-0 text-sm font-semibold">Practical Test Date (optional)
         <input className={fieldClass} type="date" value={data.date} onChange={event => set('date', event.target.value)} />
       </label>
     </div>
@@ -50,7 +50,7 @@ export function ApplicantPathwayControls({ certificateLabel, privatePilot }: { c
       <p className="text-sm font-medium" role="status">{knowledgeTestMessage[knowledgeTest(data)]}</p>
     </div>}
     {privatePilot && <details className="mt-3 rounded-md border border-stone-300 px-3">
-      <summary className="min-h-11 cursor-pointer rounded py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">Additional circumstances (optional)</summary>
+      <summary className="min-h-11 cursor-pointer rounded py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">Additional Circumstances (optional)</summary>
       <div className="space-y-1 border-t border-stone-200 py-2 text-sm">
         <p>These choices depend on your certification basis and FAA address of record, not citizenship. Do not enter or upload personal documents here.</p>
         {([

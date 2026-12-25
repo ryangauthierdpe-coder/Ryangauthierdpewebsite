@@ -15,7 +15,8 @@ import { instrumentIntro, instrumentScope } from './instrument-guide-content';
 import { instrumentEdition, instrumentExperiencePrefix, instrumentMaintenanceRows, instrumentPathway, InstrumentPathwayControls, InstrumentPracticalTestFee, instrumentQuickCounts, InstrumentQuickReview, instrumentReviewKeys, instrumentTags, omittedInstrumentMaintenanceRows } from './instrument-preparation';
 import { commercialIntro, commercialScope } from './commercial-guide-content';
 import { commercialEdition, commercialExperiencePrefix, commercialMaintenanceRows, commercialPathway, CommercialPathwayControls, CommercialPracticalTestFee, commercialQuickCounts, CommercialQuickReview, commercialReviewKeys, commercialTags } from './commercial-preparation';
-import { Callout, focusOutline, GuideDisclosure, guidePanel, SectionCountMark } from './preparation-ui';
+import { Callout, focusOutline, GuideDisclosure, guidePanel, GuideSubheading, requirementDetailsClass, SectionCountMark } from './preparation-ui';
+import { guideTitleCase, itemTitle, sectionTitle } from './preparation-editorial';
 import { ChatBox } from './chat-box';
 import { PREPARATION_PRIVACY, PREPARATION_SCOPE } from './preparation-shared';
 
@@ -25,18 +26,6 @@ const optional = `${PREPARATION_SCOPE} Review progress does not establish eligib
 const navClass = `grid min-h-11 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-1.5 rounded px-2 py-1.5 text-sm font-medium ${focusOutline}`;
 const sectionAnchor = (guide: Guide, id: string) => `${guide.rating}-${id}`;
 const pathwayNote = (only: Pathway[]) => `Applies to: ${only.map(tag => pathwayLabels[tag]).join('; ')}.`;
-const standardSections: Record<string, readonly [title: string, short: string]> = {
-  timeline: ['Preparation Timeline & Logistics', 'Timeline & logistics'],
-  eligibility: ['Applicant Documentation & Eligibility', 'Documentation & eligibility'],
-  experience: ['Aeronautical Experience', 'Aeronautical experience'],
-  endorsements: ['Instructor Endorsements', 'Instructor endorsements'],
-  airworthiness: ['Aircraft Airworthiness & Maintenance', 'Airworthiness & maintenance'],
-  equipment: ['Aircraft & Equipment Suitability', 'Aircraft & equipment'],
-  planning: ['Scenario & Flight Planning', 'Scenario & flight planning'],
-  packing: ['Day-of-Test Packing Checklist', 'Day-of-test packing'],
-  references: ['FAA Resources & Debrief Digest', 'FAA resources & Debrief Digest'],
-};
-const sectionLabels = (section: GuideSection) => standardSections[section.id] ?? [section.title, section.short];
 const privateExperienceGroups = [
   ['Total Flight Experience', [0]], ['Required Flight Training (Dual Received)', [1, 3, 4, 5, 6, 7, 8, 9]], ['Required Solo Experience', [2, 10, 11, 12, 13, 14, 15]],
 ] as const;
@@ -46,7 +35,9 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
   const commercial = rating === 'commercial';
   switch (block.kind) {
     case 'checks': return <ul className={section === 'timeline' && !commercial ? 'list-disc space-y-1 pl-5' : 'pp-checks divide-y divide-stone-200'}>
-      {block.items.map(([subject, description, displayLabel = subject, supporting]) => {
+      {block.items.map(item => {
+        const [subject, description, , supporting] = item;
+        const displayLabel = itemTitle(item);
         const id = reviewId(section, subject);
         const show = !privatePath || itemApplies(id, privatePath);
         const printNote = privatePath && itemPathwayNote(id);
@@ -57,7 +48,7 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
           {!commercial && isGuidance(section, subject) ? <p className={section === 'timeline' ? undefined : 'py-2'}>{words}</p>
             : <StatusControl id={id} label={displayLabel}>{words}</StatusControl>}
           {printNote && <p data-print-all hidden>{printNote}</p>}
-          {supporting && <div className="space-y-2 pb-3 pl-11">
+          {supporting && <div className={requirementDetailsClass}>
             {supporting.map((part, index) => <GuideBlock key={index} block={part} section={section} rating={rating} privatePath={privatePath} />)}
           </div>}
           {id === 'packing.practical-test-fee' && (commercial ? <CommercialPracticalTestFee /> : instrument ? <InstrumentPracticalTestFee /> : privatePath && <PracticalTestFee />)}
@@ -66,8 +57,8 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
     </ul>;
     case 'notes':
     case 'observations': {
-      const items = <ul className="list-disc space-y-2 pl-5">{block.items.map(([subject, description]) =>
-        <li key={subject}><strong className="text-slate-950">{subject}</strong> — {description}</li>)}</ul>;
+      const items = <ul className="list-disc space-y-2 pl-5">{block.items.map(item =>
+        <li key={item[0]}><strong className="text-slate-950">{itemTitle(item)}</strong> — {item[1]}</li>)}</ul>;
       return block.kind === 'observations' ? <Callout>
         <p className="font-semibold">Examiner’s Notes</p>
         <p>Common preparation issues—not additional FAA requirements.</p>{items}
@@ -75,13 +66,13 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
     }
     case 'callout': return <Callout important={block.important}><p>{block.text}</p></Callout>;
     case 'callout-group': return <Callout important>
-      <p className="font-semibold">{block.title}</p>
+      <p className="font-semibold">{guideTitleCase(block.title)}</p>
       {block.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
     </Callout>;
     case 'text': return <p>{block.text}</p>;
     case 'bullets': return <ul className="list-disc space-y-1 pl-6">{block.items.map(item => <li key={item}>{item}</li>)}</ul>;
     case 'links': return <ul className="flex flex-wrap gap-x-5">{block.links.map(([label, href]) => <li key={href} className="max-w-full">
-      {href.startsWith('/') ? <Link to={href} className={textLink}>{label}</Link> : <a href={href} className={textLink}>{label}</a>}
+      {href.startsWith('/') ? <Link to={href} className={textLink}>{guideTitleCase(label)}</Link> : <a href={href} className={textLink}>{guideTitleCase(label)}</a>}
     </li>)}</ul>;
     case 'fields': return <div className={`pp-entry ${worksheetGrid}`}>
       {block.labels.map(label => <Field key={label} id={`${section}.${slug(label)}`} label={label} type={label.toLowerCase().endsWith('date') ? 'date' : 'text'} />)}
@@ -89,7 +80,7 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
     case 'experience': {
       const rows = experienceRows(block.aircraft);
       return <div className="space-y-5">{privateExperienceGroups.map(([title, indices]) => <div key={title} className="space-y-2">
-        <h4 className="font-semibold text-slate-950">{title}</h4>
+        <GuideSubheading level="h4">{title}</GuideSubheading>
         <ExperienceAudit aircraft={block.aircraft} prefix={`experience.${block.aircraft}`} rows={indices.map(index => rows[index])} rowIndices={indices} />
       </div>)}</div>;
     }
@@ -113,7 +104,7 @@ function SectionNotes({ section }: { section: GuideSection }) {
   const id = `${section.id}.notes`;
   const hasNotes = Boolean(data.fields[id]?.trim());
   return <details data-print-if-filled className="border-t border-stone-200">
-    <summary data-print-exclude className="min-h-11 cursor-pointer py-2.5 font-semibold text-emerald-900 focus-visible:outline-2 focus-visible:outline-emerald-800">{hasNotes ? 'View or edit notes' : 'Add notes'}</summary>
+    <summary data-print-exclude className="min-h-11 cursor-pointer py-2.5 font-semibold text-emerald-900 focus-visible:outline-2 focus-visible:outline-emerald-800">{hasNotes ? 'View or Edit Notes' : 'Add Notes'}</summary>
     <Field id={id} label="Private section notes" note />
   </details>;
 }
@@ -334,7 +325,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           {isPrivate && (data.training === 'unsure' || (data.training === 'part141' && ['class', 'category'].includes(data.certificate))) && <div className="mt-3 text-sm"><Callout important><p>
             {data.training === 'unsure' ? UNSURE_TRAINING_GUIDANCE : 'Confirm that your approved Part 141 curriculum and graduation certificate cover the additional rating sought. The applicable § 61.63 and Part 141 information is shown for review; selecting both does not establish eligibility.'}
           </p></Callout></div>}
-          {inactiveAnchor && <p className="mt-3 rounded-md bg-slate-50 p-3 text-sm"><strong>{sectionLabels(inactiveAnchor)[0]}</strong> is not displayed for your current selections. If you followed a shared section link, check the certificate and pathway selections above.</p>}
+          {inactiveAnchor && <p className="mt-3 rounded-md bg-slate-50 p-3 text-sm"><strong>{sectionTitle(inactiveAnchor)}</strong> is not displayed for your current selections. If you followed a shared section link, check the certificate and pathway selections above.</p>}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 pt-3">
             <p role="status" className={`text-sm font-semibold ${/unable|could not/i.test(save) ? 'text-amber-950' : 'text-emerald-900'}`}>{save}</p>
             <div className="flex flex-wrap items-center gap-2">
@@ -344,7 +335,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           </div>
           <p className="mt-2 text-sm">{isPrivate ? reviewMeaning : scope}</p>
           {isPrivate && <details className="mt-2 text-sm">
-            <summary className={`min-h-11 cursor-pointer py-2.5 font-semibold ${focusOutline}`}>How to use this guide</summary>
+            <summary className={`min-h-11 cursor-pointer py-2.5 font-semibold ${focusOutline}`}>How to Use This Guide</summary>
             <div className="space-y-2 pb-2"><p>{reviewInstructions}</p>{introduction.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div>
           </details>}
         </section>
@@ -354,9 +345,9 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
               className={view === value ? primaryLink : `min-h-11 rounded-md px-3 text-sm font-semibold text-slate-800 hover:bg-white ${focusOutline}`} onClick={() => setView(value)}>{value === 'complete' ? 'Complete Guide' : 'Quick Review'}</button>)}
           </div>
           <div className="flex flex-wrap items-end gap-2 border-t border-stone-200 pt-3">
-            <label className="block w-full text-sm font-semibold sm:w-auto">Complete guide edition
+            <label className="block w-full text-sm font-semibold sm:w-auto">Complete Guide Edition
               <select className={fieldClass} value={completeEdition} onChange={e => setCompleteEdition(e.target.value as 'blank' | 'completed')}>
-                <option value="blank">Blank checklist</option><option value="completed">With my progress and entries</option>
+                <option value="blank">Blank Checklist</option><option value="completed">With My Progress and Entries</option>
               </select>
             </label>
             <button type="button" className={secondaryLink} onClick={() => print(completeEdition)}><Printer size={16} aria-hidden="true" /> Print Complete Guide</button>
@@ -366,7 +357,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
         <details className={`${guidePanel} px-4 sm:px-5`}>
           <summary className={`min-h-11 cursor-pointer rounded py-3 text-sm font-semibold text-slate-950 ${focusOutline}`}>More Options · Manage Progress</summary>
           <div className="space-y-3 border-t border-stone-200 py-4">
-            <label className="block max-w-md text-sm font-semibold">Document edition
+            <label className="block max-w-md text-sm font-semibold">Document Edition
               <select className={fieldClass} value={mode} onChange={e => setMode(e.target.value as PrintMode)}>
                 {(Object.keys(printModes) as PrintMode[]).map(key => <option key={key} value={key}>{editionLabel(key)}</option>)}
               </select>
@@ -396,9 +387,9 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           <nav aria-label="Mobile guide navigation" data-mobile-guide-nav
             className="sticky top-[65px] z-30 -mx-1 mb-3 flex items-center gap-2 rounded-md border border-stone-300 bg-[#faf9f5] px-2 py-1.5 shadow-sm xl:hidden">
             <label className="min-w-0 flex-1 text-sm font-semibold">
-              <span className="sr-only">Jump to a section</span>
+              <span className="sr-only">Jump to a Section</span>
               <select className={`${fieldClass} !mt-0 !px-2`} value={current} onChange={event => jump(event.target.value, false)}>
-                {sections.map((section, index) => <option key={section.id} value={section.id}>{index + 1}. {sectionLabels(section)[1]}</option>)}
+                {sections.map((section, index) => <option key={section.id} value={section.id}>{index + 1}. {sectionTitle(section)}</option>)}
               </select>
             </label>
             <span aria-label={`${percent}% reviewed`} className="shrink-0 text-sm font-semibold tabular-nums text-emerald-900">{percent}% <span className="hidden sm:inline">reviewed</span></span>
@@ -406,14 +397,14 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           <div className="grid items-start gap-4 xl:grid-cols-[16rem_minmax(0,1fr)] xl:gap-5">
           <aside className="sticky top-[81px] hidden min-w-0 xl:block">
             <div className={`${guidePanel} p-2.5`}>
-              <p className="px-2 pb-1 text-sm font-semibold text-slate-950">Section navigation</p>
+              <p className="px-2 pb-1 text-sm font-semibold text-slate-950">Section Navigation</p>
               <nav aria-label="Guide sections" className="max-h-[calc(100dvh-9rem)] overflow-y-auto overscroll-contain p-1">
                 <ol className="space-y-0.5">{sections.map((section, index) => <li key={section.id}>
                   <a href={`#${sectionAnchor(guide, section.id)}`} onClick={e => { e.preventDefault(); jump(section.id); }}
                     aria-current={current === section.id ? 'location' : undefined}
                     className={`${navClass} ${current === section.id ? 'bg-emerald-50 text-emerald-950 ring-1 ring-inset ring-emerald-200' : 'text-slate-800 hover:bg-stone-100'}`}>
                     <span aria-hidden="true" className="tabular-nums text-slate-700">{String(index + 1).padStart(2, '0')}</span>
-                    <span>{sectionLabels(section)[1]}</span>
+                    <span>{sectionTitle(section)}</span>
                     <SectionCountMark count={counts[index]} />
                   </a>
                 </li>)}</ol>
@@ -445,7 +436,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                 const id = sectionAnchor(guide, section.id);
                 const collapsed = Boolean(data.collapsed[section.id]);
                 const count = counts.find(item => item.id === section.id);
-                const [title] = sectionLabels(section);
+                const title = sectionTitle(section);
                 return <section key={section.id} id={id} data-section={section.id} data-inactive={!inView ? '' : undefined} hidden={!inView}
                   aria-labelledby={`${id}-title`} className={`${guidePanel} scroll-mt-[132px] xl:scroll-mt-[86px]`}>
                   <h2 id={`${id}-title`} className="font-display text-xl leading-snug text-slate-950 sm:text-2xl">
@@ -465,7 +456,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                       const blocks = group.blocks.filter(block => block.kind !== 'flights' && block.kind !== 'reminders');
                       if (!blocks.length) return null;
                       return <div key={i} data-inactive={!show ? '' : undefined} hidden={!show} className="space-y-3">
-                        {group.title && <h3 className="text-base font-semibold text-slate-950">{group.title}</h3>}
+                        {group.title && <GuideSubheading>{group.title}</GuideSubheading>}
                         {group.only && <p data-print-all hidden>{pathwayNote(group.only)}</p>}
                         {blocks.map((block, b) => <GuideBlock key={b} block={block} section={section.id} privatePath={isPrivate ? data : undefined} rating={guide.rating} />)}
                       </div>;
@@ -482,9 +473,9 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
         <div className={`${guidePanel} px-4 py-3 text-sm sm:px-5`}>
           <p className="font-semibold text-slate-950">Guide revision: {REVISION}</p>
           <nav aria-label="Preparation resources" className="flex flex-wrap gap-x-5">
-            <a href={`#${sectionAnchor(guide, 'references')}`} onClick={event => { event.preventDefault(); jump('references'); }} className={`${textLink} inline-flex min-h-11 items-center`}>FAA resources</a>
+            <a href={`#${sectionAnchor(guide, 'references')}`} onClick={event => { event.preventDefault(); jump('references'); }} className={`${textLink} inline-flex min-h-11 items-center`}>FAA Resources</a>
             <Link to={isPrivate ? '/debrief-digest' : `/debrief-digest?rating=${guide.rating}`} className={`${textLink} inline-flex min-h-11 items-center`}>Debrief Digest</Link>
-            <Link to="/preparation#meeting-location" className={`${textLink} inline-flex min-h-11 items-center`}>Shared preparation resources</Link>
+            <Link to="/preparation#meeting-location" className={`${textLink} inline-flex min-h-11 items-center`}>Shared Preparation Resources</Link>
           </nav>
         </div>
         <PreparationFeedback key={guide.rating} guideTitle={guide.title} revision={REVISION}

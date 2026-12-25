@@ -1,16 +1,16 @@
 export const certificates = {
   asel: 'Initial Private Pilot — ASEL',
   amel: 'Initial Private Pilot — AMEL',
-  class: 'Additional Airplane Class Rating',
+  class: 'Additional Aircraft Class Rating',
   category: 'Additional Aircraft Category Rating',
 } as const;
 export const airplaneClasses = { asel: 'Airplane Single-Engine Land (ASEL)', amel: 'Airplane Multiengine Land (AMEL)' } as const;
 export const qualifyingRatings = { unsure: 'Unsure — verify with my instructor', yes: 'Yes', no: 'No' } as const;
 export const trainingPaths = { part61: 'Part 61', part141: 'Part 141', unsure: 'Other / Unsure' } as const;
 export const appointmentTypes = {
-  initial: 'First attempt',
-  retest: 'Retest following disapproval',
-  continuation: 'Continuation following discontinuance',
+  initial: 'First Attempt',
+  retest: 'Retest Following Disapproval',
+  continuation: 'Continuation Following Discontinuance',
 } as const;
 
 export type Rating = 'private-pilot' | 'instrument' | 'commercial';

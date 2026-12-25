@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { sendWebsiteMessage } from '../utils/send-website-message';
 import { primaryLink, secondaryLink } from './site-ui';
+import { guideTitleCase } from './preparation-editorial';
 
 const categories = ['Accuracy or discrepancy', 'Missing information', 'Usability', 'Technical issue', 'General suggestion'];
 const inputClass = 'mt-1 block min-h-11 w-full rounded-md border border-slate-500 bg-white px-3 py-2 text-sm text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800';
@@ -59,20 +60,20 @@ export function PreparationFeedback({ guideTitle, revision, pathway }: FeedbackC
       <form className="max-w-xl space-y-3 border-t border-stone-200 pt-4" onSubmit={submit} aria-describedby={`${id}-privacy`}>
         <p id={`${id}-privacy`}>The guide title, revision, and selected pathway are included automatically. Your checklist, worksheet values, and private notes are not sent. Please don’t include sensitive information in your comments.</p>
         <fieldset disabled={status === 'sending'} className="space-y-3">
-          <label className="block font-semibold">Feedback category
+          <label className="block font-semibold">Feedback Category
             <select ref={categoryInput} name="category" required defaultValue="" className={inputClass}>
-              <option value="" disabled>Select a category</option>
-              {categories.map(category => <option key={category}>{category}</option>)}
+              <option value="" disabled>Select a Category</option>
+              {categories.map(category => <option key={category} value={category}>{guideTitleCase(category)}</option>)}
             </select>
           </label>
-          <label className="block font-semibold">Feedback or comments
+          <label className="block font-semibold">Feedback or Comments
             <textarea name="comments" required rows={4} maxLength={3000} className={`${inputClass} resize-y`} />
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block min-w-0 font-semibold">Name <span className="font-normal">(optional)</span>
               <input name="name" type="text" autoComplete="name" maxLength={100} className={inputClass} />
             </label>
-            <label className="block min-w-0 font-semibold">Email address <span className="font-normal">(optional)</span>
+            <label className="block min-w-0 font-semibold">Email Address <span className="font-normal">(optional)</span>
               <input name="email" type="email" autoComplete="email" maxLength={254} className={inputClass} />
             </label>
           </div>

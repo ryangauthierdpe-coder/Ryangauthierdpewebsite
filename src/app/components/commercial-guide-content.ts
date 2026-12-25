@@ -110,11 +110,11 @@ const classExperience = (subpart: 'a' | 'b'): Block[] => {
 
 // The first tuple member is the existing review key source, independent of the displayed title.
 export const commercialEndorsementItems = {
-  initial: ['Commercial training and practical test recommendation', 'Verify that the recommending instructor has certified completion of the applicable commercial training requirements and readiness for the practical test under §§ 61.123(e), 61.127, and 61.129. If using approved course credit, confirm the applicable training basis with your school.', 'Commercial flight proficiency and practical test recommendation — A.39'],
-  category: ['Additional category training and endorsement', 'Verify applicable training and the signed endorsement attesting competence in the appropriate knowledge areas and proficiency in the areas of operation under § 61.63(b).', 'Additional category training and endorsement — A.78'],
-  class: ['Additional class endorsement', 'Verify the signed instructor endorsement attesting competence and proficiency for the class sought under § 61.63(c). Do not apply initial commercial hour minimums.', 'Additional class endorsement — A.78'],
-  prerequisites: ['Practical test prerequisites and recent preparation', 'Verify the applicable recent practical test preparation and readiness endorsement under § 61.39(a)(6)(i) and (ii): logged preparation within the two calendar months preceding the month of application. This is distinct from the three hours of commercial preparation under § 61.129(a)(3)(v) or (b)(3)(v), which are measured from the month of the test. The same training may support both if it meets both rules.', 'Practical test prerequisites — A.1'],
-  retest: ['Additional training and retest endorsement', 'Complete the additional training and obtain the applicable § 61.49 endorsement from the instructor who provided it.', 'Additional training and retest endorsement — A.77'],
+  initial: ['Commercial training and practical test recommendation', 'Verify that the recommending instructor has certified completion of the applicable commercial training requirements and readiness for the practical test under §§ 61.123(e), 61.127, and 61.129. If using approved course credit, confirm the applicable training basis with your school.', 'A.39 — Commercial Flight Proficiency and Practical Test Recommendation'],
+  category: ['Additional category training and endorsement', 'Verify applicable training and the signed endorsement attesting competence in the appropriate knowledge areas and proficiency in the areas of operation under § 61.63(b).', 'A.78 — Additional Category Training and Endorsement'],
+  class: ['Additional class endorsement', 'Verify the signed instructor endorsement attesting competence and proficiency for the class sought under § 61.63(c). Do not apply initial commercial hour minimums.', 'A.78 — Additional Class Endorsement'],
+  prerequisites: ['Practical test prerequisites and recent preparation', 'Verify the applicable recent practical test preparation and readiness endorsement under § 61.39(a)(6)(i) and (ii): logged preparation within the two calendar months preceding the month of application. This is distinct from the three hours of commercial preparation under § 61.129(a)(3)(v) or (b)(3)(v), which are measured from the month of the test. The same training may support both if it meets both rules.', 'A.1 — Practical Test Prerequisites'],
+  retest: ['Additional training and retest endorsement', 'Complete the additional training and obtain the applicable § 61.49 endorsement from the instructor who provided it.', 'A.77 — Retesting Following Failure'],
 } as const satisfies Record<string, Item>;
 const addOnSample = sample('A.78', text('The published sample ends with “type rating.” For an airplane category or class add-on, identify the actual rating sought and make sure the endorsement attests to the competence and proficiency required by § 61.63(b) or (c).'));
 const withSample = ([subject, description, label]: Item, ...supporting: Block[]): Item => [subject, description, label, supporting];
@@ -203,11 +203,11 @@ export const commercialSections: GuideSection[] = [
     when('class', 'Additional airplane class', checks(
       withSample(commercialEndorsementItems.class, addOnSample),
     )),
-    group(undefined, checks(withSample(commercialEndorsementItems.prerequisites, sample('A.1')))),
+    group('Practical Test Eligibility Endorsements', checks(withSample(commercialEndorsementItems.prerequisites, sample('A.1')))),
     when('cp-knowledge', undefined,
-      { kind: 'notes', items: [['Knowledge test deficiencies (if applicable) — A.2', 'Verify that the instructor has documented satisfactory knowledge of the deficient subject areas identified on the Airman Knowledge Test Report under § 61.39(a)(6)(iii). Review this with the practical test prerequisites above; no separate checklist action is needed.']] },
+      { kind: 'notes', items: [['A.2 — Knowledge Test Deficiencies (if applicable)', 'Verify that the instructor has documented satisfactory knowledge of the deficient subject areas identified on the Airman Knowledge Test Report under § 61.39(a)(6)(iii). Review this with the practical test prerequisites above; no separate checklist action is needed.']] },
       sample('A.2'), sample('A.38', text('Historical prerequisite when a commercial knowledge test was required. Do not obtain a new knowledge-test endorsement merely because the practical test is next.'))),
-    group(undefined, checks(
+    group('Aircraft-Specific and Conditional Endorsements', checks(
       ['Aircraft or operating endorsements (if applicable)', 'Verify only endorsements required for the aircraft and privileges exercised. Examples: A.76 for solo PIC without the appropriate category or class rating; A.72 complex, A.73 high-performance, A.74 qualifying pressurized aircraft and A.75 tailwheel. These are not universal test prerequisites.', undefined, [...aircraftEndorsementSamples, links(rule('61.31'))]],
     ),
     text('AC 61-65K samples are guidance, not prescribed wording. One legally sufficient entry may cover multiple requirements; verify its actual content rather than asking for duplicate endorsements.'), links(acPdf, rule('61.39'), rule('61.63'), rule('61.123'))),

@@ -127,9 +127,11 @@ export const instrumentSections: GuideSection[] = [
       links(rule('61.65'), rule('141.41'), appendix))),
   ] },
   { id: 'endorsements', short: 'Endorsements', title: 'Instructor Endorsements', groups: [
-    group(undefined, checks(
-      ['Instrument training and practical test recommendation', 'Verify completion of applicable ground training or qualifying home study, logged flight training, and the instructor’s practical test recommendation under § 61.65(a)(6).', 'Instrument flight proficiency and practical test recommendation — A.43', [sample('A.43')]],
-      ['Practical test prerequisites and recent preparation', 'Verify recent preparation and readiness under § 61.39(a)(6). If applicable, confirm the instructor reviewed knowledge test deficiencies and documented satisfactory knowledge in those areas.', 'Instrument practical test prerequisites — A.44', [sample('A.44', text('The sample uses test-date wording. Apply the regulation itself: § 61.39(a)(6)(i) measures preparation from the month of application. Separately verify the three hours of recent instrument flight training before the test under § 61.65(d)(2)(i), when applicable. Include the deficiency statement only when applicable.'))]],
+    group('Practical Test Eligibility Endorsements', checks(
+      ['Instrument training and practical test recommendation', 'Verify completion of applicable ground training or qualifying home study, logged flight training, and the instructor’s practical test recommendation under § 61.65(a)(6).', 'A.43 — Instrument Flight Proficiency and Practical Test Recommendation', [sample('A.43')]],
+      ['Practical test prerequisites and recent preparation', 'Verify recent preparation and readiness under § 61.39(a)(6). If applicable, confirm the instructor reviewed knowledge test deficiencies and documented satisfactory knowledge in those areas.', 'A.44 — Instrument Practical Test Prerequisites', [sample('A.44', text('The sample uses test-date wording. Apply the regulation itself: § 61.39(a)(6)(i) measures preparation from the month of application. Separately verify the three hours of recent instrument flight training before the test under § 61.65(d)(2)(i), when applicable. Include the deficiency statement only when applicable.'))]],
+    )),
+    group('Aircraft-Specific and Conditional Endorsements', checks(
       ['Other applicant or aircraft endorsements (if applicable)', 'Verify only endorsements required for the actual operation or privileges exercised. The § 61.31 aircraft samples A.72–A.76 are not universal instrument test prerequisites.', undefined, aircraftEndorsementSamples],
     ), text('The AC 61-65K samples are guidance. One legally sufficient endorsement may cover more than one requirement.'), links(ac, acSamples, rule('61.35'), rule('61.39'), rule('61.65'))),
     when('ir-knowledge', undefined,
@@ -174,7 +176,7 @@ export const instrumentSections: GuideSection[] = [
   ] },
   { id: 'retest', short: 'Retest', title: 'Retest Following Disapproval', only: ['retest'], groups: [
     group(undefined, checks(
-      ['Additional training and retest endorsement', 'Complete necessary additional training and obtain the § 61.49 endorsement from the instructor who provided it.', 'Additional training and retest endorsement — A.77', [sample('A.77')]],
+      ['Additional training and retest endorsement', 'Complete necessary additional training and obtain the § 61.49 endorsement from the instructor who provided it.', 'A.77 — Retesting Following Failure', [sample('A.77')]],
       ['Remaining requirements and updated IACRA', 'Review remaining areas using the Notice of Disapproval and ACS. Complete and sign the updated application as required.'],
       ['Retest eligibility and credit window', `Confirm current eligibility. ${creditWindow}`],
     ), links(rule('61.43'), rule('61.49'), policy)),
