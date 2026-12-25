@@ -27,7 +27,7 @@ Professional website for Ryan Gauthier, Designated Pilot Examiner (DPE) at Weste
 ## Services Offered
 
 ### Practical Tests
-- Private Pilot - Airplane Single Engine Land (ASEL): **$850**
+See the [booking service catalog](../../supabase/functions/server/scheduling.ts) for current services and fees. Historical bookings are not repriced.
 
 ### Administrative Functions
 - Foreign Pilot
@@ -44,11 +44,8 @@ The website and booking service use the [shared administrative fee schedule](../
 
 ## Contact Information
 
-**Office**: 58 Airport Road, Westerly, RI 02891  
-**Phone**: 860-912-3283  
-**Email**: RyanGauthierDPE@gmail.com  
-**Airport**: Westerly State Airport (WST)  
-**FSDO**: Boston FSDO: EA-61
+See the [examiner profile](site-metadata.ts) for contact information, the office address, and the separate practical test meeting location.
+See the [consistency audit](../../docs/site-consistency-audit.md) for editing instructions and open questions.
 
 ## Quick Start
 

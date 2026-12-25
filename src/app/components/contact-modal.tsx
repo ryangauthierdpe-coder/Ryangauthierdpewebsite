@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { projectId, publicAnonKey } from '../utils/supabase/config';
+import { EXAMINER } from '../site-metadata';
 
 interface ContactModalProps {
   isOpen: boolean;
@@ -152,7 +153,7 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry' }: C
 
           {submitStatus === 'error' && (
             <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg">
-              ✗ Failed to send message. Please try again or email directly at RyanGauthierDPE@gmail.com
+              ✗ Failed to send message. Please try again or email directly at {EXAMINER.email}
             </div>
           )}
 

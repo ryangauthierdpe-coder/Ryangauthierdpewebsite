@@ -1,4 +1,5 @@
 import { ADMINISTRATIVE_FEES } from '../supabase/functions/server/bae-services';
+import { IACRA, PART_61, USAS_FAQ, USAS_PORTAL } from '../official-references';
 
 type Reference = { label: string; href: string };
 type Part =
@@ -18,15 +19,15 @@ export type AdminChecklist = {
 
 const rule = (section: string): Reference => ({
   label: `14 CFR § 61.${section}`,
-  href: `https://www.ecfr.gov/current/title-14/chapter-I/subchapter-D/part-61/section-61.${section}`,
+  href: `${PART_61}/section-61.${section}`,
 });
-const iacra = { label: 'IACRA', href: 'https://iacra.faa.gov/' };
+const iacra = { label: 'IACRA', href: IACRA };
 const foreignVerification = {
   label: 'FAA foreign license verification instructions',
   href: 'https://www.faa.gov/licenses_certificates/airmen_certification/foreign_license_verification',
 };
-const usas = { label: 'FAA U.S. Agent for Service portal', href: 'https://usas.faa.gov/' };
-const usasFaq = { label: 'U.S. Agent for Service FAQ', href: 'https://usas.faa.gov/faq' };
+const usas = { label: 'FAA U.S. Agent for Service portal', href: USAS_PORTAL };
+const usasFaq = { label: 'U.S. Agent for Service FAQ', href: USAS_FAQ };
 const mcn = { label: 'FAA Military Competence ACS and knowledge test information', href: 'https://www.faa.gov/training_testing/testing/acs/mcn_acs.pdf' };
 const text = (value: string): Part => ({ kind: 'text', text: value });
 const callout = (value: string): Part => ({ kind: 'callout', text: value });

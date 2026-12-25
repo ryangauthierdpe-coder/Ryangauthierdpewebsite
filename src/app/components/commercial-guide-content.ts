@@ -1,13 +1,15 @@
-import { COMMERCIAL_ACS, ENDORSEMENTS_AC, PART_61 } from '../official-references';
+import { CFR_SECTION, COMMERCIAL_ACS, ENDORSEMENTS_AC, IACRA, PART_61 } from '../official-references';
+import { BOOKING_POLICIES } from '../booking-copy';
+import { examinerEmail } from '../site-metadata';
 import type { Block, ExperienceRow, Group, GuideSection, Item, Pathway, Reference } from './preparation-guide-model';
-import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING, TRAINING_LOG_GUIDANCE } from './preparation-shared';
+import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING, PREPARATION_PRIVACY, PREPARATION_SCOPE, TRAINING_LOG_GUIDANCE } from './preparation-shared';
 import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
 
 export const commercialTitle = 'Commercial Pilot — Airplane Preparation Guide';
-export const commercialIntro = 'This guide is designed to help you and your instructor verify that you have everything necessary for your commercial pilot practical test. You are encouraged to complete it in advance, either independently or with your instructor. Your progress is saved privately on your device and is not submitted to Ryan. If you have any questions regarding your preparation or eligibility, you are always welcome to reach out in advance.';
-export const commercialScope = 'This guide is a preparation aid, not a training syllabus or an official determination of eligibility. Your recommending instructor determines whether you are ready for the practical test against the applicable ACS.';
+export const commercialIntro = PREPARATION_PRIVACY;
+export const commercialScope = PREPARATION_SCOPE;
 export const commercialAcsLabel = 'Commercial Pilot for Airplane Category ACS (FAA-S-ACS-7B)';
-export const commercialContact = 'mailto:RyanGauthierDPE@gmail.com';
+export const commercialContact = examinerEmail();
 export const commercialServices = { asel: 'cp-initial-asel', amel: 'cp-initial-amel', additional: 'cp-added-class' };
 
 const checks = (...items: Item[]): Block => ({ kind: 'checks', items });
@@ -16,10 +18,10 @@ const links = (...values: Reference[]): Block => ({ kind: 'links', links: values
 const group = (title: string | undefined, ...blocks: Block[]): Group => ({ title, blocks });
 const when = (only: Pathway, title: string | undefined, ...blocks: Block[]): Group => ({ title, only: [only], blocks });
 const details = (title: string, ...blocks: Block[]): Block => ({ kind: 'supplement', title, blocks });
-const rule = (n: string): Reference => [`§ ${n}`, `https://www.ecfr.gov/current/title-14/section-${n}`];
+const rule = (n: string): Reference => [`§ ${n}`, CFR_SECTION(n)];
 const appendix = (letter: 'D' | 'I'): Reference => [`Part 141 Appendix ${letter}`, `https://www.ecfr.gov/current/title-14/chapter-I/subchapter-H/part-141/appendix-Appendix%20${letter}%20to%20Part%20141`];
 const contact: Reference = ['Contact Ryan', commercialContact];
-const policy: Reference = ['Published payment and appointment policies', '/faq#booking-policies'];
+const policy: Reference = ['Published payment and appointment policies', BOOKING_POLICIES];
 const arrival: Reference = ['Practical test meeting location and arrival instructions', '/preparation#meeting-location'];
 const acs: Reference = [commercialAcsLabel, COMMERCIAL_ACS];
 const ac: Reference = ['Current FAA AC 61-65', ENDORSEMENTS_AC];
@@ -139,7 +141,7 @@ export const commercialSections: GuideSection[] = [
       ['Medical qualification and limitations (if applicable)', 'Verify appropriate medical qualification for your actual role and operation, and comply with applicable medical and certificate limitations. Eligibility to take the test and eligibility to exercise commercial privileges are separate questions.'],
       ['IACRA application', 'Verify the correct certificate level, category, class and application basis, consistency with your documents, and all required signatures.'],
       ['Pilot logbook and training records', 'Make signed records supporting your application accessible. Review the applicable § 61.123 age (at least 18 for initial applicants) and English-language requirements.'],
-    ), links(['IACRA', 'https://iacra.faa.gov/'], rule('61.39'), rule('61.123'))),
+    ), links(['IACRA', IACRA], rule('61.39'), rule('61.123'))),
     when('cp-knowledge', 'Knowledge test (when required)', checks(
       ['FAA Airman Knowledge Test Report (if required)', 'Verify that the applicable commercial knowledge test was passed and that the report is valid under § 61.39. For an additional category, confirm applicability under § 61.63(b)(4) before scheduling.'],
     )),

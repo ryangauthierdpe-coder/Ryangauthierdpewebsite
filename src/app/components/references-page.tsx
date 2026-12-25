@@ -1,6 +1,6 @@
 import { PageHeading, readingWidth, ResourceLinks, textLink } from './site-ui';
 import { ExternalLink, AlertCircle } from 'lucide-react';
-import { ACS_DIRECTORY, COMMERCIAL_ACS, ENDORSEMENTS_AC, INSTRUMENT_ACS, PART_61, PRIVATE_ACS } from '../official-references';
+import { ACS_DIRECTORY, COMMERCIAL_ACS, ENDORSEMENTS_AC, FAA_DESIGNEE_LOCATOR, FAA_HANDBOOKS, IACRA, INSTRUMENT_ACS, PART_61, PRIVATE_ACS } from '../official-references';
 
 export function ReferencesPage() {
   return (
@@ -14,7 +14,7 @@ export function ReferencesPage() {
             <ul className="space-y-3">
               <li>
                 <a
-                  href="https://www.faa.gov/regulations_policies/handbooks_manuals/aviation"
+                  href={FAA_HANDBOOKS}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
@@ -47,7 +47,7 @@ export function ReferencesPage() {
               </li>
               <li>
                 <a
-                  href="https://iacra.faa.gov"
+                  href={IACRA}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
@@ -124,7 +124,7 @@ export function ReferencesPage() {
               </li>
               <li>
                 <a
-                  href="https://www.faa.gov/regulations_policies/handbooks_manuals/aviation"
+                  href={FAA_HANDBOOKS}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"
@@ -277,7 +277,7 @@ export function ReferencesPage() {
               </li>
               <li>
                 <a
-                  href="https://designee.faa.gov/designeeLocator"
+                  href={FAA_DESIGNEE_LOCATOR}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-emerald-600 hover:text-emerald-800 transition-colors"

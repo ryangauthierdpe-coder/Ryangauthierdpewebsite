@@ -17,11 +17,11 @@ import { commercialIntro, commercialScope } from './commercial-guide-content';
 import { commercialEdition, commercialExperiencePrefix, commercialMaintenanceRows, commercialPathway, CommercialPathwayControls, CommercialPracticalTestFee, commercialQuickCounts, CommercialQuickReview, commercialReviewKeys, commercialTags } from './commercial-preparation';
 import { Callout, focusOutline, GuideDisclosure, guidePanel, SectionCountMark } from './preparation-ui';
 import { ChatBox } from './chat-box';
+import { PREPARATION_PRIVACY, PREPARATION_SCOPE } from './preparation-shared';
 
 export type Guide = { rating: Rating; title: string; short: string; acs: string; acsLabel: string; sections: GuideSection[] };
-const privacy = 'Review each applicable requirement independently or with your instructor. Your progress is saved privately on this device and is not submitted to Ryan. If you have questions regarding your preparation or eligibility, you are welcome to reach out in advance.';
 const introDescription = 'Use this interactive guide to verify your eligibility, documentation, aircraft records, and planning materials before your practical test.';
-const optional = 'Preparation aid only. Review progress does not establish eligibility, certify airworthiness, or predict a practical test outcome.';
+const optional = `${PREPARATION_SCOPE} Review progress does not establish eligibility, certify airworthiness, or predict a practical test outcome.`;
 const navClass = `grid min-h-11 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-1.5 rounded px-2 py-1.5 text-sm font-medium ${focusOutline}`;
 const sectionAnchor = (guide: Guide, id: string) => `${guide.rating}-${id}`;
 const pathwayNote = (only: Pathway[]) => `Applies to: ${only.map(tag => pathwayLabels[tag]).join('; ')}.`;
@@ -318,7 +318,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_minmax(15rem,.62fr)] md:gap-6">
             <div>
               <h2 id="prep-dashboard" className="font-display text-2xl text-slate-950">Your Preparation</h2>
-              <p className="mt-1 max-w-prose text-sm leading-relaxed">{privacy}</p>
+              <p className="mt-1 max-w-prose text-sm leading-relaxed">{PREPARATION_PRIVACY}</p>
             </div>
             <div aria-live="polite" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-950">
               <div className="flex items-baseline justify-between gap-2"><span id="prep-progress-label" className="text-sm font-semibold">Review progress</span><span className="font-display text-2xl tabular-nums">{percent}%</span></div>
@@ -436,7 +436,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                 {isPrivate && <p>{optional}</p>}
                 {isPrivate && <><p>{reviewInstructions}</p><p>{reviewMeaning}</p></>}
                 {!isPrivate && <p>{scope}</p>}
-                <p data-long-intro>{isPrivate ? privacy : intro}</p>
+                <p data-long-intro>{isPrivate ? PREPARATION_PRIVACY : intro}</p>
               </header>
               {isPrivate && <div data-print-only data-long-intro hidden>{introduction.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div>}
               {guide.sections.map(section => {

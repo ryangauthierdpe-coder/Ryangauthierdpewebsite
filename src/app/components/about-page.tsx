@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router';
+import { EXAMINER_LOCATION, examinerEmail } from '../site-metadata';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { primaryLink, secondaryLink, siteWidth } from './site-ui';
 import headshotImage from '../../../assets/869c67142a44c408f4af5b566e66e752ffe63578.png';
@@ -183,13 +184,13 @@ export function AboutPage() {
           <p className="text-sm font-semibold tracking-wide text-emerald-200">Testing Locations &amp; Availability</p>
           <h2 id="about-schedule" className="mt-2 font-display text-[clamp(2rem,5vw,3.25rem)] leading-[1.1] tracking-[-.035em] text-[#fbf8f0]">Schedule Your Practical Test</h2>
           <div className="mt-4 max-w-2xl space-y-3 text-base leading-relaxed text-slate-100">
-            <p>My primary examining location is Westerly State Airport (KWST) in Westerly, Rhode Island. However, I am available to conduct practical tests at other locations by prior arrangement.</p>
+            <p>{EXAMINER_LOCATION}</p>
             <p>Applicants seeking practical tests or administrative certification services are encouraged to review my current availability or contact me directly to discuss their individual needs.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-3 md:flex-col">
           <AvailabilityLink className={lightButton} />
-          <a href="mailto:RyanGauthierDPE@gmail.com" className={outlineLightButton}>Contact Ryan</a>
+          <a href={examinerEmail()} className={outlineLightButton}>Contact Ryan</a>
         </div>
       </div>
     </section>

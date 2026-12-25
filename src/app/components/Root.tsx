@@ -4,7 +4,8 @@ import { ChatBox } from './chat-box';
 import { ArrowRight, CalendarCheck, ChevronDown, Menu, X } from 'lucide-react';
 import { PageLoading, primaryLink, siteWidth } from './site-ui';
 import { AnalyticsTracker } from './AnalyticsTracker';
-import { getPublicPage, SITE_NAME } from '../site-metadata';
+import { EXAMINER, examinerEmail, getPublicPage, SITE_NAME } from '../site-metadata';
+import { APPOINTMENT_LABELS } from '../booking-copy';
 
 const resourceLinks = [['FAQ','/faq'], ['FAA References','/references'], ['Debrief Digest','/debrief-digest']];
 const navLink = 'flex min-h-11 items-center gap-1 rounded-md px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-emerald-300';
@@ -118,15 +119,15 @@ export function Root() {
               </div>}
             </div>
             <Link className={navLink} to="/about" onClick={handleNavigation}>About</Link>
-            <Link className={`${primaryLink} ml-2`} to="/schedule" onClick={handleNavigation}>Check Availability <ArrowRight size={17} aria-hidden="true" /></Link>
+            <Link className={`${primaryLink} ml-2`} to="/schedule" onClick={handleNavigation}>{APPOINTMENT_LABELS.availability} <ArrowRight size={17} aria-hidden="true" /></Link>
           </div>
           <div className="flex shrink-0 gap-1 lg:hidden">
-            <Link className="grid size-11 place-items-center rounded-md bg-emerald-800 hover:bg-emerald-950" to="/schedule" onClick={handleNavigation} aria-label="Check Availability"><CalendarCheck size={21} aria-hidden="true" /></Link>
+            <Link className="grid size-11 place-items-center rounded-md bg-emerald-800 hover:bg-emerald-950" to="/schedule" onClick={handleNavigation} aria-label={APPOINTMENT_LABELS.availability}><CalendarCheck size={21} aria-hidden="true" /></Link>
             <button id="mobile-menu-trigger" type="button" aria-expanded={isMenuOpen} aria-controls="mobile-navigation" aria-label={isMenuOpen ? 'Close menu' : 'Open menu'} onClick={() => setIsMenuOpen(!isMenuOpen)} className="grid size-11 place-items-center rounded-md hover:bg-white/10">{isMenuOpen ? <X size={22} /> : <Menu size={22} />}</button>
           </div>
         </div>
         {isMenuOpen && <div id="mobile-navigation" className={`${siteWidth} max-h-[calc(100dvh-4rem)] space-y-1 overflow-y-auto border-t border-white/15 py-3 lg:hidden`}>
-          {[['Services','/#services-section'], ['Preparation','/preparation'], ...resourceLinks, ['About','/about'], ['Check Availability','/schedule']].map(([label,path]) => <Link to={path} key={path} onClick={handleNavigation} className={`${navLink} w-full`}>{label}</Link>)}
+          {[['Services','/#services-section'], ['Preparation','/preparation'], ...resourceLinks, ['About','/about'], [APPOINTMENT_LABELS.availability,'/schedule']].map(([label,path]) => <Link to={path} key={path} onClick={handleNavigation} className={`${navLink} w-full`}>{label}</Link>)}
         </div>}
       </nav>
 
@@ -146,9 +147,9 @@ export function Root() {
 
       <footer className="border-t border-white/10 bg-[#0f2034] text-slate-200">
         <div className={`${siteWidth} grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]`}>
-          <div><p className="font-display text-xl text-white">Ryan Gauthier, DPE</p><p className="mt-3 text-sm leading-relaxed">FAA Designated Pilot Examiner · Boston FSDO: EA-61<br />58 Airport Road, Westerly, RI 02891</p><p className="mt-2 text-sm leading-relaxed">Based at Westerly State Airport (WST).</p></div>
-          <div><p className="font-semibold text-white">Contact</p><a href="tel:+18609123283" className="flex min-h-11 items-center text-sm underline">860-912-3283</a><a href="mailto:RyanGauthierDPE@gmail.com" className="flex min-h-11 items-center break-all text-sm underline">RyanGauthierDPE@gmail.com</a></div>
-          <nav aria-label="Footer navigation"><p className="font-semibold text-white">Plan your appointment</p><div className="grid grid-cols-2 gap-x-3">{[['Schedule','/schedule'],['Services','/#services-section'],['Preparation','/preparation'],...resourceLinks].map(([label,path]) => <Link to={path} onClick={handleNavigation} key={path} className="flex min-h-11 items-center text-sm underline">{label}</Link>)}</div></nav>
+          <div><p className="font-display text-xl text-white">{SITE_NAME}</p><p className="mt-3 text-sm leading-relaxed">FAA Designated Pilot Examiner · {EXAMINER.fsdo}<br />Office: {EXAMINER.officeAddress}</p><Link to="/preparation#meeting-location" onClick={handleNavigation} className="inline-flex min-h-11 items-center text-sm underline">Practical test meeting location</Link></div>
+          <div><p className="font-semibold text-white">Contact</p><a href={EXAMINER.phoneHref} className="flex min-h-11 items-center text-sm underline">{EXAMINER.phone}</a><a href={examinerEmail()} className="flex min-h-11 items-center break-all text-sm underline">{EXAMINER.email}</a></div>
+          <nav aria-label="Footer navigation"><p className="font-semibold text-white">Plan your appointment</p><div className="grid grid-cols-2 gap-x-3">{[[APPOINTMENT_LABELS.availability,'/schedule'],['Services','/#services-section'],['Preparation','/preparation'],...resourceLinks].map(([label,path]) => <Link to={path} onClick={handleNavigation} key={path} className="flex min-h-11 items-center text-sm underline">{label}</Link>)}</div></nav>
         </div>
         <p className={`${siteWidth} border-t border-white/15 py-4 text-sm text-slate-300`}>© 2026 Ryan Gauthier, DPE. All rights reserved.</p>
       </footer>

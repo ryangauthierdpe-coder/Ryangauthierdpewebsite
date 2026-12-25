@@ -2,13 +2,14 @@ import { useEffect } from 'react';
 import { ArrowRight, Bookmark, ClipboardCheck, MapPin } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { COMMERCIAL_ACS, INSTRUMENT_ACS, PRIVATE_ACS } from '../official-references';
-import { EXAMINER_LOCATION } from '../site-metadata';
+import { EXAMINER, examinerEmail, EXAMINER_LOCATION } from '../site-metadata';
+import { APPOINTMENT_LABELS, BOOKING_POLICIES } from '../booking-copy';
 import airportMap from '../../../assets/3d0596824d53551a76219554a0024979bae2da40.png';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { guideSections, privatePilotTitle } from './private-pilot-guide-content';
 import { PreparationWorkspace, type Guide } from './preparation-workspace';
 import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
-import { INITIAL_PRIVATE_DURATION, PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
+import { INITIAL_PRIVATE_DURATION, PRACTICAL_TEST_FLIGHT_PLANNING, PREPARATION_INTAKE, PREPARATION_PRIVACY } from './preparation-shared';
 import { instrumentAcsLabel, instrumentSections, instrumentTitle } from './instrument-guide-content';
 import { commercialAcsLabel, commercialSections, commercialTitle } from './commercial-guide-content';
 
@@ -30,7 +31,7 @@ export function InstrumentPreparationPage() { return <PreparationWorkspace key="
 export function CommercialPreparationPage() { return <PreparationWorkspace key="commercial" guide={commercial} />; }
 
 const briefing = [
-  ['After confirmation', 'Reserve your aircraft, review the assigned briefing, and confirm the date, time and meeting location. An appointment request is not a confirmation.'],
+  [APPOINTMENT_LABELS.confirmed, 'After you receive written confirmation, reserve your aircraft and verify the date, time, and meeting location. Review the assigned briefing when you receive it.'],
   ['About 7 days before', 'Aim to complete the applicable IACRA application and have your recommending instructor review and sign it as required.'],
   ['Before test day', 'Review your applicable endorsements, the aircraft’s signed maintenance records, weather and aircraft availability. Update calculations for the actual conditions.'],
 ];
@@ -50,7 +51,7 @@ export function PreparationCenter() {
       <div className={`${siteWidth} py-10 sm:py-16`}>
         <p className="text-sm font-semibold tracking-widest text-emerald-200">CHECKRIDE RESOURCES</p>
         <h1 className="mt-2 font-display text-4xl tracking-tight sm:text-6xl">Preparation Center</h1>
-        <p className="mt-4 max-w-2xl text-lg leading-relaxed text-slate-200">Choose your certificate or rating, review the requirements with your instructor, and use the checklist at your own pace. No account or advance document submission is required.</p>
+        <p className="mt-4 max-w-2xl text-lg leading-relaxed text-slate-200">{PREPARATION_PRIVACY}</p>
       </div>
     </header>
     <div className={`${siteWidth} space-y-9 py-7 sm:py-10`}>
@@ -69,7 +70,7 @@ export function PreparationCenter() {
         <section id="preparation-timeline" className="scroll-mt-24 rounded-lg border border-stone-300 bg-white p-5 sm:p-6">
           <h2 className="flex items-center gap-2 font-display text-2xl text-slate-950"><ClipboardCheck size={22} aria-hidden="true" className="text-emerald-800" /> Shared preparation timeline</h2>
           <ol className="mt-3 divide-y divide-stone-200">{briefing.map(([when, what]) => <li key={when} className="py-3 text-sm"><strong className="block text-emerald-950">{when}</strong><p className="mt-1 leading-relaxed">{what}</p></li>)}</ol>
-          <Link className={secondaryLink} to="/schedule">Check Availability</Link>
+          <Link className={secondaryLink} to="/schedule">{APPOINTMENT_LABELS.availability}</Link>
         </section>
         <section aria-labelledby="resources-heading" className="rounded-lg border border-stone-300 bg-white p-5 sm:p-6">
           <h2 id="resources-heading" className="flex items-center gap-2 font-display text-2xl text-slate-950"><Bookmark size={21} aria-hidden="true" className="text-emerald-800" /> Before test day</h2>
@@ -78,7 +79,8 @@ export function PreparationCenter() {
             ['flight-planning', 'Flight planning', PRACTICAL_TEST_FLIGHT_PLANNING],
             ['day-of-test', 'What to expect', `${INITIAL_PRIVATE_DURATION} Arrive about 15 minutes early unless instructed otherwise.`],
           ].map(([id, title, desc]) => <div key={id} id={id} className="mt-3 scroll-mt-24 border-t border-stone-200 pt-3 text-sm"><h3 className="font-semibold text-slate-950">{title}</h3><p className="mt-1 leading-relaxed">{desc}</p></div>)}
-          <div className="mt-2 flex flex-wrap gap-x-4"><Link to="/faq#booking-policies" className={textLink}>Payment & booking policies</Link><Link to="/references" className={textLink}>FAA references</Link><Link to="/debrief-digest" className={textLink}>Debrief Digest</Link></div>
+          <p className="mt-3 border-t border-stone-200 pt-3 text-sm leading-relaxed">{PREPARATION_INTAKE}</p>
+          <div className="mt-2 flex flex-wrap gap-x-4"><Link to={BOOKING_POLICIES} className={textLink}>Payment & booking policies</Link><Link to="/references" className={textLink}>FAA references</Link><Link to="/debrief-digest" className={textLink}>Debrief Digest</Link></div>
         </section>
       </div>
       <section id="meeting-location" className="scroll-mt-24 rounded-lg border border-stone-300 bg-white p-5 sm:p-6">
@@ -86,10 +88,10 @@ export function PreparationCenter() {
         <p className="mt-2 text-sm">{EXAMINER_LOCATION} Follow your individual appointment briefing if it specifies a different location.</p>
         <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
           <div className="space-y-3 text-sm leading-relaxed">
-            <p><strong>Practical test meeting location:</strong><br /> Main Terminal Building, Westerly State Airport (WST)<br />56 Airport Road, Westerly, RI 02891</p>
-            <p><strong>Office address:</strong> 58 Airport Road, Westerly, RI 02891. This is distinct from the terminal meeting location.</p>
+            <p><strong>Practical test meeting location at WST:</strong><br />{EXAMINER.testTerminal}, {EXAMINER.base}<br />{EXAMINER.testAddress}</p>
+            <p><strong>Office address:</strong> {EXAMINER.officeAddress}. This is distinct from the terminal meeting location.</p>
             <p>At WST, transient aircraft parking is on the ramp in front of the terminal in spaces marked “T.” Enter through the door on the left marked “General Aviation”; the conference room is inside.</p>
-            <a href="mailto:RyanGauthierDPE@gmail.com" className={primaryLink}>Contact Ryan with questions</a>
+            <a href={examinerEmail()} className={primaryLink}>Contact Ryan with questions</a>
           </div>
           <figure>
             <ImageWithFallback src={airportMap} alt="Westerly State Airport transient parking and terminal entrance" loading="lazy" className="w-full rounded-md border border-stone-200" />

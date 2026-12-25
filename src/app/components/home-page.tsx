@@ -9,13 +9,16 @@ import { secondaryLink, siteWidth, textLink } from './site-ui';
 import { BAE_SERVICES } from '../supabase/functions/server/bae-services';
 import { SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
 import { RETEST_POLICY } from '../retest-policy';
+import { APPOINTMENT_LABELS, BOOKING_POLICIES, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, WAIT_FOR_CONFIRMATION } from '../booking-copy';
+import { EXAMINER, EXAMINER_LOCATION } from '../site-metadata';
+import { FAA_DESIGNEE_LOCATOR } from '../official-references';
 import heroImage from '../../../assets/dpe-runway-hero.webp';
 import examinerImage from '../../../assets/dpe-examiner.webp';
 import logo from '../../../assets/dpe-winged-emblem.webp';
 
 const steps = [
   { title: 'Choose your service', description: 'Compare practical tests and administrative services, including fees and appointment options.', icon: Plane, href: '/#services-section' },
-  { title: 'Request an appointment', description: 'See live availability and send a request. Wait for written confirmation before making plans.', icon: CalendarCheck, href: '/schedule' },
+  { title: APPOINTMENT_LABELS.request, description: WAIT_FOR_CONFIRMATION, icon: CalendarCheck, href: '/schedule' },
   { title: 'Prepare for your test', description: 'Use the preparation timeline, rating checklists, and FAA resources to plan your checkride.', icon: ClipboardCheck, href: '/preparation' },
 ];
 const adminNotes: Record<string, string[]> = {
@@ -49,7 +52,6 @@ const adminNotes: Record<string, string[]> = {
     "Removal of the “Night Flying Prohibited” limitation from an FAA pilot certificate under 14 CFR § 61.110 after the pilot documents completion of the applicable night flight training."
   ]
 };
-const cancellationGrounds = ["Missing or incomplete training documentation", "Training requirements not satisfied", "Pre-existing aircraft airworthiness discrepancies", "Experience requirements not met", "Eligibility requirements not met"];
 const currency = (fee: number) => `$${fee.toLocaleString('en-US')}`;
 const shortName = (name: string) => name.replace(/^(Private Pilot|Commercial Pilot|Instrument Rating) - /, '');
 const practicalReferences: Record<string, string> = {
@@ -73,12 +75,12 @@ export function HomePage() {
           <ImageWithFallback src={logo} alt="Ryan Gauthier DPE winged emblem" width="536" height="173" className="mb-5 h-auto w-36 drop-shadow-[0_5px_13px_rgba(0,0,0,.48)] sm:mb-6 sm:w-44 lg:w-48" />
           <h1 id="hero-name" className="font-display text-[clamp(2.1rem,7.7vw,4.75rem)] leading-[1.08] tracking-[-.055em] text-[#fbf8f0]">Ryan Gauthier</h1>
           <p className="mt-3 text-lg font-medium leading-snug text-white sm:text-2xl">FAA Designated Pilot Examiner</p>
-          <p className="mt-2 text-sm font-semibold tracking-wide text-emerald-200">Boston FSDO · EA-61</p>
+          <p className="mt-2 text-sm font-semibold tracking-wide text-emerald-200">{EXAMINER.fsdo}</p>
           <div className="mt-6 flex flex-wrap gap-2.5 md:mt-8">
-            <Link to="/schedule" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#fbf8f0] px-4 py-2.5 text-sm font-semibold text-[#0b192b] hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200">Check Availability <ArrowRight aria-hidden="true" size={18} /></Link>
+            <Link to="/schedule" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#fbf8f0] px-4 py-2.5 text-sm font-semibold text-[#0b192b] hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200">{APPOINTMENT_LABELS.availability} <ArrowRight aria-hidden="true" size={18} /></Link>
             <Link to="/preparation" className="inline-flex min-h-11 items-center justify-center rounded-md border border-slate-400 bg-[#0b192b]/65 px-4 py-2.5 text-sm font-semibold text-white hover:border-white hover:bg-[#0b192b] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200">Prepare for Your Checkride</Link>
           </div>
-          <p className="mt-5 max-w-[37rem] text-sm leading-relaxed text-slate-200 md:mt-6">Based at Westerly State Airport (WST).</p>
+          <p className="mt-5 max-w-[37rem] text-sm leading-relaxed text-slate-200 md:mt-6">{EXAMINER_LOCATION}</p>
         </div>
       </div>
     </section>
@@ -96,7 +98,7 @@ export function HomePage() {
         </article>)}</div>
         <div className="grid gap-3 md:grid-cols-2">
           <details className="rounded-lg border border-stone-200 bg-white px-5"><summary className="min-h-12 cursor-pointer py-3 font-semibold">Retest fees and continuations</summary><ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">{RETEST_POLICY.map(rule => <li key={rule}>{rule}</li>)}</ul><div className="flex flex-wrap gap-x-4 pb-2">{SERVICE_GROUPS[3].items.map(service => <Link key={service.id} to={`/schedule?service=${service.id}`} className={textLink}>{service.name}</Link>)}</div></details>
-          <details className="rounded-lg border border-stone-200 bg-white px-5"><summary className="min-h-12 cursor-pointer py-3 font-semibold">Cancellation and payment policies</summary><div className="space-y-2 pb-5 text-sm text-slate-700"><p>A $200 cancellation fee applies when a practical test must be cancelled for the reasons listed in the policy.</p><ul className="list-disc pl-5">{cancellationGrounds.map(reason=><li key={reason}>{reason}</li>)}</ul><Link to="/faq#booking-policies" className={textLink}>Read the complete policies</Link></div></details>
+          <details className="rounded-lg border border-stone-200 bg-white px-5"><summary className="min-h-12 cursor-pointer py-3 font-semibold">Cancellation and payment policies</summary><div className="space-y-2 pb-5 text-sm text-slate-700"><p>{CANCELLATION_FEE_NOTICE}</p><ul className="list-disc pl-5">{CANCELLATION_REASONS.map(reason=><li key={reason}>{reason}</li>)}</ul><Link to={BOOKING_POLICIES} className={textLink}>Read the complete policies</Link></div></details>
         </div>
         <div><h2 className="font-display text-3xl">Administrative services</h2><p className="mt-3 max-w-2xl text-slate-700">Remote Technology is available only for eligible services, subject to applicable FAA requirements and IACRA processing.</p></div>
         <div className="divide-y divide-stone-200 overflow-hidden rounded-lg border border-stone-200 bg-white">
@@ -119,12 +121,12 @@ export function HomePage() {
                 {bae?.note && <p>{bae.note}</p>}
               </div>
               {checklist && <AdminServiceChecklist checklist={checklist} fee={fee} serviceId={service.id} />}
-              <div className="flex flex-wrap gap-3">{!checklist && <Link className={secondaryLink} to={`/schedule?service=${service.id}`}>Check availability</Link>}<button type="button" onClick={() => setContactSubject(`${service.name} Inquiry`)} className={textLink}>Contact Ryan</button></div>
+              <div className="flex flex-wrap gap-3">{!checklist && <Link className={secondaryLink} to={`/schedule?service=${service.id}`}>{APPOINTMENT_LABELS.availability}</Link>}<button type="button" onClick={() => setContactSubject(`${service.name} Inquiry`)} className={textLink}>Contact Ryan</button></div>
             </div>
           </details>;
           })}
         </div>
-        <p className="text-sm text-slate-700">Need a service not listed? <a className={textLink} href="https://designee.faa.gov/designeeLocator">Find an examiner in the FAA Designee Locator</a>.</p>
+        <p className="text-sm text-slate-700">Need a service not listed? <a className={textLink} href={FAA_DESIGNEE_LOCATOR}>Find an examiner in the FAA Designee Locator</a>.</p>
       </div>
     </section>
     <section className={`${siteWidth} py-12 sm:py-16`}>

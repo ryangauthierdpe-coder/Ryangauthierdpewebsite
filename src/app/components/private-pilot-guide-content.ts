@@ -1,5 +1,5 @@
-import { PRIVATE_ACS } from '../official-references';
-import { EXAMINER_LOADING_DETAILS, FOREIGN_CHECKLIST, FOREIGN_DOCUMENTS, INITIAL_PRIVATE_DURATION, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION, TRAINING_LOG_GUIDANCE, USAS_GUIDANCE, USAS_PORTAL } from './preparation-shared';
+import { CFR_SECTION, FAA_AIM, FAA_HANDBOOKS, IACRA, PRIVATE_ACS, USAS_FAQ } from '../official-references';
+import { EXAMINER_LOADING_DETAILS, FOREIGN_CHECKLIST, FOREIGN_DOCUMENTS, INITIAL_PRIVATE_DURATION, PREPARATION_INTAKE, PREPARATION_SCOPE, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION, TRAINING_LOG_GUIDANCE, USAS_GUIDANCE, USAS_PORTAL } from './preparation-shared';
 import type { Aircraft, Block, ExperienceRow, Group, GuideSection, Item, MaintenanceRow, Pathway, Reference } from './preparation-guide-model';
 import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
 
@@ -14,14 +14,14 @@ const callout = (value: string): Block => ({ kind: 'callout', text: value });
 const group = (title: string | undefined, ...blocks: Block[]): Group => ({ title, blocks });
 const conditional = (only: Pathway[], title: string, ...blocks: Block[]): Group => ({ title, only, blocks });
 const refs = (...links: Reference[]): Block => ({ kind: 'links', links });
-const cfr = (section: string, label = `§ ${section}`): Reference => [label, `https://www.ecfr.gov/current/title-14/section-${section}`];
+const cfr = (section: string, label = `§ ${section}`): Reference => [label, CFR_SECTION(section)];
 const rules = (...sections: string[]): Reference[] => sections.map(section => cfr(section));
 const acs: Reference = ['Private Pilot for Airplane Category ACS (FAA-S-ACS-6C)', PRIVATE_ACS];
 const ac: Reference = ['FAA AC 61-65K — Certification: Pilots and Flight and Ground Instructors', endorsementPdf];
-const iacra: Reference = ['IACRA', 'https://iacra.faa.gov/'];
-const usas: Reference = ['U.S. Agent for Service FAQ', 'https://usas.faa.gov/faq'];
-const aim: Reference = ['FAA Aeronautical Information Manual (AIM)', 'https://www.faa.gov/air_traffic/publications/'];
-const handbooks: Reference = ['FAA Aviation Handbooks and Manuals', 'https://www.faa.gov/regulations_policies/handbooks_manuals/aviation'];
+const iacra: Reference = ['IACRA', IACRA];
+const usas: Reference = ['U.S. Agent for Service FAQ', USAS_FAQ];
+const aim: Reference = ['FAA Aeronautical Information Manual (AIM)', FAA_AIM];
+const handbooks: Reference = ['FAA Aviation Handbooks and Manuals', FAA_HANDBOOKS];
 const weather: Reference = ['FAA Aviation Weather Handbook', 'https://www.faa.gov/regulationspolicies/handbooksmanuals/aviation/faa-h-8083-28-aviation-weather-handbook'];
 const digest: Reference = ['Debrief Digest', '/debrief-digest'];
 
@@ -30,8 +30,8 @@ export const guidePurpose = 'Use this guide to arrive eligible, organized, prope
 export const reviewInstructions = 'Check each item once you have reviewed it and addressed any applicable requirements. Items identified as ‘if applicable’ should be reviewed to determine whether they pertain to your practical test.';
 export const reviewMeaning = 'A checked item records your review, not an official determination of regulatory compliance or eligibility.';
 export const introduction = [
-  `${guidePurpose} It is not a flight training syllabus, ground school curriculum, mock oral examination, or substitute for the ACS. Your recommending instructor should evaluate your knowledge, skills and practical test proficiency before issuing the applicable recommendation and endorsements.`,
-  'You do not need to submit your completed checklist, logbook, endorsements, aircraft maintenance records or flight planning to me in advance. IACRA is the separate FAA certification application. If you or your instructor have questions about your eligibility or preparation, feel free to contact me before your practical test.',
+  `${guidePurpose} ${PREPARATION_SCOPE} Your recommending instructor should evaluate your knowledge, skills and practical test proficiency before issuing the applicable recommendation and endorsements.`,
+  PREPARATION_INTAKE,
   'Not every item applies to every applicant. Requirements differ for initial certification, additional category/class ratings, approved Part 141 courses, retests and continuations. Use the current FAA regulations and applicable Airman Certification Standards (ACS) with this guide.',
 ];
 

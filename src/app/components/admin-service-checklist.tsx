@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { Link } from 'react-router';
+import { examinerEmail } from '../site-metadata';
 import type { AdminChecklist } from './admin-checklist-content';
 import { primaryLink, secondaryLink, textLink } from './site-ui';
 
@@ -100,7 +101,7 @@ export function AdminServiceChecklist({ checklist, fee, serviceId }: { checklist
       </div>
       <div className="checklist-callout space-y-2 rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 px-4 py-3 text-emerald-950">
         <p className="font-semibold">Preliminary review is required</p>
-        <p>Additional documents may be requested depending on your circumstances. <a className="font-semibold underline underline-offset-4" href="mailto:RyanGauthierDPE@gmail.com?subject=Secure%20document%20review%20instructions">Contact Ryan for secure document-sharing instructions</a> before sending copies of your records. Do not send passwords, passport numbers, military ID copies, or other sensitive information through the website. Sign into IACRA yourself and never share your credentials.</p>
+        <p>Additional documents may be requested depending on your circumstances. <a className="font-semibold underline underline-offset-4" href={examinerEmail('Secure document review instructions')}>Contact Ryan for secure document-sharing instructions</a> before sending copies of your records. Do not send passwords, passport numbers, military ID copies, or other sensitive information through the website. Sign into IACRA yourself and never share your credentials.</p>
       </div>
       <ol className="checklist-steps list-decimal divide-y divide-stone-200 pl-6 marker:font-bold marker:text-emerald-800">
         {checklist.steps.map(step => <li key={step.title} className="space-y-3 py-4 pl-1.5 first:pt-0 last:pb-0">

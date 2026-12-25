@@ -1,4 +1,5 @@
-import { ADMINISTRATIVE_FEES, BAE_SERVICES } from './bae-services.ts';
+// The browser uses the Edge Function's current service catalog.
+export { SERVICE_GROUPS, getService, isAdministrative } from '../../../../../supabase/functions/server/scheduling.ts';
 
 export const ZONE = 'America/New_York';
 const clock = new Intl.DateTimeFormat('en-CA', {
@@ -6,38 +7,6 @@ const clock = new Intl.DateTimeFormat('en-CA', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 
-export const SERVICE_GROUPS = [
-  { label: 'Private Pilot Certificate', items: [
-    { id: 'pp-initial-asel', name: 'Private Pilot - Airplane Single Engine Land (ASEL)', fee: 950, hours: 6 },
-    { id: 'pp-initial-amel', name: 'Private Pilot - Airplane Multiengine Land (AMEL)', fee: 1000, hours: 6 },
-    { id: 'pp-added-class', name: 'Private Pilot - Added Category or Class Rating', fee: 850, hours: 4 },
-  ] },
-  { label: 'Instrument Rating', items: [
-    { id: 'ir-airplane', name: 'Instrument Rating - Airplane', fee: 950, hours: 6 },
-  ] },
-  { label: 'Commercial Pilot Certificate', items: [
-    { id: 'cp-initial-asel', name: 'Commercial Pilot - Airplane Single Engine Land (ASEL)', fee: 1000, hours: 6 },
-    { id: 'cp-initial-amel', name: 'Commercial Pilot - Airplane Multiengine Land (AMEL)', fee: 1100, hours: 6 },
-    { id: 'cp-added-class', name: 'Commercial Pilot - Added Category or Class Rating', fee: 850, hours: 4 },
-  ] },
-  { label: 'Retests and Continuations', items: [
-    { id: 'retest-flight-only', name: 'Retest - Flight Portion Only' },
-    { id: 'retest-ground-flight', name: 'Retest - Ground and Flight Portion' },
-    { id: 'continuation', name: 'Continuation After Discontinuance' },
-  ] },
-  { label: 'Administrative Functions', items: [
-    { id: 'foreign', name: 'Foreign Pilot', fee: ADMINISTRATIVE_FEES.foreign, hours: 1 },
-    { id: 'military', name: 'Military Competency', fee: ADMINISTRATIVE_FEES.military, hours: 1, remote: true },
-    { id: 'cfi-renewal', name: 'Flight Instructor Recent Experience / Renewal', fee: ADMINISTRATIVE_FEES['cfi-renewal'], hours: 1, remote: true },
-    { id: 'ground-instructor', name: 'Ground Instructor', fee: ADMINISTRATIVE_FEES['ground-instructor'], hours: 1, remote: true },
-    ...BAE_SERVICES.map(({ id, name, fee }) => ({ id, name, fee, hours: 1, remote: id === 'soe' })),
-  ] },
-] satisfies { label: string; items: Service[] }[];
-
-interface Service { id: string; name: string; fee?: number; hours?: number; remote?: boolean }
-export const getService = (id: unknown): Service | undefined =>
-  SERVICE_GROUPS.reduce<Service[]>((all, group) => [...all, ...group.items], []).find(service => service.id === id);
-export const isAdministrative = (id: string) => SERVICE_GROUPS[4].items.some(service => service.id === id);
 export const FOLLOW_UP_TIME = 'Time to be arranged';
 
 export interface BusyRange { start: string; end: string; id?: string }

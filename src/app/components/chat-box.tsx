@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MessageCircle, X, Send } from 'lucide-react';
 import { sendWebsiteMessage } from '../utils/send-website-message';
 import { secondaryLink } from './site-ui';
+import { EXAMINER } from '../site-metadata';
 
 export function ChatBox({ inline = false }: { inline?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -149,7 +150,7 @@ export function ChatBox({ inline = false }: { inline?: boolean }) {
 
             {submitStatus === 'error' && (
               <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-md text-sm">
-                Failed to send message. Please try again or email directly at RyanGauthierDPE@gmail.com
+                Failed to send message. Please try again or email directly at {EXAMINER.email}
               </div>
             )}
 

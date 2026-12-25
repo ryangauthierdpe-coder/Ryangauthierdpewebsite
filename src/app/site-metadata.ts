@@ -1,6 +1,23 @@
 export const SITE_URL = 'https://dperyan.com/';
 export const SITE_NAME = 'Ryan Gauthier, DPE';
-export const EXAMINER_LOCATION = 'Based at Westerly State Airport (WST). Available for practical tests at other locations by arrangement.';
+export const EXAMINER = {
+  name: 'Ryan Gauthier',
+  fsdo: 'Boston FSDO · EA-61',
+  email: 'RyanGauthierDPE@gmail.com',
+  phone: '860-912-3283',
+  phoneHref: 'tel:+18609123283',
+  base: 'Westerly State Airport (WST)',
+  officeAddress: '58 Airport Road, Westerly, RI 02891',
+  testTerminal: 'Main Terminal Building',
+  testAddress: '56 Airport Road, Westerly, RI 02891',
+  flightPlanning: {
+    weightLbs: 225,
+    equipment: 'Headset only',
+    baggage: 'No additional baggage is anticipated.',
+  },
+} as const;
+export const examinerEmail = (subject?: string) => `mailto:${EXAMINER.email}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`;
+export const EXAMINER_LOCATION = `Based at ${EXAMINER.base}. Available for practical tests at other locations by arrangement.`;
 
 const publicPages = {
   '/': {

@@ -3,7 +3,9 @@ import { isValidElement, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ENDORSEMENTS_AC } from '../official-references';
 import { RETEST_POLICY } from '../retest-policy';
-import { PRACTICAL_TEST_FLIGHT_PLANNING, PRACTICAL_TEST_PAYMENT, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION } from './preparation-shared';
+import { APPOINTMENT_LABELS, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, CONFIRMATION_FOLLOW_UP_HOURS, PRACTICAL_TEST_PAYMENT, WAIT_FOR_CONFIRMATION, WEATHER_RESCHEDULING } from '../booking-copy';
+import { examinerEmail } from '../site-metadata';
+import { PRACTICAL_TEST_FLIGHT_PLANNING, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION } from './preparation-shared';
 import { HelpCircle, ChevronDown, BookOpen, ChevronRight, AlertCircle } from 'lucide-react';
 
 interface FAQItem {
@@ -324,13 +326,9 @@ export function FAQPage() {
         {
           question: "What is the test cancellation fee?",
           answer: [
-            "A $200 cancellation fee will apply if a scheduled practical test must be cancelled due to any of the following:",
+            CANCELLATION_FEE_NOTICE,
             "",
-            "• Missing or incomplete training documentation",
-            "• Training requirements not satisfied",
-            "• Pre-existing aircraft airworthiness discrepancies",
-            "• Experience requirements not met",
-            "• Eligibility requirements not met",
+            ...CANCELLATION_REASONS.map(reason => `• ${reason}`),
             "",
             "Applicants are strongly encouraged to verify that all documentation, endorsements, experience, and aircraft requirements are complete prior to the scheduled test date.",
             "",
@@ -351,9 +349,9 @@ export function FAQPage() {
           answer: "",
           customContent: (
             <div className="space-y-3">
-              <p className="text-gray-800 leading-relaxed">1. Review Ryan's schedule and choose a suitable date.</p>
-              <p className="text-gray-800 leading-relaxed">2. Select an available date/time and complete the booking form.</p>
-              <p className="text-gray-800 leading-relaxed">3. Watch for a confirmation email; if not received within 24 hours, email Ryan to confirm.</p>
+              <p className="text-gray-800 leading-relaxed">1. <Link className={textLink} to="/schedule">{APPOINTMENT_LABELS.availability}</Link> for the service you need.</p>
+              <p className="text-gray-800 leading-relaxed">2. Select a date and time (or a preferred date for a retest or continuation), then submit an appointment request.</p>
+              <p className="text-gray-800 leading-relaxed">3. Watch for written confirmation. Unless a current response notice says otherwise, <a className="underline" href={examinerEmail()}>email Ryan</a> if you haven’t received confirmation within {CONFIRMATION_FOLLOW_UP_HOURS} hours.</p>
               
               <div className="bg-amber-50 border-l-4 border-amber-500 rounded p-3 my-3">
                 <div className="flex items-start gap-2">
@@ -361,20 +359,19 @@ export function FAQPage() {
                   <div>
                     <p className="text-sm font-bold text-amber-900 mb-1">⚠️ IMPORTANT</p>
                     <p className="text-sm text-amber-900 font-semibold leading-relaxed">
-                      There are several scheduling factors to consider before final confirmation is provided. Please do not make any travel or logistical arrangements until you have received written confirmation via email that your practical test has been officially scheduled.
+                      {WAIT_FOR_CONFIRMATION}
                     </p>
                   </div>
                 </div>
               </div>
 
-              <p className="text-gray-800 leading-relaxed">4. About two weeks before your exam, Ryan will send a Practical Test Briefing with a scenario to prepare.</p>
-              <p className="text-gray-800 leading-relaxed">5. Review the preparation information to ensure you're fully prepared.</p>
+              <p className="text-gray-800 leading-relaxed">4. For a practical test, review your individual briefing and the <Link className={textLink} to="/preparation">Preparation Center</Link>.</p>
             </div>
           )
         },
         {
           question: "What happens if I need to cancel the night before or the morning of due to weather below my personal minimums?",
-          answer: "Rescheduling due to adverse weather incurs no fee. Please notify me as soon as possible if the forecast indicates weather will be below your personal minimums, and I will make every effort to promptly secure an alternate date."
+          answer: WEATHER_RESCHEDULING
         },
         {
           question: "What is the purpose of the practical test?",
@@ -839,7 +836,7 @@ export function FAQPage() {
         },
         {
           question: "Is there an additional fee for a discontinuance?",
-          answer: "No, if resumed within 60 days. If more than 60 days elapse and a full retest is required, the full examination fee applies."
+          answer: "Ask Ryan to confirm any fee for your specific continuation before you make arrangements. The 60-day test-credit window does not by itself establish the fee."
         }
       ]
     },

@@ -1,26 +1,28 @@
-import { ENDORSEMENTS_AC, INSTRUMENT_ACS, PART_61 } from '../official-references';
+import { CFR_SECTION, ENDORSEMENTS_AC, IACRA, INSTRUMENT_ACS, PART_61 } from '../official-references';
+import { BOOKING_POLICIES } from '../booking-copy';
+import { examinerEmail } from '../site-metadata';
 import type { Block, ExperienceRow, Group, GuideSection, Item, Pathway, Reference } from './preparation-guide-model';
-import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING, TRAINING_LOG_GUIDANCE } from './preparation-shared';
+import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING, PREPARATION_PRIVACY, PREPARATION_SCOPE, TRAINING_LOG_GUIDANCE } from './preparation-shared';
 import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
 
 export const instrumentTitle = 'Instrument Rating — Airplane Preparation Guide';
-export const instrumentIntro = 'This guide is designed to help you and your instructor verify that you have everything necessary for your instrument rating practical test. You are encouraged to complete it in advance, either independently or with your instructor. Your progress is saved privately on your device and is not submitted to Ryan. If you have any questions regarding your preparation or eligibility, you are always welcome to reach out in advance.';
-export const instrumentScope = 'This guide is a preparation aid, not a training syllabus or an official determination of eligibility. Your recommending instructor determines whether you are ready for the practical test against the applicable ACS.';
+export const instrumentIntro = PREPARATION_PRIVACY;
+export const instrumentScope = PREPARATION_SCOPE;
 export const instrumentAcsLabel = 'Instrument Rating – Airplane ACS (FAA-S-ACS-8C)';
 export const instrumentServiceId = 'ir-airplane';
-export const instrumentContact = 'mailto:RyanGauthierDPE@gmail.com';
+export const instrumentContact = examinerEmail();
 const checks = (...items: Item[]): Block => ({ kind: 'checks', items });
 const text = (value: string): Block => ({ kind: 'text', text: value });
 const links = (...values: Reference[]): Block => ({ kind: 'links', links: values });
 const group = (title: string | undefined, ...blocks: Block[]): Group => ({ title, blocks });
 const when = (only: Pathway, title: string | undefined, ...blocks: Block[]): Group => ({ title, only: [only], blocks });
 const details = (title: string, ...blocks: Block[]): Block => ({ kind: 'supplement', title, blocks });
-const rule = (n: string): Reference => [`§ ${n}`, `https://www.ecfr.gov/current/title-14/section-${n}`];
+const rule = (n: string): Reference => [`§ ${n}`, CFR_SECTION(n)];
 const appendix: Reference = ['Part 141 Appendix C', 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-H/part-141/appendix-Appendix%20C%20to%20Part%20141'];
 const contact: Reference = ['Contact Ryan', instrumentContact];
 const ac: Reference = ['Current AC 61-65 (FAA publication page)', ENDORSEMENTS_AC];
 const acSamples: Reference = ['AC 61-65K sample endorsements (PDF)', endorsementPdf];
-const policy: Reference = ['Published payment and appointment policies', '/faq#booking-policies'];
+const policy: Reference = ['Published payment and appointment policies', BOOKING_POLICIES];
 const arrival: Reference = ['Practical test meeting location and arrival instructions', '/preparation#meeting-location'];
 const acs: Reference = [instrumentAcsLabel, INSTRUMENT_ACS];
 const creditWindow = 'For credit for a previously passed area of operation, § 61.43(f) generally requires passing the remainder within 60 days of the discontinuance, presenting the original notice or letter, completing required additional training and endorsements, and presenting a properly completed and signed application.';
@@ -65,7 +67,7 @@ export const instrumentSections: GuideSection[] = [
       ['IACRA application', 'Check accuracy, completeness, the correct rating and all required signatures, including the recommending instructor’s.'],
       ['Pilot logbook and training records', 'Make the records that establish eligibility accessible, including electronic records if used.'],
       ['Name and personal information consistency', 'Compare identification, pilot certificate, application and any required testing records.'],
-    ), text('Review the applicable English-language eligibility requirement and any FAA-authorized limitations with your instructor.'), links(['Instructor endorsements', '/preparation/instrument#instrument-endorsements'], ['IACRA', 'https://iacra.faa.gov/'], rule('61.39'), rule('61.65'))),
+    ), text('Review the applicable English-language eligibility requirement and any FAA-authorized limitations with your instructor.'), links(['Instructor endorsements', '/preparation/instrument#instrument-endorsements'], ['IACRA', IACRA], rule('61.39'), rule('61.65'))),
     when('ir-knowledge', 'Instrument knowledge test (if required)', checks(
       ['FAA Airman Knowledge Test Report', 'Verify that the required test was passed and remains valid under § 61.39 (normally within the preceding 24 calendar months).'],
     )),

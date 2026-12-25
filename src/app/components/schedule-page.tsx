@@ -5,6 +5,8 @@ import { projectId, publicAnonKey } from '../utils/supabase/config';
 import { getBaeService } from '../supabase/functions/server/bae-services';
 import { availableSlots, bookingDays, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, SERVICE_GROUPS, type BusyRange } from '../supabase/functions/server/scheduling';
 import { RETEST_POLICY } from '../retest-policy';
+import { APPOINTMENT_LABELS, BOOKING_POLICIES, CONFIRMATION_FOLLOW_UP_HOURS, WAIT_FOR_CONFIRMATION } from '../booking-copy';
+import { examinerEmail, EXAMINER_LOCATION } from '../site-metadata';
 import { PageHeading, primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 
 const api = `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7`;
@@ -102,16 +104,17 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
 
   const delay = notice && <aside role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"><strong className="block">Current response notice</strong>{notice}</aside>;
   if (submitted) return <div className="space-y-4">{delay}<section className={`${panel} text-emerald-950`} role="status">
-    <CheckCircle aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-700" /><h2 className="mb-3 text-2xl font-bold">Request Submitted</h2>
+    <CheckCircle aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-700" /><h2 className="mb-3 text-2xl font-bold">{APPOINTMENT_LABELS.requestTitle} Submitted</h2>
     {admin && service?.fee !== undefined && <p className="mb-3"><strong>{service.name} processing fee:</strong> ${service.fee.toLocaleString('en-US')}</p>}
-    <p>Your appointment is not confirmed. Please wait for written confirmation from Ryan before making travel or logistical arrangements.</p>
-    {!notice && <p className="mt-3">If you don’t receive confirmation within 24 hours, email <a className="underline" href="mailto:RyanGauthierDPE@gmail.com">Ryan</a> to follow up.</p>}
+    <p className="mb-2 font-semibold">{APPOINTMENT_LABELS.pending}</p>
+    <p>{WAIT_FOR_CONFIRMATION}</p>
+    {!notice && <p className="mt-3">If you don’t receive confirmation within {CONFIRMATION_FOLLOW_UP_HOURS} hours, email <a className="underline" href={examinerEmail()}>Ryan</a> to follow up.</p>}
   </section></div>;
   if (!service) return delay || null;
 
   const activeStep = !validSelection ? 2 : review ? 4 : 3;
-  const summary = <aside className="self-start rounded-lg border border-stone-200 bg-[#f3f1e9] p-5 lg:sticky lg:top-20" aria-label="Appointment summary">
-    <h2 className="font-display text-xl">Appointment summary</h2>
+  const summary = <aside className="self-start rounded-lg border border-stone-200 bg-[#f3f1e9] p-5 lg:sticky lg:top-20" aria-label={`${APPOINTMENT_LABELS.requestTitle} summary`}>
+    <h2 className="font-display text-xl">{APPOINTMENT_LABELS.requestTitle} Summary</h2>
     <dl className="mt-3 space-y-3 text-sm">
       <div><dt className="font-semibold">Service</dt><dd className="break-words text-slate-700">{service.name}</dd></div>
       <div><dt className="font-semibold">{admin ? 'Processing fee' : 'Practical test fee'}</dt><dd>{service.fee === undefined ? 'Confirmed after review' : `$${service.fee.toLocaleString('en-US')}`}</dd></div>
@@ -119,7 +122,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
       <div><dt className="font-semibold">Date & time (Eastern Time)</dt><dd>{date ? `${labelDate(date)}${time ? ` · ${time}` : followUp ? ' · preferred date only' : ''}` : 'Not selected'}</dd></div>
       <div><dt className="font-semibold">Appointment format</dt><dd>{remote ? 'Remote Technology · eligibility pending' : 'In person'}</dd></div>
     </dl>
-    <div className="mt-3 flex flex-wrap gap-x-3 border-t border-stone-300 pt-2"><Link className={textLink} to="/faq#booking-policies">Fee & cancellation policies</Link><Link className={textLink} to="/preparation">Preparation guidance</Link></div>
+    <div className="mt-3 flex flex-wrap gap-x-3 border-t border-stone-300 pt-2"><Link className={textLink} to={BOOKING_POLICIES}>Fee & cancellation policies</Link>{!admin && <Link className={textLink} to="/preparation">Preparation guidance</Link>}</div>
   </aside>;
 
   return <div className="space-y-5">
@@ -134,18 +137,18 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
       <p className="mt-3 text-sm">Ryan will confirm the applicable fee and duration for your request.</p>
     </details>}
     <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 sm:p-6 text-emerald-950" aria-live="polite">
-      <h2 className="text-xl font-bold">{followUp ? 'Earliest preferred date for review' : 'Earliest available appointment'}</h2>
+      <h2 className="text-xl font-bold">{followUp ? 'Earliest preferred date for review' : 'Earliest time available to request'}</h2>
       {availability === 'loading' ? <p className="mt-2">Checking live availability…</p> : availability === 'error' ? <p className="mt-2">Live availability is temporarily unavailable. No dates or times can be selected until it is verified.</p> : first ? <>
         <p className="mt-2 text-lg font-semibold">{labelDate(first.day)}{!followUp && ` · ${first.slots[0].label} Eastern Time`}</p>
         <button type="button" className={`${button} mt-3 border border-emerald-700 bg-white text-emerald-900`} onClick={() => { selectDate(first.day); if (!followUp) setTime(first.slots[0].label); }}>
-          {followUp ? 'Use this preferred date' : 'Select earliest appointment'}
+          {followUp ? 'Use this preferred date' : 'Select earliest time'}
         </button>
         {admin && <div className="mt-4 border-t border-emerald-200 pt-3 text-sm">
           <p className="font-semibold">Need an earlier appointment?</p>
           <p className="mt-1">If your administrative service is time-sensitive, an earlier appointment may be available. Message Ryan directly to request expedited processing, and he’ll do his best to accommodate you.</p>
-          <a className={textLink} href={`mailto:RyanGauthierDPE@gmail.com?subject=${encodeURIComponent(`Expedited processing request — ${service.name}`)}`}>Email Ryan about expedited processing</a>
+          <a className={textLink} href={examinerEmail(`Expedited processing request — ${service.name}`)}>Email Ryan about expedited processing</a>
         </div>}
-      </> : <p className="mt-2">No dates are available in the current booking window. Check again later or <a className="underline" href="mailto:RyanGauthierDPE@gmail.com">contact Ryan</a>.</p>}
+      </> : <p className="mt-2">No dates are available in the current booking window. Check again later or <a className="underline" href={examinerEmail()}>contact Ryan</a>.</p>}
       <button type="button" className={`${button} block pl-0 underline disabled:opacity-60`} disabled={availability === 'loading'} onClick={reload}>Refresh availability</button>
     </section>
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-900">{error}</p>}
@@ -191,13 +194,13 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
           </>}
           <label className="block space-y-2 font-semibold md:col-span-2">Notes for Ryan (optional)<textarea className={field} name="notes" rows={3} maxLength={2000} /></label>
         </div>
-        <button className={primaryLink} type="button" onClick={showReview}>Review appointment request</button>
+        <button className={primaryLink} type="button" onClick={showReview}>Review {APPOINTMENT_LABELS.requestTitle}</button>
         </div>
         {review && <div className="space-y-4">
-          <h2 className="text-2xl font-semibold" ref={reviewRef} tabIndex={-1}>Review & request</h2>
+          <h2 className="text-2xl font-semibold" ref={reviewRef} tabIndex={-1}>Review {APPOINTMENT_LABELS.requestTitle}</h2>
           <p className="break-words text-slate-700">{applicantSummary.name} · {applicantSummary.email}</p>
-          <p>Your request is pending until Ryan approves it. Wait for written confirmation before making travel or other arrangements.</p>
-          <div className="flex flex-wrap gap-3"><button type="button" className={secondaryLink} onClick={() => setReview(false)}>Edit applicant details</button><button className={`${primaryLink} disabled:opacity-60`} type="submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Request Your Appointment'}</button></div>
+          <p>{WAIT_FOR_CONFIRMATION}</p>
+          <div className="flex flex-wrap gap-3"><button type="button" className={secondaryLink} onClick={() => setReview(false)}>Edit applicant details</button><button className={`${primaryLink} disabled:opacity-60`} type="submit" disabled={submitting}>{submitting ? 'Submitting…' : APPOINTMENT_LABELS.request}</button></div>
         </div>}
       </form>
     </section>
@@ -217,7 +220,7 @@ export function SchedulePage() {
   const [params, setParams] = useSearchParams();
   const serviceId = getService(params.get('service'))?.id ?? '';
   return <div className="min-h-screen bg-[#faf9f5]">
-    <PageHeading eyebrow="Appointments" title="Check Availability" description="Select a service and see live availability. Sending a request does not confirm your appointment. Practical tests at locations other than Westerly State Airport (WST) are available by arrangement." editorial={false} />
+    <PageHeading eyebrow="Appointments" title={APPOINTMENT_LABELS.availability} description={`Select a service to see live availability. ${WAIT_FOR_CONFIRMATION} ${EXAMINER_LOCATION}`} editorial={false} />
     <div className={`${siteWidth} space-y-5 py-8 sm:py-10`}>
       {!serviceId && <BookingSteps active={1} />}
       <section className={panel}>
