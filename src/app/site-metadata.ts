@@ -19,7 +19,7 @@ export const EXAMINER = {
   },
 } as const;
 export const examinerEmail = (subject?: string) => `mailto:${EXAMINER.email}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`;
-export const EXAMINER_LOCATION = `${EXAMINER.base} is the standard practical test location. Alternate locations require Ryan’s approval.`;
+export const EXAMINER_LOCATION = `Plan to take your practical test at ${EXAMINER.base}. Other airports are accommodated only in exceptional circumstances.`;
 
 const publicPages = {
   '/': {

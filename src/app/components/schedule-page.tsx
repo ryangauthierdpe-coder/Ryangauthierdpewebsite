@@ -8,7 +8,7 @@ import { APPOINTMENT_LABELS, BOOKING_POLICIES, CONFIRMATION_FOLLOW_UP_HOURS, RET
 import { examinerEmail, EXAMINER_LOCATION } from '../site-metadata';
 import { PageHeading, primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 import { applicantResource } from '../applicant-links';
-import { ADMIN_LOCATION_POLICY, ADMIN_OFFICE, ALTERNATE_NOTICE, requestedWithoutTravelFee, WST_NAME, ZOOM_LOCATION } from '../appointment-policy';
+import { ADMIN_LOCATION_POLICY, ADMIN_OFFICE, ALTERNATE_NOTICE, requestedWithoutTravelFee, TRAVEL_POLICY, WST_NAME, ZOOM_LOCATION } from '../appointment-policy';
 
 const api = `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7`;
 const field = 'w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-emerald-700';
@@ -185,6 +185,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     <p className="mb-3"><strong>{admin ? 'Location or Format' : 'Requested Testing Location'}:</strong> {requestedLocation}</p>
     <p className="mb-2 font-semibold">{APPOINTMENT_LABELS.pending}</p>
     <p>{WAIT_FOR_CONFIRMATION}</p>
+    {!admin && alternate && <p className="mt-3">{ALTERNATE_NOTICE}</p>}
     <p className="mt-3">While you wait, review your preparation resources.</p>
     <Link className={textLink} to={resource.href}>{resource.label}</Link>
     {!notice && <p className="mt-3">If you don’t receive confirmation within {CONFIRMATION_FOLLOW_UP_HOURS} hours, email <a className="underline" href={examinerEmail()}>Ryan</a> to follow up.</p>}
@@ -208,7 +209,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
       <div><dt className="font-semibold">Date & Time (Eastern Time)</dt><dd>{dateAndTimeSummary}</dd></div>
       {admin && <div><dt className="font-semibold">Appointment Options</dt><dd>{appointmentOptions(serviceId)}</dd></div>}
       <div><dt className="font-semibold">Requested Format</dt><dd>{requestedFormat}</dd></div>
-      <div><dt className="font-semibold">{admin ? 'Location or Format' : 'Preferred Testing Location'}</dt><dd className="break-words">{requestedLocation}</dd></div>
+      <div><dt className="font-semibold">{admin ? 'Location or Format' : 'Practical Test Location'}</dt><dd className="break-words">{requestedLocation}{!admin && alternate && ' (exception requested)'}</dd></div>
       {!admin && alternate && !requestedWithoutTravelFee(airport) && <div><dt className="font-semibold">Travel Fee</dt><dd>Determined during appointment review.</dd></div>}
     </dl>
     <div className="mt-3 flex flex-wrap gap-x-3 border-t border-stone-300 pt-2"><a className={textLink} href={BOOKING_POLICIES} target="_blank" rel="noopener noreferrer">Fee & Cancellation Policies <span className="text-sm font-normal">(opens in a new tab)</span></a>{preparationLink}</div>
@@ -227,6 +228,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     </details>}
     <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 sm:p-6 text-emerald-950" aria-live="polite">
       <h2 className="text-xl font-bold">{followUp ? 'Earliest Preferred Date for Review' : 'Earliest Time Available to Request'}</h2>
+      {!admin && <p className="mt-2 text-sm">Published practical test availability is based on testing at Westerly State Airport (WST).</p>}
       {availability === 'loading' ? <p className="mt-2">Checking live availability…</p> : availability === 'error' ? <p className="mt-2">Live availability is temporarily unavailable. No dates or times can be selected until it is verified.</p> : first ? <>
         <p className="mt-2 text-lg font-semibold">{labelDate(first.day)}{!followUp && ` · ${first.slots[0].label} Eastern Time`}</p>
         <button type="button" className={`${button} mt-3 border border-emerald-700 bg-white text-emerald-900`} onClick={() => selectDate(first.day, followUp ? '' : first.slots[0].label)}>
@@ -274,11 +276,12 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
           <button type="button" className={textLink} onClick={() => requestStep('dates')}>{followUp ? 'Change Preferred Date' : 'Change Date & Time'}</button>
         </div>
         {!admin && <fieldset className="space-y-3 rounded-lg border border-stone-300 bg-[#faf9f5] p-4">
-          <legend className="px-1 font-semibold">Preferred Testing Location</legend>
-          <label className="flex min-h-11 items-center gap-2"><input type="radio" name="preferredLocation" checked={!alternate} onChange={() => setAlternate(false)} /> {WST_NAME} — Standard Location</label>
-          <label className="flex min-h-11 items-center gap-2"><input type="radio" name="preferredLocation" checked={alternate} onChange={() => setAlternate(true)} /> Request an Alternate Testing Location</label>
+          <legend className="px-1 font-semibold">Practical Test Location</legend>
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-emerald-700 bg-emerald-50 px-3 py-2 font-semibold text-emerald-950 focus-within:outline-2 focus-within:outline-emerald-800"><input className="shrink-0 accent-emerald-800" type="radio" name="preferredLocation" checked={!alternate} onChange={() => setAlternate(false)} /> {WST_NAME} — Standard Testing Location</label>
+          <p className="text-sm text-slate-800">{TRAVEL_POLICY}</p>
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded px-3 py-2 text-sm text-slate-800 focus-within:outline-2 focus-within:outline-emerald-800"><input className="shrink-0 accent-emerald-800" type="radio" name="preferredLocation" checked={alternate} onChange={() => setAlternate(true)} /> Request an Exception to Standard Testing Location</label>
           {alternate && <>
-            <p>{ALTERNATE_NOTICE}</p><p>Published availability does not indicate travel availability. Your requested date, time, and location are subject to Ryan’s approval.</p>
+            <p>{ALTERNATE_NOTICE}</p>
             <label className="block space-y-2 font-semibold">Airport Name or Identifier <input className={field} required maxLength={180} value={airport} onChange={event => setAirport(event.target.value)} /></label>
             <label className="block space-y-2 font-semibold">Additional Information (optional)<textarea className={field} name="requestedLocationNotes" maxLength={1000} rows={2} /></label>
             {!requestedWithoutTravelFee(airport) && <p className="text-sm font-semibold">An additional travel fee will be determined during appointment review.</p>}
@@ -310,7 +313,8 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
         {review && <div className="space-y-4">
           <h2 className={stepHeading} ref={reviewRef} tabIndex={-1}>Review {APPOINTMENT_LABELS.requestTitle}</h2>
           <p className="font-semibold text-slate-950">{appointmentDescription}</p>
-          <p><strong>{admin ? 'Location or Format' : 'Preferred Testing Location'}:</strong> {requestedLocation}</p>
+          <p><strong>{admin ? 'Location or Format' : 'Practical Test Location'}:</strong> {requestedLocation}{!admin && alternate && ' (exception requested)'}</p>
+          {!admin && alternate && <p>{ALTERNATE_NOTICE}</p>}
           <p className="break-words text-slate-700">{applicantSummary.name} · {applicantSummary.email}</p>
           <p>{WAIT_FOR_CONFIRMATION}</p>
           <div className="flex flex-wrap gap-3"><button type="button" className={secondaryLink} onClick={() => { setReview(false); requestStep('details'); }}>Edit Applicant Details</button><button className={`${primaryLink} disabled:opacity-60`} type="submit" disabled={submitting}>{submitting ? 'Submitting…' : APPOINTMENT_LABELS.request}</button></div>

@@ -20,8 +20,8 @@ export function parseEasternDeadline(value: unknown) {
   return easternDateTimeInput(instant) === value && ![-3600000, 3600000].some(offset => easternDateTimeInput(instant + offset) === value) ? instant : NaN;
 }
 export const easternTimestamp = (at: string) => new Date(at).toLocaleString('en-US', { timeZone: ZONE, dateStyle: 'medium', timeStyle: 'short' }) + ' Eastern Time';
-export const ALTERNATE_NOTICE = 'Availability for practical tests at alternate locations is limited due to scheduling and travel commitments. Requests are considered individually and may be subject to additional travel fees.';
-export const TRAVEL_POLICY = 'Westerly State Airport (WST) is the standard practical test location. Groton–New London Airport (GON) is an occasional alternate with no travel fee when approved. Other locations are considered individually and incur a travel fee if approved. Published availability does not guarantee that Ryan can travel on a requested date.';
+export const ALTERNATE_NOTICE = 'Published appointment availability is based on testing at Westerly. Requests to test elsewhere are considered individually, significantly limit scheduling availability, and may require a different appointment date and additional travel fees.';
+export const TRAVEL_POLICY = 'Practical tests are normally conducted at Westerly State Airport (WST), and applicants should plan accordingly. Due to scheduling constraints, practical tests at other airports are accommodated only in exceptional circumstances. Requesting an alternate location will significantly limit appointment availability and may incur additional travel fees.';
 export const ADMIN_LOCATION_POLICY = `In-person administrative appointments are held at ${ADMIN_OFFICE}. Eligible Remote Technology appointments are conducted via Zoom; joining details are sent separately.`;
 export const POLICY_PATH = '/faq#booking-policies';
 export const requestedWithoutTravelFee = (airport: string) => /\b(?:[KP]?(?:WST|GON)|westerly state airport|groton(?:[– -]+new london)? airport)\b/i.test(airport);

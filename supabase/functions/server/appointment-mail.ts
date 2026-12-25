@@ -1,5 +1,5 @@
 import { applicantPreparationEmail } from './applicant-resources.ts';
-import { applicantCalendarUrl, appointmentDate, easternTimestamp, locationReady, money, POLICY_PATH, serviceFeeCents, serviceLabel, WST_NAME, ZOOM_CONFIRMATION, ZOOM_LOCATION, type MessageType, type ProposalView } from './appointment-policy.ts';
+import { ALTERNATE_NOTICE, applicantCalendarUrl, appointmentDate, easternTimestamp, locationReady, money, POLICY_PATH, serviceFeeCents, serviceLabel, TRAVEL_POLICY, WST_NAME, ZOOM_CONFIRMATION, ZOOM_LOCATION, type MessageType, type ProposalView } from './appointment-policy.ts';
 import { isAdministrative } from './scheduling.ts';
 
 export const RYAN = 'RyanGauthierDPE@gmail.com';
@@ -44,6 +44,7 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
   const calendarLink = calendar ? `<p>${link('Add to Google Calendar', calendar)}</p>` : '';
   const greeting = `<p>Dear ${escapeHtml(b.name)},</p>`;
   const wait = '<p>This is not a confirmed appointment. Please wait for Ryan’s written confirmation before making travel or other arrangements.</p>';
+  const exceptionNotice = !admin && b.requestedLocationChoice === 'alternate' ? `<p>${ALTERNATE_NOTICE}</p>` : '';
   let heading: string;
   let body: string;
   switch (type) {
@@ -53,7 +54,7 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
       break;
     case 'receipt':
       heading = 'Appointment Request Received';
-      body = `${greeting}<p>Thank you. Ryan received your request and will review the preferred date, time, location, and format.</p>${wait}${details}${fees}${b.requestedLocationChoice === 'alternate' ? '<p>Alternate locations are subject to individual approval. A travel fee applies outside WST and GON.</p>' : ''}${preparation}<p>${options.notice ? plainLines(options.notice) : 'If you do not receive confirmation within 24 hours, contact Ryan to follow up.'}</p>${contact}`;
+      body = `${greeting}<p>Thank you. Ryan received your request and will review the requested date, time, location, and format.</p>${wait}${details}${fees}${!admin ? `<p>${TRAVEL_POLICY}</p>` : ''}${exceptionNotice}${preparation}<p>${options.notice ? plainLines(options.notice) : 'If you do not receive confirmation within 24 hours, contact Ryan to follow up.'}</p>${contact}`;
       break;
     case 'proposal':
     case 'revised-proposal':
@@ -72,11 +73,11 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
       break;
     case 'pending-update':
       heading = 'Pending Appointment Request Updated';
-      body = `${greeting}<p>Ryan updated the details under review.</p>${wait}${details}${contact}`;
+      body = `${greeting}<p>Ryan updated the details under review.</p>${wait}${details}${exceptionNotice}${contact}`;
       break;
     case 'decline':
       heading = 'Appointment Request Declined';
-      body = `${greeting}<p>Ryan is unable to accommodate this request. The appointment was not confirmed.</p>${details}<p>Please reach out if you would like to discuss another date or location.</p>${contact}`;
+      body = `${greeting}<p>Ryan is unable to accommodate this request. The appointment was not confirmed.</p>${details}<p>${admin ? 'Please reach out if you would like to discuss another date.' : 'Please reach out if you would like to discuss another date at Westerly.'}</p>${contact}`;
       break;
     case 'cancellation':
       heading = 'Appointment Cancelled';

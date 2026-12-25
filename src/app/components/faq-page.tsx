@@ -383,8 +383,8 @@ export function FAQPage() {
           customContent: <Link className={textLink} to={MEETING_LOCATION}>Meeting Location and Parking Map</Link>
         },
         {
-          question: "Can I request a practical test at another airport?",
-          answer: `${TRAVEL_POLICY} Request your alternate location when booking. For an airport other than WST or GON, Ryan will send a proposal itemizing the practical test fee and travel fee. Accepting the proposal does not confirm the appointment.`,
+          question: "When can I request an exception to testing at Westerly?",
+          answer: `${TRAVEL_POLICY} Published availability is based on testing at Westerly. If you need an exception, request it when booking. There is no travel fee if Ryan approves Groton–New London Airport (GON). For another airport, Ryan will send a proposal itemizing the practical test fee and travel fee. Accepting the proposal does not confirm the appointment.`,
         },
         {
           question: "What happens if I need to cancel the night before or the morning of due to weather below my personal minimums?",
