@@ -1,6 +1,7 @@
 import { Hono } from "npm:hono";
 import { cors } from "npm:hono/cors";
-import { combinedBusy } from "./live-availability.ts";
+import { adminCalendarBlocks, combinedBusy } from "./live-availability.ts";
+import { easternTime, isDate } from "./scheduling.ts";
 import { registerBookingOperations, safeBooking } from "./booking-operations.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { bookingPage } from "./booking-storage.ts";
@@ -164,6 +165,18 @@ app.get("/make-server-e4d9f7d7/bookings", async (c) => {
     return c.json({ bookings: page.values.map(safeBooking), next: page.next });
   } catch {
     return c.json({ error: 'Failed to fetch bookings' }, 500);
+  }
+});
+
+app.get(`${API}/bookings/calendar-blocks`, async (c) => {
+  const from = c.req.query('from'), to = c.req.query('to');
+  if (!isDate(from) || !isDate(to) || from >= to || Date.parse(to) - Date.parse(from) > 42 * 86400000) {
+    return c.json({ error: 'Select an Eastern Time date range of up to 42 days.' }, 400);
+  }
+  try {
+    return c.json({ blocks: await adminCalendarBlocks(new Date(easternTime(from)), new Date(easternTime(to))) });
+  } catch {
+    return c.json({ error: 'Google Calendar busy blocks are unavailable. Empty time is not verified availability.' }, 503);
   }
 });
 

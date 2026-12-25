@@ -18,6 +18,7 @@ function load(name) {
 }
 const { attention, attentionGroups, blankFilters, calendarIssue, compareAgenda, csvCell, formatLabel, locationName, match,
   operationalCsv, outcomeLabel, recordedAmounts, scheduledHours, submissionDate, waiting } = load('admin-data.ts');
+const { bookedRange, busyOnDay, calendarMatch, calendarPeriod, calendarLocation, moveDate, defaultCalendarFilters, shortService, startDraftTime, timelineLanes } = load('admin-calendar-data.ts');
 const future = '2026-12-22', now = Date.parse('2026-12-21T16:00:00Z');
 const fixture = { bookingId: 'booking_fixture_example', name: 'Fictional Applicant', serviceType: 'pp-initial-asel', status: 'confirmed',
   email: 'fixture@example.test', iacraFtn: '09999999', phone: '555-0102', aircraftMakeModel: 'Cessna 172S', selectedDate: future,
@@ -83,4 +84,27 @@ assert.ok(csv.includes('"900.50","125.50","1026.00","6.5"'));
 for (const excluded of [fixture.name, fixture.email, fixture.phone, fixture.iacraFtn]) assert.ok(!csv.includes(excluded));
 for (const injected of ['=1+1', '  +1', '\t@SUM(1)', '\r\nText', '\uFEFF=1', '＠SUM(1)']) assert.ok(csvCell(injected).startsWith('"\''));
 assert.equal(csvCell('a, "b"'), '"a, ""b"""');
+assert.equal(calendarPeriod('2027-03-14', 'Week').start, '2027-03-08');
+assert.equal(calendarPeriod('2027-08-31', 'Month').days.length, 42);
+assert.equal(moveDate('2027-01-31', 'Month', 1), '2027-02-01');
+assert.equal(startDraftTime('13:30'), '1:30 PM - ');
+assert.equal(shortService(fixture), 'Private ASEL');
+assert.equal(bookedRange({ ...fixture, selectedDate: '2027-03-14', selectedTime: '2:30 AM - 4:00 AM' }), undefined);
+const spring = bookedRange({ ...fixture, selectedDate: '2027-03-14', selectedTime: '9:00 AM - 3:00 PM' });
+const fall = bookedRange({ ...fixture, selectedDate: '2027-11-07', selectedTime: '9:00 AM - 3:00 PM' });
+assert.equal(spring.start, '2027-03-14T13:00:00.000Z');
+assert.equal(fall.start, '2027-11-07T14:00:00.000Z');
+const repeated = busyOnDay({ start: '2027-11-07T05:15:00Z', end: '2027-11-07T06:15:00Z' }, '2027-11-07');
+assert.equal(repeated.from, 75);
+assert.equal(repeated.end - repeated.start, 3600000);
+assert.equal(busyOnDay({ start: '2027-03-14T05:00:00Z', end: '2027-03-15T04:00:00Z' }, '2027-03-14').allDay, true);
+assert.equal(timelineLanes([{ from: 0, to: 60 }, { from: 30, to: 90 }, { from: 100, to: 120 }], 44).map(i => i.count).join(), '2,2,1');
+assert.equal(calendarMatch({ ...fixture, status: 'cancelled' }, defaultCalendarFilters), false);
+assert.equal(calendarMatch({ ...fixture, status: 'completed' }, { ...defaultCalendarFilters, closed: true }), true);
+assert.equal(calendarMatch({ ...fixture, status: 'pending' }, { ...defaultCalendarFilters, pending: false }), false);
+assert.equal(calendarMatch({ ...fixture, serviceType: 'continuation' }, { ...defaultCalendarFilters, follow: false }), false);
+assert.equal(calendarMatch({ ...fixture, serviceType: 'military', appointmentMode: 'remote' }, { ...defaultCalendarFilters, remote: false }), false);
+assert.equal(calendarLocation({ ...fixture, approvedLocation: { airport: 'Fictional Regional' } }), 'Fictional Regional');
+assert.equal(calendarLocation({ ...fixture, appointmentMode: 'remote' }), 'Remote Technology · Zoom');
+console.log('Calendar regressions passed: date navigation, Eastern and DST ranges, overlap layout, display filters, locations, and request defaults.');
 console.log('Dashboard regressions passed: Eastern dates and agenda order, combined filters, action signals, recorded fees/hours/outcomes, and safe CSV.');

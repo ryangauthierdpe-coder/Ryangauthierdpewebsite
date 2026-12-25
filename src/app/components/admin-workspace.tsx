@@ -6,6 +6,9 @@ import { attention, attentionGroups, blankFilters, calendarIssue, canRecordOutco
 import { AppointmentOperationsPanel } from './appointment-operations-panel';
 import { AdminReports, ExportControl } from './admin-reports';
 import { AdminSettings } from './admin-settings';
+import { AdminCalendar } from './admin-calendar';
+import { calendarViews, type CalendarSeed, type CalendarView } from '../admin-calendar-data';
+import { easternDate } from '../supabase/functions/server/scheduling';
 import { Disclosure, Field, fieldClass, linkClass, Modal, panelClass, Select } from './admin-controls';
 import { EditBooking, ManualBooking } from './admin-booking-forms';
 import { primaryLink, secondaryLink } from './site-ui';
@@ -18,6 +21,11 @@ type Agenda = typeof agendaViews[number] | 'Attention Matches';
 type Decision = { title: string; text: string; label: string; email?: boolean; destructive?: boolean; action: (send: boolean) => Promise<void> };
 const statusStyle: Record<string, string> = { confirmed: 'bg-emerald-100 text-emerald-950', pending: 'bg-amber-100 text-amber-950', completed: 'bg-blue-100 text-blue-950', cancelled: 'bg-slate-200 text-slate-900' };
 const tag = 'inline-flex w-fit max-w-full rounded-full px-2.5 py-1 text-xs font-semibold leading-4';
+const viewKey = 'dpe.admin.appointment-view';
+function readCalendarView(): CalendarView {
+  try { const saved = localStorage.getItem(viewKey); if (calendarViews.includes(saved as CalendarView)) return saved as CalendarView; } catch { /* browser storage may be disabled */ }
+  return 'Week';
+}
 
 function CopyValue({ label, value, notify }: { label: string; value?: string; notify: (text: string, error?: boolean) => void }) {
   return <div className="min-w-0"><dt className="text-sm font-semibold text-slate-700">{label}</dt>
@@ -55,7 +63,12 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   const [now, setNow] = useState(Date.now);
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
   const [editor, setEditor] = useState<Booking>();
-  const [manual, setManual] = useState(false);
+  const [manual, setManual] = useState<CalendarSeed>();
+  const [appointmentView, setAppointmentView] = useState(readCalendarView);
+  const [calendarDate, setCalendarDate] = useState(() => easternDate());
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 767px)').matches);
+  const calendarReturn = useRef<HTMLButtonElement | null>(null);
+  const effectiveView = narrow && (appointmentView === 'Week' || appointmentView === 'Month') ? 'Day' : appointmentView;
   const [decision, setDecision] = useState<Decision>();
   const [outcome, setOutcome] = useState<Booking>();
   const [original, setOriginal] = useState<Booking>();
@@ -102,6 +115,12 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   useEffect(() => { void refresh(); return () => { generation.current++; }; }, [accessToken]);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
   useEffect(() => {
+    const query = window.matchMedia('(max-width: 767px)');
+    const change = () => setNarrow(query.matches);
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
+  useEffect(() => {
     if (!jump || !detail.current) return;
     const target = [...detail.current.querySelectorAll<HTMLElement>(`[data-operation="${section}"] > summary`)].find(el => el.getClientRects().length) ?? detail.current;
     target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'nearest' });
@@ -132,11 +151,13 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   const selectView = (value: View) => { setView(value); setNotice(undefined); };
   const selectAgenda = (value: Agenda) => { setAgenda(value); setOpened(''); setLimit(40); };
   const focusBooking = (b: Booking, to: Section = 'summary') => {
+    setAppointmentView('List');
     setView('Appointments'); setAgenda(b.deletedAt ? 'Trash' : 'All Records'); setFilters(blankFilters);
     setOpened(b.bookingId); setSection(to); setJump(x => x + 1);
   };
   const jumpSection = (s: Section) => { setSection(s); setJump(x => x + 1); };
   const viewAttention = (issue: string) => {
+    setAppointmentView('List');
     setView('Appointments'); selectAgenda('Attention Matches'); setFilters({ ...blankFilters, issue });
   };
   const all = [...bookings, ...trash];
@@ -146,6 +167,12 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
       agenda === 'Pending Requests' ? b.status === 'pending' : agenda === 'Historical' ? isHistorical(b, now) : true
   ) && match(b, filters, now)).sort((a, b) => compareAgenda(a, b, agenda === 'Historical' || agenda === 'Trash'));
   const selected = filtered.find(b => b.bookingId === opened);
+  const calendarSelected = bookings.find(b => b.bookingId === opened);
+  const selectCalendar = (mode: CalendarView) => {
+    setAppointmentView(mode); setOpened(''); setSection('summary');
+    try { localStorage.setItem(viewKey, mode); } catch { /* keep the session selection */ }
+  };
+  const navigateCalendar = (date: string) => { setCalendarDate(date); setOpened(''); };
   const slice = filtered.slice(0, limit);
   if (selected && !slice.includes(selected)) slice.push(selected);
   const groups = new Map<string, Booking[]>();
@@ -255,7 +282,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
       {loaded && view === 'Needs Attention' && <section className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><h2 className="text-2xl font-bold">Needs Attention</h2><p className="mt-1 text-sm text-slate-700">{taskTotal ? `${taskTotal} ${taskTotal === 1 ? 'record needs' : 'records need'} review. Select a task to open the relevant booking controls.` : 'No appointment exceptions need review.'}</p></div>
-          <button className={primaryLink} disabled={loading} onClick={() => setManual(true)}><Plus aria-hidden="true" className="size-4" /> Create Manual Request</button>
+          <button className={primaryLink} disabled={loading} onClick={() => setManual({})}><Plus aria-hidden="true" className="size-4" /> Create Manual Request</button>
         </div>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.43fr)]">
           <div className={panelClass}><h3 className="border-b border-slate-200 px-4 py-3 font-bold">Action Queue</h3>
@@ -292,8 +319,18 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
       {loaded && view === 'Appointments' && <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><h2 className="text-2xl font-bold">Appointments</h2><p className="mt-1 text-sm text-slate-700">Times are Eastern. Pending requests do not hold a Calendar slot.</p></div>
-          <div className="flex flex-wrap gap-2"><a className={secondaryLink} href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Google Calendar <ExternalLink aria-hidden="true" className="size-4" /></a><button className={primaryLink} disabled={loading} onClick={() => setManual(true)}><Plus aria-hidden="true" className="size-4" /> Manual Request</button></div>
+          <div className="flex flex-wrap gap-2"><a className={secondaryLink} href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Google Calendar <ExternalLink aria-hidden="true" className="size-4" /></a><button className={primaryLink} disabled={loading} onClick={() => setManual(effectiveView === 'List' ? {} : { date: calendarDate })}><Plus aria-hidden="true" className="size-4" /> Manual Request</button></div>
         </div>
+        <div role="group" aria-label="Appointment Display" className="flex flex-wrap gap-1.5">
+          {calendarViews.filter(mode => !narrow || mode === 'Day' || mode === 'List').map(mode => <button type="button" key={mode}
+            className={`min-h-11 rounded-lg border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${effectiveView === mode ? 'border-emerald-800 bg-emerald-100 text-emerald-950' : 'border-slate-300 bg-white text-slate-900'}`}
+            aria-pressed={effectiveView === mode} onClick={() => selectCalendar(mode)}>{mode}</button>)}
+        </div>
+        {effectiveView !== 'List' ? <AdminCalendar mode={effectiveView} date={calendarDate} onDate={navigateCalendar}
+          onDay={day => { navigateCalendar(day); selectCalendar('Day'); }} bookings={bookings} request={request} onCreate={setManual}
+          onOpen={b => { setOpened(b.bookingId); jumpSection('summary'); }} onReturn={button => { calendarReturn.current = button; }}
+          details={calendarSelected && <><p className="px-3 pb-2 text-lg font-bold [overflow-wrap:anywhere]">{calendarSelected.name}</p>{detailView(calendarSelected)}</>}
+          onCloseDetails={() => { setOpened(''); requestAnimationFrame(() => calendarReturn.current?.focus()); }} /> : <>
         <div className={`${panelClass} space-y-3 p-3 sm:p-4`}>
           <div className="flex flex-wrap gap-1.5" aria-label="Agenda Views">{[...agendaViews, ...(agenda === 'Attention Matches' ? ['Attention Matches' as const] : [])].map(mode => <button className={`min-h-11 rounded-lg border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${mode === agenda ? 'border-emerald-800 bg-emerald-100 text-emerald-950' : 'border-slate-300 bg-white text-slate-900'}`} aria-pressed={mode === agenda} key={mode} onClick={() => selectAgenda(mode)}>{mode}</button>)}</div>
           <Field label="Search Appointments"><span className="relative block"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 size-4 text-slate-600" /><input className={`${fieldClass} pl-9`} type="search" placeholder="Name, email, FTN, aircraft, or service" value={filters.search} onChange={e => setFilter('search', e.target.value)} /></span></Field>
@@ -335,10 +372,16 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
             </button>{open && detailView(b)}</article>; })}
         </div>)}
         {filtered.length > limit && <button className={secondaryLink} onClick={() => setLimit(n => n + 40)}>Show More Appointments</button>}
+        </>}
       </section>}
       {loaded && view === 'Reports' && <AdminReports bookings={bookings} />}
     </div>
-    {manual && <ManualBooking request={request} onClose={() => setManual(false)} onSave={b => { replace(b); setManual(false); focusBooking(b); notify('Manual request saved as pending. No email or Calendar event was created.'); }} />}
+    {manual && <ManualBooking seed={manual} request={request} onClose={() => setManual(undefined)} onSave={b => {
+      replace(b); setManual(undefined);
+      if (view === 'Appointments' && effectiveView !== 'List') { setCalendarDate(b.selectedDate); setOpened(b.bookingId); setSection('summary'); }
+      else focusBooking(b);
+      notify('Manual request saved as pending. No email or Calendar event was created.');
+    }} />}
     {editor && <EditBooking booking={editor} request={request} onClose={() => setEditor(undefined)} onLatest={replace} onSave={reply => { result(reply, 'Booking saved.'); setEditor(undefined); }} />}
     {decision && <Modal title={decision.title} onClose={() => setDecision(undefined)} busy={busy} footer={decision.email ? <>
       <button className={secondaryLink} disabled={busy} onClick={() => void act(() => decision.action(false))}>Save Without Sending</button>

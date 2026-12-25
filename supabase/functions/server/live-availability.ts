@@ -58,6 +58,33 @@ export async function combinedBusy(start: Date, end: Date, bookingId?: string, c
   return [...events.filter(event => !calendarEventId || event.id !== calendarEventId), ...confirmed];
 }
 
+export async function adminCalendarBlocks(start: Date, end: Date) {
+  const events = await calendarBusy(start, end);
+  if (!events.length) return [];
+  // Only suppress an event when the linked, confirmed booking represents the exact
+  // same interval. A stale or orphaned link can still block the live calendar.
+  const represented = new Map<string, { start: string; end: string }>();
+  let cursor = '';
+  do {
+    const page = await bookingPage(false, cursor, { from: easternDate(start), to: easternDate(end) });
+    for (const b of page.values) {
+      const range = bookingRange(b.selectedDate, b.selectedTime);
+      if (b.calendarEventId && range) represented.set(b.calendarEventId, range);
+    }
+    cursor = page.next ?? '';
+  } while (cursor);
+  return events.flatMap(event => {
+    const allDay = isDate(event.start) && isDate(event.end);
+    const from = isDate(event.start) ? easternTime(event.start) : Date.parse(event.start);
+    const to = isDate(event.end) ? easternTime(event.end) : Date.parse(event.end);
+    if (!(from < to)) throw new Error('Invalid Calendar busy interval');
+    const linked = event.id ? represented.get(event.id) : undefined;
+    if (linked && Date.parse(linked.start) === from && Date.parse(linked.end) === to) return [];
+    const min = Math.max(from, +start), max = Math.min(to, +end);
+    return min < max ? [{ start: new Date(min).toISOString(), end: new Date(max).toISOString(), allDay }] : [];
+  });
+}
+
 export async function confirmationProblem(booking: any, ownEvent?: string) {
   const range = bookingRange(booking.selectedDate, booking.selectedTime);
   if (!range) return { error: 'Enter an explicit appointment start and end time before confirming.', status: 400 as const };

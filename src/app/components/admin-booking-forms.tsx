@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ADMIN_OFFICE, ZOOM_LOCATION, WST_NAME } from '../appointment-policy';
 import { rangeOf, type Booking } from '../admin-data';
+import type { CalendarSeed } from '../admin-calendar-data';
 import { bookingRange, easternDate, getService, isAdministrative, SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
 import { getBaeService } from '../supabase/functions/server/bae-services';
 import { BaeServiceDetails } from './bae-service-details';
@@ -36,8 +37,8 @@ function useLeaveWarning(dirty: boolean) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 }
-export function ManualBooking({ request, onClose, onSave }: { request: Api; onClose: () => void; onSave: (b: Booking) => void }) {
-  const [draft, setDraft] = useState({ ...initial, serviceType: '', appointmentMode: 'in-person', requestedLocationChoice: 'wst', requestedAirport: '',
+export function ManualBooking({ request, onClose, onSave, seed }: { request: Api; onClose: () => void; onSave: (b: Booking) => void; seed?: CalendarSeed }) {
+  const [draft, setDraft] = useState({ ...initial, selectedDate: seed?.date ?? '', selectedTime: seed?.time ?? '', serviceType: '', appointmentMode: 'in-person', requestedLocationChoice: 'wst', requestedAirport: '',
     originalTestDate: '', retestCertificationType: '', portionsRemaining: '', rtEligibilityVerified: false });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,7 +49,7 @@ export function ManualBooking({ request, onClose, onSave }: { request: Api; onCl
   const follow = service && service.hours === undefined;
   const remote = draft.appointmentMode === 'remote';
   const bae = getBaeService(draft.serviceType);
-  const dirty = Object.keys(initial).some(k => draft[k as keyof typeof initial]) || Boolean(service);
+  const dirty = Object.keys(initial).some(k => draft[k as keyof typeof initial] !== (k === 'selectedDate' ? seed?.date ?? '' : k === 'selectedTime' ? seed?.time ?? '' : '')) || Boolean(service);
   useLeaveWarning(dirty);
   const change = (key: string, value: string | boolean) => setDraft(prev => ({ ...prev, [key]: value }));
   const cancel = () => { if (!dirty || window.confirm('Discard this unsaved request?')) onClose(); };
