@@ -31,6 +31,7 @@ export type AircraftClass = 'ASEL' | 'AMEL';
 export const general = 'general' as const;
 export const privateAndCommercial = ['private', 'commercial'] as const;
 export type Applicability = typeof general | readonly [Rating, ...Rating[]];
+export const instructorPerspective = 'Instructor Perspective';
 
 export type TopicDetails = {
   theme: Theme;
@@ -38,5 +39,6 @@ export type TopicDetails = {
   aircraft?: readonly AircraftClass[];
   tags?: readonly string[];
   related?: readonly string[];
+  instructor?: boolean;
   added?: string;
 };

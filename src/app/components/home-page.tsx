@@ -8,7 +8,7 @@ import { ImageWithFallback } from './figma/ImageWithFallback';
 import { secondaryLink, siteWidth, textLink } from './site-ui';
 import { appointmentOptions, getService, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
 import { RETEST_POLICY } from '../retest-policy';
-import { APPOINTMENT_LABELS, BOOKING_POLICIES, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, RETEST_FEES_HEADING, WAIT_FOR_CONFIRMATION } from '../booking-copy';
+import { APPOINTMENT_LABELS, BOOKING_POLICIES, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, RETEST_FEES_HEADING } from '../booking-copy';
 import { EXAMINER, EXAMINER_LOCATION } from '../site-metadata';
 import { FAA_DESIGNEE_LOCATOR } from '../official-references';
 import { applicantResource, serviceAnchor } from '../applicant-links';
@@ -17,9 +17,9 @@ import examinerImage from '../../../assets/dpe-examiner.webp';
 import logo from '../../../assets/dpe-winged-emblem.webp';
 
 const steps = [
-  { title: 'Choose Your Service', description: 'Compare practical tests and administrative services, including fees and appointment options.', icon: Plane, href: '/#services-section' },
-  { title: APPOINTMENT_LABELS.request, description: WAIT_FOR_CONFIRMATION, icon: CalendarCheck, href: '/schedule' },
-  { title: 'Prepare for Your Test', description: 'Use the preparation timeline, rating checklists, and FAA resources to plan your checkride.', icon: ClipboardCheck, href: '/preparation' },
+  { title: 'Select Your Service', description: 'Select the practical test or administrative certification service you need. Review the applicable fees and service information.', action: 'View Services', icon: Plane, href: '/#services-section' },
+  { title: 'Request an Appointment', description: 'Review live availability, select a date and time, and submit your appointment request. Appointments are subject to confirmation.', action: 'Check Availability', icon: CalendarCheck, href: '/schedule' },
+  { title: 'Prepare for Your Appointment', description: 'Use the applicable preparation guide or administrative service checklist to review your requirements, documentation, and test-day expectations.', action: 'View Preparation Resources', icon: ClipboardCheck, href: '/preparation' },
 ];
 const adminNotes: Record<string, string[]> = {
   "foreign": [
@@ -84,9 +84,16 @@ export function HomePage() {
         </div>
       </div>
     </section>
-    <section className={`${siteWidth} grid items-center gap-8 py-12 sm:py-16 md:grid-cols-2`}>
-      <figure className="aspect-[4/3] overflow-hidden rounded-lg bg-stone-200"><ImageWithFallback className="size-full object-cover" src={examinerImage} alt="Ryan Gauthier with a pilot applicant" loading="lazy" /></figure>
-      <div><p className="text-sm font-semibold text-emerald-800">Meet Your Examiner</p><h2 className="mt-2 font-display text-3xl">Ryan Gauthier</h2><p className="mt-4 max-w-lg leading-relaxed text-slate-700">My goal is to provide a fair, thorough, and consistent evaluation in accordance with the applicable Airman Certification Standards, while fostering a professional and supportive environment that allows applicants to demonstrate their proficiency, judgment, and commitment to safe flight.</p><div className="mt-5 flex flex-wrap gap-3"><Link className={secondaryLink} to="/about">About Ryan</Link><button type="button" className={textLink} onClick={() => setContactSubject('General Inquiry')}>Contact Ryan</button></div></div>
+    <section className={`${siteWidth} py-12 sm:py-16`}>
+      <h2 className="font-display text-3xl text-slate-950">How It Works</h2>
+      <ol className="mt-5 grid gap-x-6 gap-y-2 md:grid-cols-3">
+        {steps.map(({title,description,action,icon:Icon,href},i) => <li key={title} className="flex flex-col border-t border-stone-200 pt-4">
+          <div className="flex items-center justify-between text-emerald-800"><Icon aria-hidden="true" size={23}/><span className="text-sm font-semibold">0{i+1}</span></div><h3 className="mt-4 text-lg font-semibold">{title}</h3>
+          <p className="mb-1 mt-2 leading-relaxed text-slate-700">{description}</p>
+          <Link className={`${textLink} mt-auto self-start`} to={href}>{action}<ArrowRight aria-hidden="true" size={15}/></Link>
+          {i === 2 && <Link className={`${textLink} self-start`} to="/#administrative-services">Administrative Service Checklists</Link>}
+        </li>)}
+      </ol>
     </section>
     <section id="services-section" className="scroll-mt-20 border-y border-stone-200 bg-[#f2f0e9]">
       <div className={`${siteWidth} space-y-9 py-12 sm:py-16`}>
@@ -131,14 +138,9 @@ export function HomePage() {
         <p className="text-sm text-slate-700">Need a service not listed? <a className={textLink} href={FAA_DESIGNEE_LOCATOR}>Find an examiner in the FAA Designee Locator</a>.</p>
       </div>
     </section>
-    <section className={`${siteWidth} py-12 sm:py-16`}>
-      <p className="text-sm font-semibold text-emerald-800">From Scheduling to Test Day</p>
-      <h2 className="mt-2 font-display text-3xl text-slate-950">How It Works</h2>
-      <ol className="mt-5 grid gap-x-6 gap-y-2 md:grid-cols-3">
-        {steps.map(({title,description,icon:Icon,href},i) => <li key={title} className="border-t border-stone-200 pt-4">
-          <div className="flex items-center justify-between text-emerald-800"><Icon aria-hidden="true" size={23}/><span className="text-sm font-semibold">0{i+1}</span></div><h3 className="mt-4 text-lg font-semibold">{title}</h3><p className="mt-2 leading-relaxed text-slate-700">{description}</p><Link className={textLink} to={href}>{title}<ArrowRight aria-hidden="true" size={15}/></Link>
-        </li>)}
-      </ol>
+    <section className={`${siteWidth} grid items-center gap-8 py-12 sm:py-16 md:grid-cols-2`}>
+      <figure className="aspect-[4/3] overflow-hidden rounded-lg bg-stone-200"><ImageWithFallback className="size-full object-cover" src={examinerImage} alt="Ryan Gauthier with a pilot applicant" loading="lazy" /></figure>
+      <div><p className="text-sm font-semibold text-emerald-800">Meet Your Examiner</p><h2 className="mt-2 font-display text-3xl">Ryan Gauthier</h2><p className="mt-4 max-w-lg leading-relaxed text-slate-700">My goal is to provide a fair, thorough, and consistent evaluation in accordance with the applicable Airman Certification Standards, while fostering a professional and supportive environment that allows applicants to demonstrate their proficiency, judgment, and commitment to safe flight.</p><div className="mt-5 flex flex-wrap gap-3"><Link className={secondaryLink} to="/about">About Ryan</Link><button type="button" className={textLink} onClick={() => setContactSubject('General Inquiry')}>Contact Ryan</button></div></div>
     </section>
   </div>;
 }

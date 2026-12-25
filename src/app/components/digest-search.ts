@@ -1,5 +1,5 @@
 import { digestObservations, type DigestObservation } from './digest-observations';
-import { digestThemes, ratings, type AircraftClass, type Rating, type Theme } from './digest-topics';
+import { digestThemes, instructorPerspective, ratings, type AircraftClass, type Rating, type Theme } from './digest-topics';
 
 export const ratingChoices = [['all', 'All'], ...ratings, ['general', 'General']] as const;
 export const aircraftClasses = [['ASEL', 'Airplane Single-Engine Land'], ['AMEL', 'Airplane Multiengine Land']] as const;
@@ -63,7 +63,7 @@ const index = digestObservations.map(item => ({
   item,
   words: normalize([
     item.title, topicTitles.get(item.theme), ...applicabilityLabels(item),
-    ...(item.aircraft ?? []), ...(item.tags ?? []), item.notes.observation, item.notes.why, item.notes.focus,
+    ...(item.aircraft ?? []), ...(item.tags ?? []), item.instructor && instructorPerspective, item.notes.observation, item.notes.why, item.notes.focus,
     ...item.notes.references.map(reference => reference.label),
   ].filter(Boolean).join(' ')).split(/\s+/),
 }));

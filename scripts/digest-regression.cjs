@@ -22,13 +22,18 @@ function load(stem) {
 const { filterDigest, emptyFilters, observationById, latestCount, digestFilterSearch, readDigestFilters } =
   load(path.resolve(__dirname, '../src/app/components/digest-search'));
 const { legacyTopics } = load(path.resolve(__dirname, '../src/app/components/digest-topics'));
+const { existingObservations } = load(path.resolve(__dirname, '../src/app/components/digest-observations'));
+const { expandedObservations } = load(path.resolve(__dirname, '../src/app/components/digest-expansion'));
 const results = patch => filterDigest({ ...emptyFilters, ...patch });
 const ids = patch => results(patch).categories.flatMap(category => category.items.map(item => item.id));
 const matches = (query, id) => assert.ok(ids({ query }).includes(id), `Expected ${query} to find ${id}`);
 
-assert.equal(results({}).total, 51);
-assert.equal(observationById.size, 51);
-assert.equal(new Set(ids({})).size, 51);
+assert.equal(existingObservations.length, 51);
+assert.equal(expandedObservations.length, 37);
+assert.equal(results({}).total, 88);
+assert.equal(observationById.size, 88);
+assert.equal(new Set(ids({})).size, 88);
+for (const { id } of existingObservations) assert.ok(observationById.has(id), `Missing original anchor: ${id}`);
 assert.equal(results({}).categories.length, 9);
 for (const theme of Object.values(legacyTopics)) assert.ok(results({ topic: theme }).total);
 for (const item of observationById.values()) {
@@ -49,13 +54,20 @@ assert.deepEqual(ids({ query: 'TAA' }), ids({ query: 'Technically Advanced Airpl
 assert.equal(results({ query: 'unmatchable test string' }).total, 0);
 assert.equal(results({ latest: true }).total, latestCount);
 assert.ok(latestCount > 0 && latestCount < 51);
-assert.ok(results({ rating: 'general' }).total < 51);
+assert.equal(results({ rating: 'general' }).total, [...observationById.values()].filter(item => item.appliesTo === 'general').length);
+assert.ok(results({ rating: 'general' }).total < results({}).total);
 assert.equal(results({ query: 'ELT', topic: 'airworthiness-systems', rating: 'commercial' }).total, 1);
 assert.equal(results({ query: 'ELT', topic: 'eligibility-documentation', rating: 'commercial' }).total, 0);
 assert.equal(results({ query: 'Power Off 180', rating: 'private' }).total, 0);
 assert.equal(results({ query: 'Power Off 180', rating: 'commercial', aircraft: 'AMEL' }).total, 0);
 assert.equal(results({ query: 'Power Off 180', rating: 'commercial', aircraft: 'ASEL' }).total, 1);
-assert.equal(results({ query: 'OEI', rating: 'instrument', aircraft: 'AMEL' }).total, 1);
+assert.ok(ids({ query: 'OEI', rating: 'instrument', aircraft: 'AMEL' }).includes('multiengine-directional-control-engine-identification'));
+assert.deepEqual(ids({ query: 'Instructor Perspective' }).sort(), expandedObservations.filter(item => item.instructor).map(item => item.id).sort());
+for (const rating of ['private', 'commercial', 'instrument']) {
+  assert.ok(ids({ rating, aircraft: 'AMEL' }).includes('vmc-and-critical-engine'));
+}
+assert.ok(!ids({ aircraft: 'ASEL' }).includes('vmc-and-critical-engine'));
+for (const item of expandedObservations) assert.equal(ids({ latest: true }).includes(item.id), Boolean(item.added));
 const combined = { ...emptyFilters, query: 'W&B', rating: 'private', aircraft: 'ASEL', topic: 'flight-planning-navigation', latest: true };
 assert.deepEqual(readDigestFilters(digestFilterSearch(combined)), combined);
-console.log('Digest regressions passed: 51 stable observations, nine populated topics, related links, search aliases, and combined filters.');
+console.log('Digest regressions passed: 51 original observations, 37 new observations, nine topics, stable links, latest additions, search aliases, and combined filters.');

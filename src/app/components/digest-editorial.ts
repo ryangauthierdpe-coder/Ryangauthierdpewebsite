@@ -3,7 +3,7 @@ import { general, privateAndCommercial, type TopicDetails } from './digest-topic
 
 type Reference = { label: string; href: string };
 type Source = { name: string; href?: string };
-export type Notes = { observation: string; why?: string; focus: string; references: readonly Reference[]; sources: readonly Source[] };
+export type Notes = { observation: string; why?: string; focus: string; references: readonly Reference[]; sources: readonly Source[]; background?: readonly Source[] };
 
 const site = 'https://www.faa.gov';
 const handbook = `${site}/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation`;
@@ -65,7 +65,7 @@ function notes(observation: string, focus: string, references: Reference[], ...s
 export const revisions: Record<string, Notes> = {
   'qualifying-general-endorsements': { ...notes(
     'An endorsement can look current yet apply to a different make and model.',
-    'Trace the solo history with your instructor. For a transition such as a Cessna 172 to a PA-28-180, check the applicable make/model knowledge and flight-training endorsements and current solo authorization before counting that experience. In AC 61-65K, the additional 90-day example (A.7) does not replace the applicable pre-solo examples A.4 and A.5. Use the current revision and verify questionable entries before the test.',
+    'Trace the solo history with your instructor: match each flight’s date and aircraft make and model to the training records and authorization in effect on that date. For a transition such as a Cessna 172 to a PA-28-180, check the applicable pre-solo knowledge and flight-training records. AC 61-65K distinguishes pre-solo knowledge (A.3), pre-solo flight training (A.4), pre-solo night training when applicable (A.5), and initial and subsequent solo authorizations (A.6 and A.7). The additional 90-day endorsement does not replace the applicable pre-solo endorsements. Check the current guidance and resolve unclear entries before relying on them for eligibility.',
     [...regulation('61.39', '61.87'), endorsements]),
     why: 'That matters when the solo flights are being used to establish eligibility, not just when deciding whether today’s solo is authorized.' },
   'qualifying-general-night-takeoffs-and-landings': notes(
@@ -86,7 +86,7 @@ export const revisions: Record<string, Notes> = {
     [...regulation('91.213', '43.3', '43.9'), { label: '14 CFR Part 43, Appendix A', href: 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-C/part-43/appendix-Appendix%20A%20to%20Part%2043' }]),
   'oral-and-ground-private-pilot-navigation': notes(
     'An electronic flight bag can produce a convincing route and loading result even when the aircraft, wind, fuel or loading inputs are wrong. The result is not a substitute for understanding the calculation.',
-    'Walk through one leg: wind correction, heading, groundspeed, time and fuel. Cross-check performance inputs with the POH/AFM and loading with the current aircraft weight-and-balance record. Explain how a wrong input changes the answer and do a rough independent check before relying on ForeFlight or another tool.',
+    'Walk through one leg: explain how course, wind, and airspeed produce a heading, groundspeed, time, and fuel estimate. Use aircraft data for climb, cruise, and descent where available, and check which flight phases the app assumes or omits. Verify the aircraft’s current empty weight, moment or arm, equipment and loading against its records and POH/AFM. Make an independent reasonableness check before flight. Set up the electronic flight bag on the ground and defer nonessential display changes when they distract from aircraft control or traffic.',
     [...regulation('91.103'), balance, performance, navigation, aircraftDocs], hoover),
   'oral-and-ground-private-pilot-vfr-flight-plans': notes(
     'Filing a VFR flight plan is not the same as activating it. If the plan is never activated, the pilot cannot rely on the associated overdue-flight alerting process.',
@@ -110,7 +110,7 @@ export const revisions: Record<string, Notes> = {
     [aim(1, 1), avionicsDocs, instrumentAcs]),
   'oral-and-ground-instrument-rating-approaches': notes(
     'Rushed setup, an unclear plan for missed approach or circling, and assumptions about what counts as established can lead to an early descent or improvised maneuvering close to terrain.',
-    'Brief the clearance, navigation setup, NOTAMs, minimums, visual references and missed approach. Explain “established” in the context of the clearance, procedure and equipment; do not use half-scale CDI as a universal descent rule. Locate declared distances and a published VDP. A computed visual descent point can inform planning where appropriate, but cannot authorize descent or replace a published restriction. For circling, check category and speed, restrictions, protected area and expanded-area notation, and how you will respond to lost visual contact or an unsuccessful landing. Use stabilized approach criteria.',
+    'Brief the clearance, current chart and NOTAMs. Verify the navigation source, active leg, and indications before relying on them. Trace each segment’s minimum altitude and published restrictions, including any step-down fixes; explain when descent is authorized for that clearance, procedure, and equipment. Half-scale CDI is not a universal descent rule. Check applicable minima, required visual references and landing distance; a computed visual descent point does not authorize descent or override restrictions. For circling, review category and speed, protected-area assumptions and restrictions, including expanded-area notation. Brief how you would respond to an unstable approach, loss of required visual references, or an unsuccessful landing. Rehearse missed-approach timing and routing with an instructor, including what changes if you go missed early or from a circling maneuver.',
     [...regulation('91.175'), aim(5, 4), iph, chart, instrumentAcs], modine, rohlfing),
   'oral-and-ground-instrument-rating-airport-lighting-equipment': notes(
     'Expected runway lights or equipment can be missing, inoperative, or different from what the pilot pictured. That can affect approach planning, visual identification and where the aircraft may legally operate.',
@@ -146,11 +146,11 @@ export const revisions: Record<string, Notes> = {
     [airport, afh(2, 'Ground Operations'), privateAcs]),
   'flight-private-pilot-landings-pattern-entry': notes(
     'A familiar pattern or touchdown point is not a reason to continue when wind, spacing, altitude or energy makes the approach unsuitable.',
-    'Select a runway with wind, runway characteristics, traffic and ATC instructions in mind. Know the recommended 45° entry to downwind and appropriate alternatives such as a midfield crosswind where suitable. Maintain pattern altitude, sequence and communicate. Pick the intended touchdown point, plan energy early, use a forward slip only as appropriate for the aircraft, and go around if a safe landing is not assured.',
+    'Select a runway with wind, runway characteristics, traffic, and ATC instructions in mind. At a non-towered airport, review the recommended 45° downwind entry and suitable alternatives. Plan pattern geometry and spacing with wind in mind, and adjust speed, configuration, and energy early. Discuss when a forward slip is appropriate and check the aircraft’s instructions and limitations; a slip is not a universal fix for excess energy. Use agreed stabilization criteria and go around promptly if the approach is unsuitable rather than trying to salvage a specified touchdown point.',
     [landing, aim(4, 3), { label: 'FAA AC 90-66C · Non-Towered Airport Flight Operations', href: `${site}/regulations_policies/advisory_circulars/index.cfm/go/document.current/documentNumber/90-66` }, privateAcs]),
   'flight-private-pilot-maneuvers-flight-skills': notes(
     'Maneuvers combine accurate aircraft control with clearing, wind awareness and workload management. Fixating on a number can hide a deteriorating trend, and interpreting a tolerance out of context can produce the wrong maneuver.',
-    'Practice ground-reference maneuvers in the applicable ACS entry band of 600–1,000 ft AGL. For steep turns, maintain a steady bank and coordination with smooth inputs. Practice unusual-attitude recovery solely by reference to instruments with a view-limiting device and an instructor. For a simulated emergency descent, discuss cues such as smoke, engine fire and depressurization, then use the appropriate airspeed, configuration and checklist. The Private Airplane ACS calls for 30°–45° of bank in that task; it is not a universal setting for real emergencies.',
+    'Practice ground-reference maneuvers in the applicable ACS entry band of 600–1,000 ft AGL, and practice unusual-attitude recovery by reference to instruments with a view-limiting device and an instructor. Use the linked steep-turn and emergency-descent observations to work on those tasks separately. Compare the task standard with the aircraft procedure instead of treating an evaluation tolerance as a universal operating technique.',
     [ground, basic, emergency, privateAcs, aircraftDocs]),
   'flight-instrument-rating-navigation-procedures': notes(
     'A wrong VOR frequency, GPS leg, navigation source or automation mode can take the airplane off the cleared path even when the pilot knows the route.',
@@ -194,7 +194,7 @@ export const revisions: Record<string, Notes> = {
     [...regulation('91.207'), aircraftDocs]),
   'oral-and-ground-private-pilot-effective-use-of-reference-materials': notes(
     'A useful reference is one you can find and interpret in context. Searching for a memorized phrase may not answer a slightly different question.',
-    'Practice using the FAR/AIM index and table of contents. Find a rule, confirm that it applies to the scenario, and distinguish regulatory text from AIM guidance. Check the current online reference if a printed edition may be out of date.',
+    'Say when you are uncertain instead of guessing. Practice using both the FAR/AIM table of contents and index to narrow the question. Check the current eCFR or FAA publication, rather than treating a summary, forum post, or outdated copy as authoritative. Distinguish regulatory text from advisory guidance, confirm the revision and applicability to the aircraft and operation, then explain how the source changes your decision. Finding a paragraph is only the first step.',
     [standards, { label: 'Current 14 CFR', href: 'https://www.ecfr.gov/current/title-14' }, { label: 'Current AIM', href: `${site}/air_traffic/publications/` }]),
   'oral-and-ground-private-pilot-weather-theory': notes(
     'Recognizing high and low pressure symbols does not by itself explain what the pilot can expect along a route. Circulation, rising or sinking air, and moisture help explain changing conditions.',
@@ -206,19 +206,19 @@ export const revisions: Record<string, Notes> = {
     [weatherServices, { label: 'FAA Aviation Weather Handbook', href: `${site}/regulationspolicies/handbooksmanuals/aviation/faa-h-8083-28b-aviation-weather-handbook` }]),
   'flight-private-pilot-checklist-utilization': notes(
     'A checklist used only on checkride day is not a dependable habit when workload, distraction or stress increases.',
-    'Use the aircraft’s normal checklists in ordinary training. Identify where they fit in each phase so an interruption does not leave an incomplete check unnoticed. Practice resuming deliberately instead of guessing which item was last completed.',
-    [afh(2, 'Ground operations'), aircraftDocs, privateAcs]),
+    'Use the aircraft’s approved procedures and applicable checklists consistently in ordinary training. Learn which immediate actions the aircraft procedure calls for from memory, then verify and continue with the checklist as conditions permit. Use the written checklist for non-time-critical procedures rather than relying on recall. Practice handling interruptions: pause deliberately, identify the last verified item, and resume or restart as appropriate instead of assuming the check is complete.',
+    [afh(2, 'Ground Operations'), emergency, aircraftDocs, privateAcs]),
   'flight-private-pilot-fuel-management': notes(
     'Fuel planning does not end at takeoff. Unexpected burn or missed tank changes can make the original plan unreliable.',
-    'Develop a repeatable method for checking fuel quantity and tank selection in accordance with the POH. Compare actual burn with the plan, and use a cruise check, timer or reminder where appropriate. Decide early what will trigger a route or fuel-stop change.',
+    'Verify fuel quantity by methods appropriate to the aircraft and reconcile independent indications where available. Follow the POH/AFM for selector positions, tank management and any imbalance limitations; do not assume another airplane’s switching routine applies. Track actual burn and usable fuel by tank as appropriate, and discuss how fuel distribution can affect handling. If the trend threatens your planned reserve, reassess early and change the route, fuel stop, or landing plan rather than waiting for the reserve to disappear.',
     [...regulation('91.103'), systems, aircraftDocs]),
   'flight-private-pilot-trim-management': notes(
     'A change in airspeed, configuration or power can leave control forces that mask a trend or add workload if trim is not revisited.',
-    'Set and hold the desired attitude with the flight controls, then trim to relieve sustained pressure. Recheck trim and coordination after configuration or power changes. Practice noticing when the aircraft needs retrimming instead of using trim as a substitute for primary control.',
+    'Set and hold the desired attitude with the primary controls, then trim to relieve sustained pressure. Recheck airspeed and coordination after changes in power or configuration. If an unexpected force persists, consider its cause—such as uncoordinated flight, loading or fuel imbalance, or aircraft configuration—before trimming it away. Resolve discrepancies using the aircraft’s guidance instead of carrying an unexplained control force into the next maneuver.',
     [basic, aircraftDocs, privateAcs]),
   'flight-private-pilot-single-pilot-resource-management-breaking-the-chain': notes(
     'A small mistake need not become a series of mistakes. Dwelling on an earlier error can distract from aircraft control and the next decision.',
-    'In a scenario with your instructor, practice recognizing an error, making the necessary correction and deliberately returning attention to the flight. Name which task to defer or what resource to call on if workload is building. The goal is to interrupt the chain, not pretend errors never occur.',
+    'Practice an error recovery with your instructor: acknowledge what happened, maintain control, reassess what matters now, and correct what can safely be corrected. Defer lower-priority work or use available help if workload is building. Confirm the correction and proceed deliberately. One error need not determine the rest of the flight; dwelling on it can pull attention from the next decision.',
     [adm, privateAcs]),
 };
 
@@ -250,7 +250,7 @@ export const additions: readonly NewEntry[] = [
     [...regulation('61.47', '91.3', '91.113'), adm, standards], hoover) },
   { id: 'simulated-engine-failure-landing-area', title: 'Plan an Emergency Landing You Can Actually Reach', theme: 'emergency-operations', appliesTo: general, tags: ['simulated engine failure', 'forced landing', 'glide planning', 'risk management'], notes: notes(
     'Choosing a field is only the first step. Wind, terrain, obstacles, height and runway or field geometry can turn a promising option into an approach that will not work.',
-    'With a qualified instructor, practice maintaining control and managing glide energy while reassessing usable landing areas and planning a realistic approach. Follow aircraft-specific immediate actions and checklists when appropriate; do not let troubleshooting displace flying the airplane.',
+    'With a qualified instructor, practice choosing a reachable landing area using aircraft glide performance, wind, and height available. Evaluate usable length and surface, slope, terrain, and obstacles on the approach and rollout—not just distance to the field. Allow for turns and realistic energy loss, keep reassessing as conditions change, and prioritize aircraft control while using aircraft-specific immediate actions and checklists as appropriate.',
     [emergency, aircraftDocs, privateAcs, commercialAcs], schmelzerEmergency, rohlfing) },
   { id: 'stall-recognition-and-recovery', title: 'Recognize and Recover from a Stall with Coordination', theme: 'flight-technique', appliesTo: privateAndCommercial, tags: ['angle of attack', 'loss of control', 'slow flight'], notes: notes(
     'Premature recovery, uncoordinated inputs or abrupt control movement can miss the point of the demonstration and make recovery less predictable.',
@@ -268,8 +268,10 @@ export const additions: readonly NewEntry[] = [
     'Confusing AGL with MSL or treating pivotal altitude as fixed can lead to a poor setup as groundspeed changes around the pylon.',
     'Explain how groundspeed affects pivotal altitude above the pylon and relate that to terrain and the altimeter indication. Practice anticipating the wind, maintaining awareness of traffic and terrain, and prioritizing safe aircraft control throughout.',
     [ground, commercialAcs], verville) },
-  { id: 'multiengine-directional-control-engine-identification', title: 'Maintain Directional Control and Verify Engine Identification', theme: 'emergency-operations', appliesTo: ['private', 'instrument', 'commercial'], aircraft: ['AMEL'], tags: ['OEI', 'one engine inoperative', 'multiengine engine failure'], notes: notes(
+  { id: 'multiengine-directional-control-engine-identification', title: 'Maintain Directional Control and Verify Engine Identification', theme: 'emergency-operations', appliesTo: ['private', 'instrument', 'commercial'], aircraft: ['AMEL'], tags: ['OEI', 'one engine inoperative', 'multiengine engine failure'], related: ['vmc-and-critical-engine', 'single-engine-climb-performance', 'single-engine-instrument-approach-workload'], notes: notes(
     'Rushing a memorized procedure can cost directional control or lead to manipulating the wrong engine’s controls.',
     'Work with a qualified multiengine instructor within aircraft limitations. Prioritize aircraft control, accurately identify and verify the affected engine, and use the aircraft-specific procedure before manipulating critical engine controls. Review the ACS tasks for the multiengine class sought.',
-    [multiengine, aircraftDocs, privateAcs, commercialAcs], verville) },
+    [multiengine, aircraftDocs, privateAcs, instrumentAcs, commercialAcs], verville) },
 ];
+
+export { site, handbook, aim, afh, rule, privateAcs, instrumentAcs, commercialAcs, standards, airport, navigation, multiengine, emergency, landing, aircraftDocs, avionicsDocs, supplement, iph, enroute, type Reference, type Source, type NewEntry };

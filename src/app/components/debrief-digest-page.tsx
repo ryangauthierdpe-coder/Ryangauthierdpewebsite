@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, BookOpen, ChevronDown, Clock3, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, BookOpen, ChevronDown, Clock3, Link2, Search, SlidersHorizontal } from 'lucide-react';
 import { Link, useLocation, useNavigate, type To } from 'react-router';
-import { PREPARATION_CENTER, publicResources, referenceCategory } from '../applicant-links';
+import { digestTopic, PREPARATION_CENTER, publicResources, referenceCategory } from '../applicant-links';
+import { SITE_URL } from '../site-metadata';
 import { type DigestObservation } from './digest-observations';
 import { aircraftClasses, applicabilityLabels, digestFilterSearch, emptyFilters, filterDigest, latestCount, latestDate, observationById, ratingChoices, readDigestFilters, type DigestFilters } from './digest-search';
-import { legacyTopics } from './digest-topics';
+import { instructorPerspective, legacyTopics } from './digest-topics';
 import { primaryLink, siteWidth, textLink } from './site-ui';
 
 const fieldClass = 'min-h-11 w-full min-w-0 rounded-md border border-stone-400 bg-white px-3 text-sm text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800';
@@ -103,11 +104,22 @@ function Filters({ categories, filters, setFilters, count, clear, active }: {
 }
 
 function Observation({ item, linkTo }: { item: DigestObservation; linkTo: (id: string) => To }) {
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const shareUrl = new URL(digestTopic(item.id), SITE_URL).href;
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopyStatus('copied');
+    } catch {
+      setCopyStatus('manual');
+    }
+  };
   return <article id={item.id} aria-labelledby={`${item.id}-heading`} className={`${anchorOffset} rounded-xl border border-stone-200 bg-white px-4 py-5 sm:px-6 sm:py-6`}>
     <div className="max-w-[72ch]">
       <h4 id={`${item.id}-heading`} tabIndex={-1} className={`font-display text-xl leading-snug text-slate-950 sm:text-2xl ${headingFocus}`}>{item.title}</h4>
-      <div className="mb-4 mt-2 flex flex-wrap items-center gap-2">
+      <div className="mb-2 mt-2 flex flex-wrap items-center gap-2">
         {[...applicabilityLabels(item), ...(item.aircraft ?? [])].map(label => <span key={label} className="rounded bg-[#edeae0] px-2 py-1 text-xs font-semibold text-slate-800">{label}</span>)}
+        {item.instructor && <span className="rounded bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-950">{instructorPerspective}</span>}
         {item.added && <time dateTime={item.added} className="text-sm text-slate-700">Added {dateFormat.format(new Date(item.added))}</time>}
       </div>
       <dl className="space-y-4 text-base leading-relaxed text-slate-700">
@@ -117,6 +129,10 @@ function Observation({ item, linkTo }: { item: DigestObservation; linkTo: (id: s
           <dt className="text-sm font-semibold text-slate-950">FAA References</dt>
           <dd><ul className="flex flex-wrap gap-x-5">{item.notes.references.map(reference => <li key={reference.href} className="min-w-0 max-w-full"><a className={`${textLink} break-words py-2`} href={reference.href}>{reference.label}</a></li>)}</ul></dd>
         </div>
+        {!!item.notes.background?.length && <div>
+          <dt className="text-sm font-semibold text-slate-950">Examiner Perspective · Background Reading</dt>
+          <dd><ul className="flex flex-wrap gap-x-5">{item.notes.background.map(source => <li key={source.name}>{source.href ? <a className={textLink} href={source.href}>{source.name}</a> : source.name}</li>)}</ul></dd>
+        </div>}
         {!!item.related?.length && <div>
           <dt className="text-sm font-semibold text-slate-950">Related Observations</dt>
           <dd><ul className="flex flex-wrap gap-x-5">{item.related.map(id => {
@@ -125,6 +141,11 @@ function Observation({ item, linkTo }: { item: DigestObservation; linkTo: (id: s
           })}</ul></dd>
         </div>}
       </dl>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3">
+        <button type="button" aria-label={`Copy Link to ${item.title}`} className={textLink} onClick={copyLink}><Link2 size={16} aria-hidden="true" />Copy Link</button>
+        <span role="status" className="text-sm text-slate-700">{copyStatus === 'copied' ? 'Link copied.' : copyStatus === 'manual' ? 'Select and copy the link below.' : ''}</span>
+        {copyStatus === 'manual' && <input aria-label={`Share link for ${item.title}`} readOnly value={shareUrl} onFocus={event => event.currentTarget.select()} className={fieldClass} />}
+      </div>
     </div>
   </article>;
 }
