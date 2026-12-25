@@ -53,7 +53,7 @@ function WorksheetToggle({ open, toggle, tableId }: { open: boolean; toggle: () 
   </button>;
 }
 
-export function ExperienceAudit({ aircraft, prefix, rows, renderGuidance }: { aircraft: Aircraft | 'instrument-airplane' | 'commercial-airplane'; prefix: string; rows: ExperienceRow[]; renderGuidance?: (index: number) => ReactNode }) {
+export function ExperienceAudit({ aircraft, prefix, rows, startIndex = 0, renderGuidance }: { aircraft: Aircraft | 'instrument-airplane' | 'commercial-airplane'; prefix: string; rows: ExperienceRow[]; startIndex?: number; renderGuidance?: (index: number) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const tableId = useId();
   return <div className="space-y-2">
@@ -61,7 +61,8 @@ export function ExperienceAudit({ aircraft, prefix, rows, renderGuidance }: { ai
     <WorksheetToggle open={open} toggle={() => setOpen(!open)} tableId={tableId} />
     <table id={tableId} role="table" aria-label={`${aircraft} experience worksheet`} className={tableStyle}>
       <thead className="pp-table-head sr-only md:not-sr-only"><tr>{['Reviewed', 'Experience requirement', 'Minimum', 'Actual (optional)'].map((title, index) => <th scope="col" key={title} data-worksheet-field={index === 3 ? '' : undefined} hidden={index === 3 && !open} className="border-b border-stone-300 py-2 pr-2">{title}</th>)}</tr></thead>
-      <tbody className="block md:table-row-group">{rows.map(([subject, minimum, reference], index) => {
+      <tbody className="block md:table-row-group">{rows.map(([subject, minimum, reference], rowIndex) => {
+      const index = startIndex + rowIndex;
       const id = `${prefix}.${index}`;
       const guidance = renderGuidance?.(index);
       return <Fragment key={id}><tr role="row" className={rowStyle}>

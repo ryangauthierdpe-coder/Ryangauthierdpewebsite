@@ -28,7 +28,7 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
   const commercial = rating === 'commercial';
   switch (block.kind) {
     case 'checks': return <ul className={section === 'timeline' && !commercial ? 'list-disc space-y-1 pl-5' : 'pp-checks divide-y divide-stone-200'}>
-      {block.items.map(([subject, description, displayLabel = subject]) => {
+      {block.items.map(([subject, description, displayLabel = subject, supporting]) => {
         const id = reviewId(section, subject);
         const show = !privatePath || itemApplies(id, privatePath);
         const printNote = privatePath && itemPathwayNote(id);
@@ -39,6 +39,9 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
           {!commercial && isGuidance(section, subject) ? <p className={section === 'timeline' ? undefined : 'py-2'}>{words}</p>
             : <StatusControl id={id} label={displayLabel}>{words}</StatusControl>}
           {printNote && <p data-print-all hidden>{printNote}</p>}
+          {supporting && <div className="space-y-2 pb-3 pl-4 sm:pl-11">
+            {supporting.map((part, index) => <GuideBlock key={index} block={part} section={section} rating={rating} privatePath={privatePath} />)}
+          </div>}
           {id === 'packing.practical-test-fee' && (commercial ? <CommercialPracticalTestFee /> : instrument ? <InstrumentPracticalTestFee /> : privatePath && <PracticalTestFee />)}
         </li>;
       })}
@@ -66,7 +69,7 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
       {block.labels.map(label => <Field key={label} id={`${section}.${slug(label)}`} label={label} type={label.toLowerCase().endsWith('date') ? 'date' : 'text'} />)}
     </div>;
     case 'experience': return <ExperienceAudit aircraft={block.aircraft} prefix={`experience.${block.aircraft}`} rows={experienceRows(block.aircraft)} />;
-    case 'experience-rows': return <ExperienceAudit aircraft={commercial ? 'commercial-airplane' : 'instrument-airplane'} prefix={commercial ? commercialExperiencePrefix(block) : instrumentExperiencePrefix(block)} rows={block.rows}
+    case 'experience-rows': return <ExperienceAudit aircraft={commercial ? 'commercial-airplane' : 'instrument-airplane'} prefix={commercial ? commercialExperiencePrefix(block) : instrumentExperiencePrefix(block)} rows={block.rowRange ? block.rows.slice(...block.rowRange) : block.rows} startIndex={block.rowRange?.[0]}
       renderGuidance={block.rowGuidance ? index => block.rowGuidance?.[index]?.map((part, key) => <GuideBlock key={key} block={part} section={section} rating={rating} />) : undefined} />;
     case 'supplement': return <details data-print-expand={!block.optional ? '' : undefined} data-print-if-filled={block.optional ? '' : undefined}
       className="rounded-md border border-stone-300 px-3">

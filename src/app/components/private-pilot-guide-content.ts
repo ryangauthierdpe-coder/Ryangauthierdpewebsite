@@ -1,6 +1,7 @@
 import { PRIVATE_ACS } from '../official-references';
-import { EXAMINER_LOADING_DETAILS, FOREIGN_CHECKLIST, FOREIGN_DOCUMENTS, INITIAL_PRIVATE_DURATION, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION, USAS_GUIDANCE, USAS_PORTAL } from './preparation-shared';
+import { EXAMINER_LOADING_DETAILS, FOREIGN_CHECKLIST, FOREIGN_DOCUMENTS, INITIAL_PRIVATE_DURATION, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION, TRAINING_LOG_GUIDANCE, USAS_GUIDANCE, USAS_PORTAL } from './preparation-shared';
 import type { Aircraft, Block, ExperienceRow, Group, GuideSection, Item, MaintenanceRow, Pathway, Reference } from './preparation-guide-model';
+import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
 
 export type { GuideSection } from './preparation-guide-model';
 
@@ -16,7 +17,7 @@ const refs = (...links: Reference[]): Block => ({ kind: 'links', links });
 const cfr = (section: string, label = `§ ${section}`): Reference => [label, `https://www.ecfr.gov/current/title-14/section-${section}`];
 const rules = (...sections: string[]): Reference[] => sections.map(section => cfr(section));
 const acs: Reference = ['Private Pilot for Airplane Category ACS (FAA-S-ACS-6C)', PRIVATE_ACS];
-const ac: Reference = ['FAA AC 61-65K — Certification: Pilots and Flight and Ground Instructors', 'https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_61-65K.pdf'];
+const ac: Reference = ['FAA AC 61-65K — Certification: Pilots and Flight and Ground Instructors', endorsementPdf];
 const iacra: Reference = ['IACRA', 'https://iacra.faa.gov/'];
 const usas: Reference = ['U.S. Agent for Service FAQ', 'https://usas.faa.gov/faq'];
 const aim: Reference = ['FAA Aeronautical Information Manual (AIM)', 'https://www.faa.gov/air_traffic/publications/'];
@@ -38,15 +39,15 @@ export function experienceRows(aircraft: Aircraft): ExperienceRow[] {
   const basis = aircraft === 'single-engine' ? '61.109(a)' : '61.109(b)';
   const rows: [subject: string, minimum: string, paragraph?: string][] = [
     ['Total flight experience', '40 hours'],
-    ['Flight training with an authorized instructor', '20 hours'],
+    ['Flight training (dual received) from an authorized instructor', '20 hours'],
     [`Solo flight in ${aircraft === 'single-engine' ? 'a single-engine airplane' : 'an airplane'}`, '10 hours', '(5)'],
-    [`Cross-country flight training in a ${aircraft} airplane`, '3 hours', '(1)'],
-    [`Night flight training in a ${aircraft} airplane`, '3 hours', '(2)'],
+    [`Cross-country flight training received in a ${aircraft} airplane`, '3 hours', '(1)'],
+    [`Night flight training received in a ${aircraft} airplane`, '3 hours', '(2)'],
     ['Qualifying night cross-country flight', 'More than 100 NM total', '(2)(i)'],
     ['Night takeoffs', '10', '(2)(ii)'],
     ['Night full-stop landings, each involving a traffic pattern', '10', '(2)(ii)'],
-    [`Flight training solely by reference to instruments in a ${aircraft} airplane`, '3 hours', '(3)'],
-    [`Practical test preparation in a ${aircraft} airplane within the required two-calendar-month period`, '3 hours', '(4)'],
+    [`Flight training received solely by reference to instruments in a ${aircraft} airplane`, '3 hours', '(3)'],
+    [`Practical test preparation flight training received in a ${aircraft} airplane within the required two-calendar-month period`, '3 hours', '(4)'],
     ['Solo cross-country time', '5 hours', '(5)(i)'],
     ['Qualifying long solo cross-country flight', '150 NM total', '(5)(ii)'],
     ['Full-stop landings during long solo cross-country', '3 points', '(5)(ii)'],
@@ -110,8 +111,8 @@ export const guideSections: GuideSection[] = [
       ['Night flights', 'Document takeoffs and landings separately. Logging night flight time does not establish that the takeoff occurred at night. Know the different time periods for logging night, aircraft lighting and night passenger currency.'],
       ['Instrument training', 'Verify entries document straight and level flight, constant-airspeed climbs and descents, turns to headings, unusual attitude recovery, radio communications and appropriate navigation systems/facilities and radar services.'],
       ['Practical test preparation', 'Ensure the three hours of required preparation training and the applicable endorsements are valid on the actual test date, especially after rescheduling.'],
-      ['Solo time', 'Flight time with another person aboard is not solo flight time merely because you manipulated the controls.'],
-      ['Training record quality', 'Review the underlying entries, not just totals. Verify the date, aircraft, route, duration, training provided and required instructor signature and certificate information.'],
+      ['Solo time', 'Flight time with another person aboard is not solo. Do not substitute dual received, other PIC time, or instructor-on-board PIC-duty credit available under a different rule for the § 61.109 solo requirement.'],
+      ['Training record quality', TRAINING_LOG_GUIDANCE],
     ), refs(...rules('61.1', '61.51', '61.109'), digest)),
     group('Optional qualifying flight records', { kind: 'flights' }),
     group('Simulator and flight training device credit', text('Under § 61.109(k), up to 2.5 hours of authorized-instructor training in a qualifying full flight simulator or flight training device representing the appropriate aircraft may count toward required flight training. Up to 5 hours may count in an applicable course at a Part 142-certificated training center. An approved Part 142 private pilot course may qualify for the separate 35-hour total provision in § 61.109(k)(3), unless the FAA approves fewer hours. Verify device, course and credit with your instructor; this provision does not convert device time to solo aircraft flight time.'), refs(cfr('61.109'))),
@@ -132,31 +133,31 @@ export const guideSections: GuideSection[] = [
     ), text('Use the ratings question in the dashboard to check the § 61.63(b)(4) knowledge test exception. If you are unsure, verify applicability with your instructor. Review the applicable ACS Additional Rating Task Table with your instructor.'), callout('An additional category rating does not qualify for the experience relief available to a class add-on under § 61.63(c).'), refs(...rules('61.63', '61.71', '61.107', '61.109'), acs)),
   ] },
   { id: 'endorsements', title: 'Required Endorsements', short: 'Endorsements', groups: [
-    group(undefined, text('Review AC 61-65K, Appendix A, with your instructor. Endorsements must be properly dated and signed and include the applicable instructor certificate details and recent experience end date or certificate expiration date. This checklist is not an actual regulatory endorsement.'), refs(ac)),
+    group(undefined, text('Review AC 61-65K, Appendix A, with your instructor. Endorsements must be properly dated and signed and include the applicable instructor certificate details and recent experience end date or certificate expiration date. The samples are guidance, not endorsements issued by this checklist. One legally sufficient entry can cover multiple requirements; verify that it addresses each applicable provision.'), refs(ac)),
     group('Practical Test Eligibility Endorsements — As applicable', endorsements(
-      ['A.36 — Aeronautical knowledge test', '§§ 61.35(a)(1), 61.103(d) and 61.105. If a knowledge test endorsement is required, verify the endorsement authorizing the test.'],
-      ['A.1 — Practical test prerequisites', '§ 61.39(a)(6)(i) and (ii). Verify the required preparation training was received and logged within the two calendar months preceding the month of application, and the applicant was found prepared. When § 61.109(a)(4) or (b)(4) applies, separately verify three hours of practical test preparation training in the applicable airplane class within the preceding two calendar months from the month of the test. Verify both windows after rescheduling.'],
-      ['A.2 — Knowledge test deficiencies', '§ 61.39(a)(6)(iii), as applicable. Confirm you reviewed the deficient knowledge areas with your instructor and obtained the appropriate endorsement.'],
+      ['A.36 — Aeronautical knowledge test', '§§ 61.35(a)(1), 61.103(d) and 61.105. Review the historical authorization if required; it does not need to be reissued just because the practical test is next.', undefined, [sample('A.36')]],
+      ['A.1 — Practical test prerequisites', '§ 61.39(a)(6)(i) and (ii). Verify the required preparation training was received and logged within the two calendar months preceding the month of application, and the applicant was found prepared. When § 61.109(a)(4) or (b)(4) applies, separately verify three hours of practical test preparation training in the applicable airplane class within the preceding two calendar months from the month of the test. Verify both windows after rescheduling.', undefined, [sample('A.1')]],
+      ['A.2 — Knowledge test deficiencies', '§ 61.39(a)(6)(iii), as applicable. Confirm you reviewed the deficient knowledge areas with your instructor and obtained the appropriate endorsement.', undefined, [sample('A.2')]],
     ), { kind: 'reminders', topic: 'training' }, { kind: 'knowledge' }),
     conditional(['initial'], 'Initial Private Pilot flight proficiency', endorsements(
-      ['A.37 — Private Pilot flight proficiency and practical test', '§§ 61.103(f), 61.107(b) and 61.109. Verify completion of applicable training, experience and preparation for the category and class sought.'],
+      ['A.37 — Private Pilot flight proficiency and practical test', '§§ 61.103(f), 61.107(b) and 61.109. Verify completion of applicable training, experience and preparation for the category and class sought.', undefined, [sample('A.37')]],
     )),
     conditional(['initial', 'category'], 'Historical Training and Solo Endorsements — When applicable', endorsements(
-      ['A.3 — Pre-solo aeronautical knowledge', '§ 61.87(b).'],
-      ['A.4 — Pre-solo flight training and proficiency', '§ 61.87(c).'],
-      ['A.6/A.7 — Initial or subsequent 90-day solo authorization', '§§ 61.87(n) and (p). Confirm the specific make and model is covered.'],
-      ['A.9 — Solo cross-country authorization', '§ 61.93(c)(1) and (2).'],
-      ['A.10 — Individual solo cross-country planning approval', '§ 61.93(c)(3).'],
-      ['A.5, A.8, A.11, A.12 and A.13', 'Applicable night solo, limited/repeated cross-country and Class B authorizations if those operations were conducted.'],
+      ['A.3 — Pre-solo aeronautical knowledge', '§ 61.87(b).', undefined, [sample('A.3')]],
+      ['A.4 — Pre-solo flight training and proficiency', '§ 61.87(c).', undefined, [sample('A.4')]],
+      ['A.6/A.7 — Initial or subsequent 90-day solo authorization', '§§ 61.87(n) and (p). Confirm the specific make and model is covered.', undefined, [sample('A.6'), sample('A.7')]],
+      ['A.9 — Solo cross-country authorization', '§ 61.93(c)(1) and (2).', undefined, [sample('A.9')]],
+      ['A.10 — Individual solo cross-country planning approval', '§ 61.93(c)(3).', undefined, [sample('A.10')]],
+      ['A.5, A.8, A.11, A.12 and A.13', 'Applicable night solo, limited/repeated cross-country and Class B authorizations if those operations were conducted.', undefined, (['A.5', 'A.8', 'A.11', 'A.12', 'A.13'] as const).map(id => sample(id))],
     ), callout('Verify endorsements were valid when each qualifying solo flight occurred. If flying solo to or from the test, ensure endorsements are current and operating limitations are satisfied. The practical test endorsement does not authorize a student solo repositioning flight.')),
     conditional(['class', 'category'], 'Additional rating endorsement — When applicable', endorsements(
-      ['A.78 — Additional category or class rating', 'Verify the instructor’s endorsement attests to competency in the applicable knowledge areas and proficiency in the applicable areas of operation under § 61.63(b)(2) for a category or § 61.63(c)(1) for a class.'],
+      ['A.78 — Additional category or class rating', 'Verify the instructor’s endorsement attests to competency in the applicable knowledge areas and proficiency in the applicable areas of operation under § 61.63(b)(2) for a category or § 61.63(c)(1) for a class.', undefined, [sample('A.78', text('Adapt the FAA sample to name the actual category or class sought; the sample ends with “type rating.”'))]],
     )),
     conditional(['retest'], 'Retest Endorsements — After a Notice of Disapproval', endorsements(
-      ['A.77 — Retesting following failure of a knowledge or practical test, § 61.49', 'Verify additional training and the required proficiency endorsement following a Notice of Disapproval.'],
+      ['A.77 — Retesting following failure of a knowledge or practical test, § 61.49', 'Verify additional training and the required proficiency endorsement following a Notice of Disapproval.', undefined, [sample('A.77')]],
     )),
     group('Aircraft-Specific and Conditional Endorsements', endorsements(
-      ['Aircraft-specific endorsements/PIC authorization', 'If applicable, review the § 61.31 endorsements for category/class, complex, high-performance, pressurized aircraft or tailwheel operations, based on the aircraft and who will act as PIC.'],
+      ['Aircraft-specific endorsements/PIC authorization', 'If applicable, review the § 61.31 endorsements A.72–A.76 based on the aircraft and who will act as PIC. These are not universal test prerequisites.', undefined, aircraftEndorsementSamples],
       ['Other endorsements', 'Any required by the specific certification pathway or certificate limitations.'],
     ), observations(['Missing signatures or referrals', 'Confirm that each underlying entry and endorsement supports the exact activity, pathway and date. Checking a box does not issue or replace an endorsement.']), refs(digest)),
   ] },

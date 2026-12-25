@@ -101,7 +101,7 @@ export const commercialExperiencePrefix = (block: Extract<Block, { kind: 'experi
 export function commercialReviewKeys(section: GuideSection, tags: ReadonlySet<Pathway>) {
   function keys(block: Block): string[] {
     if (block.kind === 'checks') return block.items.map(([subject]) => reviewId(section.id, subject));
-    if (block.kind === 'experience-rows') return block.rows.map((_, i) => `${commercialExperiencePrefix(block)}.${i}`);
+    if (block.kind === 'experience-rows') return block.rows.map((_, i) => `${commercialExperiencePrefix(block)}.${i}`).slice(...(block.rowRange ?? [0]));
     if (block.kind === 'maintenance') return commercialMaintenanceRows.map((_, i) => `maintenance.${i}`);
     if (block.kind === 'supplement') return block.blocks.flatMap(keys);
     return [];

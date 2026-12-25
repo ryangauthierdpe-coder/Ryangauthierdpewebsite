@@ -1,6 +1,7 @@
 import { ENDORSEMENTS_AC, INSTRUMENT_ACS, PART_61 } from '../official-references';
 import type { Block, ExperienceRow, Group, GuideSection, Item, Pathway, Reference } from './preparation-guide-model';
-import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
+import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING, TRAINING_LOG_GUIDANCE } from './preparation-shared';
+import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
 
 export const instrumentTitle = 'Instrument Rating — Airplane Preparation Guide';
 export const instrumentIntro = 'This guide is designed to help you and your instructor verify that you have everything necessary for your instrument rating practical test. You are encouraged to complete it in advance, either independently or with your instructor. Your progress is saved privately on your device and is not submitted to Ryan. If you have any questions regarding your preparation or eligibility, you are always welcome to reach out in advance.';
@@ -18,7 +19,7 @@ const rule = (n: string): Reference => [`§ ${n}`, `https://www.ecfr.gov/current
 const appendix: Reference = ['Part 141 Appendix C', 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-H/part-141/appendix-Appendix%20C%20to%20Part%20141'];
 const contact: Reference = ['Contact Ryan', instrumentContact];
 const ac: Reference = ['Current AC 61-65 (FAA publication page)', ENDORSEMENTS_AC];
-const acSamples: Reference = ['AC 61-65K sample endorsements (PDF)', 'https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_61-65K.pdf'];
+const acSamples: Reference = ['AC 61-65K sample endorsements (PDF)', endorsementPdf];
 const policy: Reference = ['Published payment and appointment policies', '/faq#booking-policies'];
 const arrival: Reference = ['Practical test meeting location and arrival instructions', '/preparation#meeting-location'];
 const acs: Reference = [instrumentAcsLabel, INSTRUMENT_ACS];
@@ -30,8 +31,8 @@ export const standardPic: ExperienceRow[] = [
 ];
 export const instrumentTime: ExperienceRow[] = [
   ['Actual or simulated instrument experience in the required areas of operation', '40 hours', '61.65(d)(2)'],
-  ['Training from an authorized instructor who holds an instrument-airplane instructor rating (included in the 40 hours)', '15 hours', '61.65(d)(2)'],
-  ['Recent instrument flight training in an appropriate airplane with an authorized instructor, within two calendar months before the test (included in the 40 hours)', '3 hours', '61.65(d)(2)(i)'],
+  ['Instrument training received from an authorized instructor who holds an instrument-airplane instructor rating (included in the 40 hours)', '15 hours', '61.65(d)(2)'],
+  ['Recent instrument flight training (dual received) in an appropriate airplane with an authorized instructor, within two calendar months before the test (included in the 40 hours)', '3 hours', '61.65(d)(2)(i)'],
 ];
 export const appendixCCrossCountry = [
   'At least 250 nautical miles along airways or ATC-directed routing.',
@@ -81,7 +82,7 @@ export const instrumentSections: GuideSection[] = [
     group('Instrument experience totals', rows(instrumentTime), text('The 10-hour airplane component is part of the cross-country total. The instructor and recent training hours are components of instrument experience, not hours to add to the 40-hour total.')),
     group(undefined, details('How to review cross-country and instrument records', text(
       'Under § 61.1, the cross-country definition for instrument airplane aeronautical experience generally requires a landing more than 50 NM straight-line from the original departure point. Verify qualifying flights and PIC logging. Acting as a safety pilot does not automatically qualify someone to log cross-country or instrument time.',
-    ), text('Actual instrument time involves controlling the aircraft solely by reference to instruments in actual instrument conditions. Simulated instrument flight in an aircraft is distinct from training-device time. Instruction received must be properly documented and may overlap with qualifying instrument time; do not count it twice. Verify approach location and type, and the safety pilot’s name where required by § 61.51.'), links(rule('61.1'), rule('61.51'), rule('61.65')))),
+    ), text('Log actual or simulated instrument time only when operating the aircraft solely by reference to instruments under actual or simulated instrument conditions, as applicable. Simulated instrument flight in an aircraft is distinct from training-device time. Qualifying instrument experience and instrument training received may overlap. Verify approach location and type, and the safety pilot’s name where required by § 61.51.'), text(TRAINING_LOG_GUIDANCE), links(rule('61.1'), rule('61.51'), rule('61.65')))),
     group('Qualifying IFR cross-country flight (§ 61.65(d)(2)(ii))', checks(
       ['Airplane and authorized instructor', 'Verify the training flight was conducted in an airplane with an appropriately authorized instructor.'],
       ['Conducted under IFR', 'Verify the flight was conducted under IFR and a flight plan was filed with ATC. Filing alone does not establish that the flight was conducted under IFR.'],
@@ -124,11 +125,12 @@ export const instrumentSections: GuideSection[] = [
   ] },
   { id: 'endorsements', short: 'Endorsements', title: 'Instructor Endorsements', groups: [
     group(undefined, checks(
-      ['Instrument training and practical test recommendation', 'Verify completion of applicable ground training or qualifying home study, logged flight training, and the instructor’s practical test recommendation (§ 61.65(a); AC sample A.43).'],
-      ['Practical test prerequisites and recent preparation', 'Verify the applicable recent training and readiness endorsement under § 61.39 (AC sample A.44). If a knowledge test was required, confirm that the instructor reviewed and addressed any deficiencies and that the endorsement documents satisfactory knowledge in those areas.'],
-      ['Other applicant or aircraft endorsements (if applicable)', 'Verify only endorsements required for the actual operation or privileges exercised; do not assume complex, high-performance, or tailwheel endorsements are required in every case.'],
-    ), details('FAA endorsement samples', text('AC 61-65K Appendix A gives sample A.42 for the aeronautical knowledge test, A.43 for flight proficiency and the practical test, A.44 for instrument practical test prerequisites, and A.77 for retesting after failure. The samples are guidance; different wording does not invalidate a legally sufficient endorsement. A properly worded endorsement may address more than one requirement.'), links(ac, acSamples, rule('61.35'), rule('61.39'), rule('61.65')))),
-    when('ir-knowledge', undefined, details('Previous knowledge test endorsement', text('Sample A.42 is for authorization to take the knowledge test, when required. It does not need to be issued again for the practical test.'))),
+      ['Instrument training and practical test recommendation', 'Verify completion of applicable ground training or qualifying home study, logged flight training, and the instructor’s practical test recommendation under § 61.65(a)(6).', 'Instrument flight proficiency and practical test recommendation — A.43', [sample('A.43')]],
+      ['Practical test prerequisites and recent preparation', 'Verify recent preparation and readiness under § 61.39(a)(6). If applicable, confirm the instructor reviewed knowledge test deficiencies and documented satisfactory knowledge in those areas.', 'Instrument practical test prerequisites — A.44', [sample('A.44', text('The sample uses test-date wording. Apply the regulation itself: § 61.39(a)(6)(i) measures preparation from the month of application. Separately verify the three hours of recent instrument flight training before the test under § 61.65(d)(2)(i), when applicable. Include the deficiency statement only when applicable.'))]],
+      ['Other applicant or aircraft endorsements (if applicable)', 'Verify only endorsements required for the actual operation or privileges exercised. The § 61.31 aircraft samples A.72–A.76 are not universal instrument test prerequisites.', undefined, aircraftEndorsementSamples],
+    ), text('The AC 61-65K samples are guidance. One legally sufficient endorsement may cover more than one requirement.'), links(ac, acSamples, rule('61.35'), rule('61.39'), rule('61.65'))),
+    when('ir-knowledge', undefined,
+      text('A.42 is the historical authorization to take the instrument knowledge test when required. It does not need to be issued again for the practical test.'), sample('A.42')),
   ] },
   { id: 'airworthiness', short: 'Airworthiness', title: 'Aircraft Airworthiness & Maintenance', groups: [
     group('Aircraft documentation', checks(
@@ -169,7 +171,7 @@ export const instrumentSections: GuideSection[] = [
   ] },
   { id: 'retest', short: 'Retest', title: 'Retest Following Disapproval', only: ['retest'], groups: [
     group(undefined, checks(
-      ['Additional training and retest endorsement', 'Complete necessary additional training and obtain the § 61.49 endorsement from the instructor who provided it (AC sample A.77).'],
+      ['Additional training and retest endorsement', 'Complete necessary additional training and obtain the § 61.49 endorsement from the instructor who provided it.', 'Additional training and retest endorsement — A.77', [sample('A.77')]],
       ['Remaining requirements and updated IACRA', 'Review remaining areas using the Notice of Disapproval and ACS. Complete and sign the updated application as required.'],
       ['Retest eligibility and credit window', `Confirm current eligibility. ${creditWindow}`],
     ), links(rule('61.43'), rule('61.49'), policy)),

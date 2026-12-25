@@ -2,6 +2,7 @@ export const INITIAL_PRIVATE_DURATION = 'Allow approximately five to six hours f
 export const PRIVATE_GROUND_DURATION = 'Approximately 1.5–2 hours';
 export const PRIVATE_FLIGHT_DURATION = 'Approximately 1.5–2 hours';
 export const PRACTICAL_TEST_PAYMENT = 'Cash is preferred; a certified cashier’s check is accepted. Personal checks and credit cards are not accepted for practical tests.';
+export const TRAINING_LOG_GUIDANCE = 'Under § 61.51(h), document training received with a description and duration of the lesson and the authorized instructor’s legible endorsement, signature, certificate number, and applicable recent experience end date or certificate expiration date. Training received (dual received) and PIC time may overlap when each independently meets its logging requirements. Do not count the same flight twice toward a total.';
 export const FOREIGN_CHECKLIST = '/#service-foreign';
 export const USAS_PORTAL = 'https://usas.faa.gov/';
 export const FOREIGN_DOCUMENTS = 'If required by your specific certification basis, have your current foreign pilot license, FAA verification letter, and supporting documents available. Confirm what applies to your application with your instructor or examiner.';

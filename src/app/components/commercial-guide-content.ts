@@ -1,7 +1,7 @@
 import { COMMERCIAL_ACS, ENDORSEMENTS_AC, PART_61 } from '../official-references';
 import type { Block, ExperienceRow, Group, GuideSection, Item, Pathway, Reference } from './preparation-guide-model';
-import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
-import { commercialSamplePdf, commercialSamples } from './commercial-endorsement-samples';
+import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING, TRAINING_LOG_GUIDANCE } from './preparation-shared';
+import { endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
 
 export const commercialTitle = 'Commercial Pilot — Airplane Preparation Guide';
 export const commercialIntro = 'This guide is designed to help you and your instructor verify that you have everything necessary for your commercial pilot practical test. You are encouraged to complete it in advance, either independently or with your instructor. Your progress is saved privately on your device and is not submitted to Ryan. If you have any questions regarding your preparation or eligibility, you are always welcome to reach out in advance.';
@@ -23,7 +23,7 @@ const policy: Reference = ['Published payment and appointment policies', '/faq#b
 const arrival: Reference = ['Practical test meeting location and arrival instructions', '/preparation#meeting-location'];
 const acs: Reference = [commercialAcsLabel, COMMERCIAL_ACS];
 const ac: Reference = ['Current FAA AC 61-65', ENDORSEMENTS_AC];
-const acPdf: Reference = ['AC 61-65K, Appendix A (PDF)', commercialSamplePdf];
+const acPdf: Reference = ['AC 61-65K, Appendix A (PDF)', endorsementPdf];
 const instrumentInterpretations: Reference[] = [
   ['FAA Hartzell interpretation — December 17, 2010', 'https://www.faa.gov/media/14131'],
   ['FAA Oord interpretation — August 2, 2018', 'https://www.faa.gov/media/11141'],
@@ -81,13 +81,13 @@ export const commercialTotals: ExperienceRow[] = [
 function classRows(aircraft: 'single-engine' | 'multiengine', subpart: 'a' | 'b'): ExperienceRow[] {
   const ref = `61.129(${subpart})`;
   return [
-    [`Training in the applicable ${aircraft} areas of operation`, '20 hours', `${ref}(3)`],
+    [`Flight training received in the applicable ${aircraft} areas of operation`, '20 hours', `${ref}(3)`],
     ['Commercial instrument training', '10 hours', `${ref}(3)(i)`],
-    [subpart === 'a' ? 'Training in a complex, turbine-powered or qualifying technically advanced airplane, or a combination, appropriate to the land rating' :
-      'Training in a multiengine complex or turbine-powered airplane', '10 hours', `${ref}(3)(ii)`],
-    [`Daytime training cross-country in a ${aircraft} airplane, more than 100 NM straight-line from the original departure point`, 'One 2-hour flight', `${ref}(3)(iii)`],
-    [`Nighttime training cross-country in a ${aircraft} airplane, more than 100 NM straight-line from the original departure point`, 'One 2-hour flight', `${ref}(3)(iv)`],
-    [`Practical test preparation with an authorized instructor in a ${aircraft} airplane within the preceding two calendar months from the month of the test`, '3 hours', `${ref}(3)(v)`],
+    [subpart === 'a' ? 'Flight training received in a complex, turbine-powered or qualifying technically advanced airplane, or a combination, appropriate to the land rating' :
+      'Flight training received in a multiengine complex or turbine-powered airplane', '10 hours', `${ref}(3)(ii)`],
+    [`Daytime cross-country flight training received in a ${aircraft} airplane, more than 100 NM straight-line from the original departure point`, 'One 2-hour flight', `${ref}(3)(iii)`],
+    [`Nighttime cross-country flight training received in a ${aircraft} airplane, more than 100 NM straight-line from the original departure point`, 'One 2-hour flight', `${ref}(3)(iv)`],
+    [`Practical test preparation flight training received in a ${aircraft} airplane within the preceding two calendar months from the month of the test`, '3 hours', `${ref}(3)(v)`],
     [`Solo or performing PIC duties with an authorized instructor aboard in a ${aircraft} airplane`, '10 hours', `${ref}(4)`],
     [`Qualifying ${aircraft} cross-country with at least three landing points and one at least 250 NM straight-line from the original departure point (Hawaii exception: longest segment at least 150 NM straight-line)`, '300 NM total', `${ref}(4)(i)`],
     [`Night VFR in a ${aircraft} airplane with 10 takeoffs and 10 landings, each landing involving a traffic pattern, at an airport with an operating control tower`, '5 hours', `${ref}(4)(ii)`],
@@ -95,13 +95,16 @@ function classRows(aircraft: 'single-engine' | 'multiengine', subpart: 'a' | 'b'
 }
 export const commercialAselRows = classRows('single-engine', 'a');
 export const commercialAmelRows = classRows('multiengine', 'b');
-const rows = (values: ExperienceRow[], subpart?: 'a' | 'b'): Block => ({ kind: 'experience-rows', rows: values, rowGuidance: subpart ? classGuidance(subpart) : undefined });
+const rows = (values: ExperienceRow[], subpart?: 'a' | 'b', rowRange?: readonly [number, number?]): Block => ({ kind: 'experience-rows', rows: values, rowRange, rowGuidance: subpart ? classGuidance(subpart) : undefined });
 
-type SampleId = keyof typeof commercialSamples;
-function sample(id: SampleId, ...extra: Block[]): Block {
-  const [purpose, citation, quotation] = commercialSamples[id];
-  return details(`${id} — ${purpose} (${citation})`, text(`“${quotation}”`), ...extra);
-}
+const classExperience = (subpart: 'a' | 'b'): Block[] => {
+  const values = subpart === 'a' ? commercialAselRows : commercialAmelRows;
+  const aircraft = subpart === 'a' ? 'single-engine land' : 'multiengine land';
+  return [
+    text(`The following ${aircraft} requirements are components of the applicable commercial pilot training requirements under §§ 61.127 and 61.129(${subpart})(3). The specified instrument, specialized-airplane, training cross-country and recent preparation items are included in the 20-hour training requirement, not additional hours on top of it.`),
+    rows(values, subpart, [0, 6]),
+  ];
+};
 
 // The first tuple member is the existing review key source, independent of the displayed title.
 export const commercialEndorsementItems = {
@@ -150,10 +153,12 @@ export const commercialSections: GuideSection[] = [
   ] },
   { id: 'experience', short: 'Part 61 experience', title: 'Part 61 Aeronautical Experience', only: ['cp-asel-part61', 'cp-amel-part61'], groups: [
     group('Flight time and PIC totals', rows(commercialTotals), text('Airplane and cross-country amounts are subsets of the listed totals, not additional hours. Verify the applicable § 61.1 cross-country definition and the underlying logbook entries.')),
-    when('cp-asel-part61', 'Single-engine land training and flights — § 61.129(a)', rows(commercialAselRows, 'a')),
-    when('cp-amel-part61', 'Multiengine land training and flights — § 61.129(b)', rows(commercialAmelRows, 'b')),
+    when('cp-asel-part61', 'Required Flight Training (Dual Received)', ...classExperience('a')),
+    when('cp-amel-part61', 'Required Flight Training (Dual Received)', ...classExperience('b')),
+    when('cp-asel-part61', 'Solo or Performing the Duties of PIC — § 61.129(a)(4)', rows(commercialAselRows, 'a', [6])),
+    when('cp-amel-part61', 'Solo or Performing the Duties of PIC — § 61.129(b)(4)', rows(commercialAmelRows, 'b', [6])),
     group(undefined, details('How to review commercial training records',
-      text('The specified instrument, specialized-airplane, training cross-country and recent preparation items are included in the 20-hour training requirement, not additional hours on top of it.'),
+      text(TRAINING_LOG_GUIDANCE),
       links(rule('61.1'), rule('61.51'), rule('61.127'), rule('61.129')))),
   ] },
   { id: 'part141', short: 'Part 141 course', title: 'Part 141 Approved Course', only: ['part141'], groups: [
