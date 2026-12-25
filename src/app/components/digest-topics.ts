@@ -40,5 +40,8 @@ export type TopicDetails = {
   tags?: readonly string[];
   related?: readonly string[];
   instructor?: boolean;
+  /** Original publication date (YYYY-MM-DD), when known. */
   added?: string;
+  /** Date of a subsequent editorial revision (YYYY-MM-DD), when known. */
+  updated?: string;
 };

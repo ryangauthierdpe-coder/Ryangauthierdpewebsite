@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ArrowDown, BookOpen, ChevronDown, Clock3, Link2, Search, SlidersHorizontal } from 'lucide-react';
 import { Link, useLocation, useNavigate, type To } from 'react-router';
-import { digestTopic, PREPARATION_CENTER, publicResources, referenceCategory } from '../applicant-links';
+import { digestTopic, PREPARATION_CENTER, publicResources, referenceCategory, referenceLibraryName } from '../applicant-links';
 import { SITE_URL } from '../site-metadata';
 import { type DigestObservation } from './digest-observations';
-import { aircraftClasses, applicabilityLabels, digestFilterSearch, emptyFilters, filterDigest, latestCount, latestDate, observationById, ratingChoices, readDigestFilters, type DigestFilters } from './digest-search';
+import { aircraftClasses, applicabilityLabels, digestFilterSearch, emptyFilters, filterDigest, isNewObservation, latestCount, observationById, ratingChoices, readDigestFilters, type DigestFilters } from './digest-search';
 import { instructorPerspective, legacyTopics } from './digest-topics';
 import { primaryLink, siteWidth, textLink } from './site-ui';
 
@@ -71,14 +71,14 @@ function Filters({ categories, filters, setFilters, count, clear, active }: {
         </label>
         <label className="grid min-w-0 gap-1 text-sm font-semibold text-slate-950">
           Aircraft Class
-          <select value={filters.aircraft} onChange={event => setFilters({ aircraft: event.target.value as DigestFilters['aircraft'] })} className={`${fieldClass} font-normal`} aria-describedby={filters.aircraft ? 'digest-class-help' : undefined}>
+          <select value={filters.aircraft} onChange={event => setFilters({ aircraft: event.target.value as DigestFilters['aircraft'] })} className={`${fieldClass} font-normal`} aria-describedby="digest-class-help">
             <option value="">Any Class</option>
             {aircraftClasses.map(([id, label]) => <option key={id} value={id}>{id} · {label}</option>)}
           </select>
         </label>
         <label className="grid min-w-0 gap-1 text-sm font-semibold text-slate-950 lg:hidden">
           Topic
-          <select value={filters.topic} onChange={event => setFilters({ topic: event.target.value as DigestFilters['topic'], latest: false })} className={`${fieldClass} font-normal`}>
+          <select value={filters.topic} onChange={event => setFilters({ topic: event.target.value as DigestFilters['topic'] })} className={`${fieldClass} font-normal`}>
             <option value="">All Topics</option>
             {categories.map(({ id, title, items }) => <option key={id} value={id}>{title} ({items.length})</option>)}
           </select>
@@ -86,7 +86,7 @@ function Filters({ categories, filters, setFilters, count, clear, active }: {
       </div>
       <div className="mt-3 space-y-1 text-sm leading-snug text-slate-700">
         <p id="digest-rating-help"><strong>All</strong> shows every observation. <strong>General</strong> shows broadly applicable topics, also included in each certificate or rating.</p>
-        {filters.aircraft && <p id="digest-class-help">Class filters show only observations explicitly tagged for that class.</p>}
+        <p id="digest-class-help">Aircraft class filters include both class-specific and broadly applicable observations.</p>
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 lg:hidden">
         {!!latestCount && <button type="button" aria-pressed={filters.latest} className={textLink} onClick={() => setFilters({ latest: !filters.latest, topic: '' })}>Latest Additions</button>}
@@ -103,7 +103,7 @@ function Filters({ categories, filters, setFilters, count, clear, active }: {
   </section>;
 }
 
-function Observation({ item, linkTo }: { item: DigestObservation; linkTo: (id: string) => To }) {
+function Observation({ item, linkTo, now, heading: Heading = 'h4' }: { item: DigestObservation; linkTo: (id: string) => To; now: number; heading?: 'h3' | 'h4' }) {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
   const shareUrl = new URL(digestTopic(item.id), SITE_URL).href;
   const copyLink = async () => {
@@ -116,11 +116,13 @@ function Observation({ item, linkTo }: { item: DigestObservation; linkTo: (id: s
   };
   return <article id={item.id} aria-labelledby={`${item.id}-heading`} className={`${anchorOffset} rounded-xl border border-stone-200 bg-white px-4 py-5 sm:px-6 sm:py-6`}>
     <div className="max-w-[72ch]">
-      <h4 id={`${item.id}-heading`} tabIndex={-1} className={`font-display text-xl leading-snug text-slate-950 sm:text-2xl ${headingFocus}`}>{item.title}</h4>
+      <Heading id={`${item.id}-heading`} tabIndex={-1} className={`font-display text-xl leading-snug text-slate-950 sm:text-2xl ${headingFocus}`}>{item.title}</Heading>
       <div className="mb-2 mt-2 flex flex-wrap items-center gap-2">
         {[...applicabilityLabels(item), ...(item.aircraft ?? [])].map(label => <span key={label} className="rounded bg-[#edeae0] px-2 py-1 text-xs font-semibold text-slate-800">{label}</span>)}
         {item.instructor && <span className="rounded bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-950">{instructorPerspective}</span>}
+        {isNewObservation(item.added, now) && <span className="rounded bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-900">New</span>}
         {item.added && <time dateTime={item.added} className="text-sm text-slate-700">Added {dateFormat.format(new Date(item.added))}</time>}
+        {item.updated && item.updated !== item.added && <time dateTime={item.updated} className="text-sm text-slate-700">Updated {dateFormat.format(new Date(item.updated))}</time>}
       </div>
       <dl className="space-y-4 text-base leading-relaxed text-slate-700">
         {[['Observation', item.notes.observation], ['Why It Matters', item.notes.why], ['What to Focus On', item.notes.focus]].map(([label, content]) => content &&
@@ -153,12 +155,20 @@ function Observation({ item, linkTo }: { item: DigestObservation; linkTo: (id: s
 export function DebriefDigestPage() {
   const { hash, search, key } = useLocation();
   const navigate = useNavigate();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    // Dates are shown in UTC; refresh at the next UTC midnight so badges expire even on an open page.
+    const midnight = new Date(now).setUTCHours(24, 0, 0, 0);
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(1, midnight - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [now]);
   const fragment = hash.slice(1);
   const targetId = Object.prototype.hasOwnProperty.call(legacyTopics, fragment) ? legacyTopics[fragment] : fragment;
   const requested = readDigestFilters(search);
   const requestedResult = filterDigest(requested);
   const targetTopic = observationById.get(targetId)?.theme ?? requestedResult.categories.find(category => category.id === targetId)?.id;
   const targetFiltered = targetTopic && (
+    (requested.latest && targetId === targetTopic) ||
     (requested.topic && targetTopic !== requested.topic) ||
     !requestedResult.categories.some(category => category.id === targetTopic && (targetId === targetTopic
       ? category.items.length > 0 : category.items.some(item => item.id === targetId)))
@@ -167,6 +177,7 @@ export function DebriefDigestPage() {
   const result = targetFiltered ? filterDigest(filters) : requestedResult;
   const visible = result.categories.filter(category => category.items.length && (!filters.topic || category.id === filters.topic));
   const active = Boolean(digestFilterSearch(filters));
+  const latestDate = filters.latest ? result.items[0]?.added : undefined;
 
   const setFilters: SetFilters = (patch, replace = false, jump = false) => {
     navigate({ search: digestFilterSearch({ ...filters, ...patch }), hash: jump ? '#digest-results' : '' }, { replace, preventScrollReset: true });
@@ -224,16 +235,18 @@ export function DebriefDigestPage() {
           <p className="font-semibold text-slate-950">No observations match your filters.</p>
           <p className="mt-1 text-sm">Try a broader search term, choose another topic, or clear your filters to browse the full collection.</p>
           <button type="button" className={`mt-2 ${textLink}`} onClick={clear}>Clear Filters</button>
+        </div> : filters.latest ? <div className="mt-5 space-y-3">
+          {result.items.map(item => <Observation key={item.id} item={item} linkTo={linkTo} now={now} heading="h3" />)}
         </div> : <div className="mt-5 space-y-8">
           {visible.map(category => <section key={category.id} id={category.id} tabIndex={filters.topic ? -1 : undefined} aria-labelledby={`${category.id}-heading`} className={`${anchorOffset} relative space-y-3`}>
             {legacyAnchors.has(category.id) && <span id={legacyAnchors.get(category.id)} aria-hidden="true" className={`${anchorOffset} pointer-events-none absolute inset-x-0 top-0`} />}
             <h3 id={`${category.id}-heading`} tabIndex={filters.topic ? undefined : -1} className={filters.topic ? 'sr-only' : `font-display text-xl text-emerald-950 sm:text-2xl ${headingFocus}`}>{category.title}</h3>
-            {category.items.map(item => <Observation key={item.id} item={item} linkTo={linkTo} />)}
+            {category.items.map(item => <Observation key={item.id} item={item} linkTo={linkTo} now={now} />)}
           </section>)}
         </div>}
         <footer className="mt-8 border-t border-stone-200 pt-3">
           <nav aria-label="Related resources" className="flex flex-wrap gap-x-5">
-            {[['Preparation Center', PREPARATION_CENTER], ['FAQ', publicResources.faq], ['FAA References', publicResources.references], ['Schedule', publicResources.schedule]].map(([label, to]) => <Link key={to} to={to} className={textLink}>{label}</Link>)}
+            {[['Preparation Center', PREPARATION_CENTER], ['FAQ', publicResources.faq], [referenceLibraryName, publicResources.references], ['Schedule', publicResources.schedule]].map(([label, to]) => <Link key={to} to={to} className={textLink}>{label}</Link>)}
           </nav>
         </footer>
       </div>

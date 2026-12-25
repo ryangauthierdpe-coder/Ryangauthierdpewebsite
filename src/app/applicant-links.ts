@@ -10,6 +10,8 @@ export const publicResources = {
   schedule: '/schedule',
 } as const;
 
+export const referenceLibraryName = 'FAA Reference Library';
+
 export const referenceCategories = {
   tools: 'faa-resources',
   standards: 'certification-standards-and-regulations',

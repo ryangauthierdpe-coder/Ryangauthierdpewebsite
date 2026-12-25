@@ -48,12 +48,15 @@ export const observationById = new Map(digestObservations.map(item => [item.id, 
 const topicTitles = new Map(digestThemes);
 const ratingTitles = new Map(ratings);
 
-const recent = digestObservations.filter(item => item.added)
-  .sort((a, b) => b.added!.localeCompare(a.added!)).slice(0, 12);
-export const latestDate = recent[0]?.added;
-const latestIds = new Set(recent.map(item => item.id));
-export const latestCount = latestIds.size;
+export const latestCount = digestObservations.filter(item => item.added).length;
 export const populatedThemes = digestThemes.filter(([id]) => digestObservations.some(item => item.theme === id));
+
+const dayMs = 24 * 60 * 60 * 1000;
+export function isNewObservation(added: string | undefined, now = Date.now()) {
+  if (!added) return false;
+  const age = now - Date.parse(added);
+  return age >= 0 && age < 30 * dayMs;
+}
 
 export function applicabilityLabels(item: DigestObservation) {
   return item.appliesTo === 'general' ? ['General'] : item.appliesTo.map(id => ratingTitles.get(id)!);
@@ -72,14 +75,17 @@ export function filterDigest({ query, rating, topic, aircraft, latest }: DigestF
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   const matches = index.filter(({ item, words }) =>
     (rating === 'all' || (item.appliesTo === 'general' ? true : rating !== 'general' && item.appliesTo.includes(rating))) &&
-    (!aircraft || item.aircraft?.includes(aircraft)) &&
-    (!latest || latestIds.has(item.id)) &&
+    (!aircraft || !item.aircraft?.length || item.aircraft.includes(aircraft)) &&
+    (!latest || Boolean(item.added)) &&
     terms.every(term => words.some(word => word === term || (term.length >= 3 && word.startsWith(term)))),
   ).map(({ item }) => item);
+  if (latest) matches.sort((a, b) => b.added!.localeCompare(a.added!) || a.id.localeCompare(b.id));
+  const items = topic ? matches.filter(item => item.theme === topic) : matches;
   return {
     categories: populatedThemes.map(([id, title]) => ({
       id, title, items: matches.filter(item => item.theme === id),
     })),
-    total: matches.filter(item => !topic || item.theme === topic).length,
+    items,
+    total: items.length,
   };
 }

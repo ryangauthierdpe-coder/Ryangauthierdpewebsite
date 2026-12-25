@@ -19,7 +19,7 @@ function load(stem) {
   return module.exports;
 }
 
-const { filterDigest, emptyFilters, observationById, latestCount, digestFilterSearch, readDigestFilters } =
+const { filterDigest, emptyFilters, observationById, latestCount, isNewObservation, digestFilterSearch, readDigestFilters } =
   load(path.resolve(__dirname, '../src/app/components/digest-search'));
 const { legacyTopics } = load(path.resolve(__dirname, '../src/app/components/digest-topics'));
 const { existingObservations } = load(path.resolve(__dirname, '../src/app/components/digest-observations'));
@@ -53,7 +53,17 @@ for (const [variants, id] of [
 assert.deepEqual(ids({ query: 'TAA' }), ids({ query: 'Technically Advanced Airplane' }));
 assert.equal(results({ query: 'unmatchable test string' }).total, 0);
 assert.equal(results({ latest: true }).total, latestCount);
-assert.ok(latestCount > 0 && latestCount < 51);
+assert.equal(latestCount, 45);
+const latest = results({ latest: true }).items;
+assert.deepEqual(latest.slice(0, 37).map(item => item.id), expandedObservations.map(item => item.id).sort((a, b) => a.localeCompare(b)));
+assert.ok(latest.slice(0, 37).every(item => item.added === '2026-12-25'));
+assert.ok(latest.slice(37).every(item => item.added === '2026-12-23'));
+assert.equal(existingObservations.filter(item => !item.added).length, 43);
+assert.equal(isNewObservation('2026-12-25', Date.parse('2026-12-24T23:59:59.999Z')), false);
+assert.equal(isNewObservation('2026-12-25', Date.parse('2026-12-25T00:00:00Z')), true);
+assert.equal(isNewObservation('2026-12-25', Date.parse('2027-01-23T23:59:59.999Z')), true);
+assert.equal(isNewObservation('2026-12-25', Date.parse('2027-01-24T00:00:00Z')), false);
+assert.equal(isNewObservation(undefined, Date.parse('2026-12-25')), false);
 assert.equal(results({ rating: 'general' }).total, [...observationById.values()].filter(item => item.appliesTo === 'general').length);
 assert.ok(results({ rating: 'general' }).total < results({}).total);
 assert.equal(results({ query: 'ELT', topic: 'airworthiness-systems', rating: 'commercial' }).total, 1);
@@ -67,6 +77,13 @@ for (const rating of ['private', 'commercial', 'instrument']) {
   assert.ok(ids({ rating, aircraft: 'AMEL' }).includes('vmc-and-critical-engine'));
 }
 assert.ok(!ids({ aircraft: 'ASEL' }).includes('vmc-and-critical-engine'));
+for (const aircraft of ['ASEL', 'AMEL']) {
+  const classResult = results({ aircraft });
+  assert.deepEqual(classResult.items.map(item => item.id), results({}).items
+    .filter(item => !item.aircraft?.length || item.aircraft.includes(aircraft)).map(item => item.id));
+  assert.equal(classResult.categories.reduce((sum, { items }) => sum + items.length, 0), classResult.total);
+  assert.equal(results({ query: 'ELT', topic: 'airworthiness-systems', rating: 'commercial', aircraft, latest: true }).total, 1);
+}
 for (const item of expandedObservations) assert.equal(ids({ latest: true }).includes(item.id), Boolean(item.added));
 const combined = { ...emptyFilters, query: 'W&B', rating: 'private', aircraft: 'ASEL', topic: 'flight-planning-navigation', latest: true };
 assert.deepEqual(readDigestFilters(digestFilterSearch(combined)), combined);

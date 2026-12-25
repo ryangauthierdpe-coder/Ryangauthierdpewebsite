@@ -33,8 +33,8 @@ function insight(
   return { id, title, ...details, notes: { observation, focus, references, why: optional.why, sources: [], background: optional.sources } };
 }
 
-// Set this to the actual publication date when this batch is approved and released.
-const publicationDate: string | undefined = undefined;
+// The 37-entry batch was first published on December 25, 2026.
+const publicationDate = '2026-12-25';
 const entries = [
   insight('confidence-through-demonstrated-readiness', 'Confidence Through Demonstrated Readiness',
     { ...instructor, tags: ['readiness', 'learner assessment', 'confidence'], related: ['realistic-mock-checkride'] },

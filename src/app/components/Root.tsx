@@ -6,8 +6,9 @@ import { PageLoading, primaryLink, siteWidth } from './site-ui';
 import { AnalyticsTracker } from './AnalyticsTracker';
 import { EXAMINER, examinerEmail, getPublicPage, SITE_NAME } from '../site-metadata';
 import { APPOINTMENT_LABELS } from '../booking-copy';
+import { publicResources, referenceLibraryName } from '../applicant-links';
 
-const resourceLinks = [['FAQ','/faq'], ['FAA References','/references'], ['Debrief Digest','/debrief-digest']];
+const resourceLinks = [['FAQ', publicResources.faq], [referenceLibraryName, publicResources.references], ['Debrief Digest', publicResources.digest]];
 const navLink = 'flex min-h-11 items-center gap-1 rounded-md px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-emerald-300';
 const AdminPage = lazy(async () => ({ default: (await import('./admin-page')).AdminPage }));
 const AdminLogin = lazy(async () => ({ default: (await import('./admin-login')).AdminLogin }));

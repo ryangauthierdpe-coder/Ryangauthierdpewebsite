@@ -884,7 +884,7 @@ export function FAQPage() {
             </label>
             <div className="flex flex-wrap gap-x-4 text-sm font-semibold text-emerald-800">
               <Link className="inline-flex min-h-11 items-center underline" to="/preparation">Preparation Guide</Link>
-              <Link className="inline-flex min-h-11 items-center underline" to="/references">FAA References</Link>
+              <Link className="inline-flex min-h-11 items-center underline" to="/references">FAA Reference Library</Link>
             </div>
           </div>
           {(() => {

@@ -49,8 +49,8 @@ const publicPages = {
     description: 'Prepare for your Commercial Pilot airplane practical test with pathway-specific eligibility, experience, endorsements, aircraft records, and printable checklists.',
   },
   '/references': {
-    title: `FAA References and Pilot Resources | ${SITE_NAME}`,
-    description: 'Find FAA Airman Certification Standards, regulations, handbooks, and other official resources for practical test preparation.',
+    title: `FAA Reference Library | ${SITE_NAME}`,
+    description: 'Search official FAA standards, regulations, handbooks, and aviation resources for practical test preparation, flight instruction, and continued proficiency.',
   },
   '/faq': {
     title: `Frequently Asked Questions | ${SITE_NAME}`,
