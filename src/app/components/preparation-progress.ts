@@ -1,12 +1,14 @@
 export const certificates = {
-  asel: 'Initial Private Pilot — Airplane Single-Engine Land',
-  amel: 'Initial Private Pilot — Airplane Multiengine Land',
+  asel: 'Initial Private Pilot — ASEL',
+  amel: 'Initial Private Pilot — AMEL',
   class: 'Additional Airplane Class Rating',
   category: 'Additional Aircraft Category Rating',
 } as const;
+export const airplaneClasses = { asel: 'Airplane Single-Engine Land (ASEL)', amel: 'Airplane Multiengine Land (AMEL)' } as const;
+export const qualifyingRatings = { unsure: 'Unsure — verify with my instructor', yes: 'Yes', no: 'No' } as const;
 export const trainingPaths = { part61: 'Part 61', part141: 'Part 141', unsure: 'Other / Unsure' } as const;
 export const appointmentTypes = {
-  initial: 'Initial Practical Test',
+  initial: 'First attempt',
   retest: 'Retest Following a Notice of Disapproval',
   continuation: 'Continuation Following a Letter of Discontinuance',
 } as const;
@@ -15,6 +17,10 @@ export type Rating = 'private-pilot' | 'instrument' | 'commercial';
 export type Status = 'reviewed';
 export type Progress = {
   certificate: keyof typeof certificates;
+  airplaneClass: keyof typeof airplaneClasses;
+  qualifyingRating: keyof typeof qualifyingRatings;
+  foreignLicense: boolean;
+  foreignAddress: boolean;
   training: keyof typeof trainingPaths;
   appointment: keyof typeof appointmentTypes;
   date: string;
@@ -25,7 +31,7 @@ export type Progress = {
 };
 export const VERSION = 1;
 export const REVISION = '2026-12-24';
-export const emptyProgress = (): Progress => ({ certificate: 'asel', training: 'part61', appointment: 'initial', date: '', statuses: {}, fields: {}, rows: {}, collapsed: {} });
+export const emptyProgress = (): Progress => ({ certificate: 'asel', airplaneClass: 'asel', qualifyingRating: 'unsure', foreignLicense: false, foreignAddress: false, training: 'part61', appointment: 'initial', date: '', statuses: {}, fields: {}, rows: {}, collapsed: {} });
 export const storageKey = (rating: Rating) => `dperyan.preparation.${rating}.v${VERSION}`;
 export const portable = (rating: Rating, progress: Progress) => ({ format: 'dperyan-preparation', rating, version: VERSION, progress });
 
@@ -81,8 +87,10 @@ export function readPortable(raw: string, rating: Rating): Progress | null {
   try {
     const data: unknown = JSON.parse(raw);
     if (!object(data) || data.format !== 'dperyan-preparation' || data.rating !== rating || data.version !== VERSION || !object(data.progress)) return null;
-    const { certificate, training, appointment, date, statuses, fields, rows, collapsed } = data.progress;
+    const { certificate, airplaneClass = 'asel', qualifyingRating = 'unsure', foreignLicense = false, foreignAddress = false, training, appointment, date, statuses, fields, rows, collapsed } = data.progress;
     if (!matches(certificates, certificate) || !matches(trainingPaths, training) || !matches(appointmentTypes, appointment) ||
+      !matches(airplaneClasses, airplaneClass) || !matches(qualifyingRatings, qualifyingRating) ||
+      typeof foreignLicense !== 'boolean' || typeof foreignAddress !== 'boolean' ||
       typeof date !== 'string' || (date !== '' && !dateParts(date))) return null;
     const legacyStatuses = record(statuses, (v): v is Status | 'na' => v === 'reviewed' || v === 'na');
     const validFields = record(fields, (v): v is string => typeof v === 'string' && v.length <= 2500);
@@ -95,7 +103,7 @@ export function readPortable(raw: string, rating: Rating): Progress | null {
       restoreKnowledge(validFields, validRows, validStatuses);
       restoreConsolidatedReviews(validFields, validStatuses);
     }
-    return { certificate, training, appointment, date, statuses: validStatuses, fields: validFields, rows: validRows, collapsed: validCollapsed };
+    return { certificate, airplaneClass, qualifyingRating, foreignLicense, foreignAddress, training, appointment, date, statuses: validStatuses, fields: validFields, rows: validRows, collapsed: validCollapsed };
   } catch {
     return null;
   }

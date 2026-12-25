@@ -2,6 +2,10 @@ export const INITIAL_PRIVATE_DURATION = 'Allow approximately five to six hours f
 export const PRIVATE_GROUND_DURATION = 'Approximately 1.5–2 hours';
 export const PRIVATE_FLIGHT_DURATION = 'Approximately 1.5–2 hours';
 export const PRACTICAL_TEST_PAYMENT = 'Cash is preferred; a certified cashier’s check is accepted. Personal checks and credit cards are not accepted for practical tests.';
+export const FOREIGN_CHECKLIST = '/#service-foreign';
+export const USAS_PORTAL = 'https://usas.faa.gov/';
+export const FOREIGN_DOCUMENTS = 'If required by your specific certification basis, have your current foreign pilot license, FAA verification letter, and supporting documents available. Confirm what applies to your application with your instructor or examiner.';
+export const USAS_GUIDANCE = 'If you have a foreign address and no U.S. physical address of record with the FAA, designate a U.S. Agent for Service as required by 14 CFR Part 3, Subpart C. The agent’s address does not replace your own address in IACRA.';
 
 export const EXAMINER_FLIGHT_PLANNING = {
   weightLbs: 225,

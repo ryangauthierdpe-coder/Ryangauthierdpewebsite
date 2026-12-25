@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { ArrowRight, CalendarCheck, ChevronDown, ClipboardCheck, Plane, Plus } from 'lucide-react';
 import { ContactModal } from './contact-modal';
 import { adminChecklists } from './admin-checklist-content';
@@ -59,6 +59,7 @@ const practicalReferences: Record<string, string> = {
 
 export function HomePage() {
   const [contactSubject, setContactSubject] = useState('');
+  const { hash } = useLocation();
   return <div className="bg-[#faf9f5] text-slate-900">
     <ContactModal isOpen={Boolean(contactSubject)} onClose={() => setContactSubject('')} subject={contactSubject} />
     <section aria-labelledby="hero-name" className="relative isolate overflow-hidden border-b border-slate-800 bg-[#0b192b] text-white">
@@ -104,7 +105,7 @@ export function HomePage() {
             const checklist = adminChecklists[service.id];
             const bae = BAE_SERVICES.find(item => item.id === service.id);
             const fee = 'fee' in service ? currency(service.fee) : 'On review';
-            return <details key={service.id} className="group">
+            return <details key={service.id} id={`service-${service.id}`} open={hash === `#service-${service.id}` ? true : undefined} className="group scroll-mt-24">
             <summary className="grid cursor-pointer list-none gap-2 px-5 py-4 hover:bg-stone-50 md:grid-cols-[2fr_1fr_auto] md:items-center md:gap-5 [&::-webkit-details-marker]:hidden">
               <span className="flex gap-2 font-semibold">
                 {checklist ? <ChevronDown className="mt-1 shrink-0 text-emerald-800 group-open:rotate-180" size={16} aria-hidden="true" /> : <Plus className="mt-1 shrink-0 text-emerald-800 group-open:rotate-45" size={16} aria-hidden="true" />}

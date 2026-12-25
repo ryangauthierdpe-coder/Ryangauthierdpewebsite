@@ -1,61 +1,38 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ArrowDown, ArrowLeft, ChevronDown, Download, Printer, Share2 } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
-import { appointmentTypes, certificates, downloadFile, emptyProgress, portable, readPortable, REVISION, storageKey, trainingPaths, VERSION, type Progress, type Rating } from './preparation-progress';
+import { certificates, downloadFile, emptyProgress, portable, readPortable, REVISION, storageKey, VERSION, type Progress, type Rating } from './preparation-progress';
 import { makeGuidePdf, openPrint, prepareDocument, printModes, shareGuide, type PrintMode } from './preparation-print';
-import { DateWorksheet, ExperienceAudit, Field, fieldClass, MaintenanceTools, MaintenanceWorksheet, slug, StatusControl, useWorkspace, WorkspaceContext, worksheetGrid } from './preparation-worksheets';
-import { guidePurpose, introduction, experienceRows, maintenanceRows, reviewInstructions, reviewMeaning, type Block, type GuideSection, type Pathway } from './private-pilot-guide-content';
+import { DateWorksheet, ExperienceAudit, Field, fieldClass, MaintenanceTools, MaintenanceWorksheet, StatusControl, useWorkspace, WorkspaceContext, worksheetGrid } from './preparation-worksheets';
+import { guidePurpose, introduction, experienceRows, maintenanceRows, reviewInstructions, reviewMeaning } from './private-pilot-guide-content';
+import { appliesTo, pathwayLabels, reviewId, slug, type Block, type GuideSection, type Pathway } from './preparation-guide-model';
 import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
-import { packingDescription, privateItemVisible, PrivatePilotQuickReview, quickCounts } from './private-pilot-review';
+import { PrivatePilotQuickReview, quickCounts } from './private-pilot-review';
+import { activeTags, isGuidance, itemApplies, itemPathwayNote, knowledgeTest, packingDescription, reviewKeys } from './private-pilot-applicability';
+import { ApplicantPathwayControls, knowledgeTestMessage, pathwayEdition, PracticalTestFee, UNSURE_TRAINING_GUIDANCE } from './preparation-pathway-controls';
 
 export type Guide = { rating: Rating; title: string; short: string; acs: string; acsLabel: string; sections: GuideSection[] };
 const privacy = 'Your preparation checklist is private. Information entered here is saved on your device and is not submitted to Ryan. This guide is intended for independent use by applicants and their flight instructors.';
 const optional = 'Preparation aid only. Review progress does not establish eligibility, certify airworthiness, or predict a practical test outcome.';
 const navClass = 'flex min-h-11 items-center gap-2 rounded px-2.5 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800';
-const itemKey = (section: string, title: string) => `${section}.${slug(title)}`;
 const sectionAnchor = (guide: Guide, id: string) => `${guide.rating}-${id}`;
-const guidanceOnly: Record<string, string[]> = {
-  eligibility: ['Aeronautical experience and training'],
-  endorsements: ['IACRA instructor recommendation'],
-  'test-day': ['Additional training and endorsement', 'IACRA', 'Expiring documents'],
-};
-const isGuidance = (section: string, subject: string) => section === 'timeline' || Boolean(guidanceOnly[section]?.includes(subject));
-function activeTags(data: Progress): Set<Pathway> {
-  const tags = new Set<Pathway>();
-  const initial = data.certificate === 'asel' || data.certificate === 'amel';
-  if (initial) tags.add('initial');
-  if (data.certificate === 'amel') tags.add('multiengine');
-  if (initial && data.training === 'part61') tags.add(data.certificate as 'asel' | 'amel');
-  if (data.training === 'part141') tags.add('part141');
-  if (!initial) tags.add(data.certificate as 'class' | 'category');
-  if (data.appointment !== 'initial') tags.add(data.appointment);
-  return tags;
-}
-function criteria(only: Pathway[] | undefined, tags: Set<Pathway>) {
-  return !only || only.some(tag => tags.has(tag));
-}
-function reviewKeys(section: GuideSection, tags: Set<Pathway>, privatePath?: Progress) {
-  return section.groups.filter(group => criteria(group.only, tags)).flatMap(group => group.blocks.flatMap(block => {
-    if (block.kind === 'checks') return block.items.filter(([subject]) => !isGuidance(section.id, subject) && (!privatePath || privateItemVisible(section.id, subject, privatePath)))
-      .map(([subject]) => itemKey(section.id, subject));
-    if (block.kind === 'experience') return experienceRows(block.aircraft).map((_, i) => `experience.${block.aircraft}.${i}`);
-    if (block.kind === 'maintenance') return maintenanceRows.map((_, i) => `maintenance.${i}`);
-    return [];
-  }));
-}
+const pathwayNote = (only: Pathway[]) => `Applies to: ${only.map(tag => pathwayLabels[tag]).join('; ')}.`;
 
 function GuideBlock({ block, section, privatePath }: { block: Block; section: string; privatePath?: Progress }) {
   switch (block.kind) {
     case 'checks': return <ul className={section === 'timeline' ? 'list-disc space-y-1 pl-5' : 'pp-checks divide-y divide-stone-200'}>
       {block.items.map(([subject, description]) => {
-        const id = itemKey(section, subject);
-        const show = !privatePath || privateItemVisible(section, subject, privatePath);
+        const id = reviewId(section, subject);
+        const show = !privatePath || itemApplies(id, privatePath);
+        const printNote = privatePath && itemPathwayNote(id);
         const tailored = privatePath && section === 'packing' ? packingDescription(subject, description, privatePath) : description;
         const words = <><strong className="text-slate-950">{subject}</strong>{description && (tailored === description ? <> — {description}</> :
           <><span data-print-not-all> — {tailored}</span><span data-print-all hidden> — {description}</span></>)}</>;
         return <li key={id} hidden={!show} data-inactive={!show ? '' : undefined} className="min-w-0">
           {isGuidance(section, subject) ? <p className={section === 'timeline' ? undefined : 'py-2'}>{words}</p>
             : <StatusControl id={id} label={subject}>{words}</StatusControl>}
+          {printNote && <p data-print-all hidden>{printNote}</p>}
+          {privatePath && id === 'packing.practical-test-fee' && <PracticalTestFee />}
         </li>;
       })}
     </ul>;
@@ -76,10 +53,10 @@ function GuideBlock({ block, section, privatePath }: { block: Block; section: st
     case 'fields': return <div className={`pp-entry ${worksheetGrid}`}>
       {block.labels.map(label => <Field key={label} id={`${section}.${slug(label)}`} label={label} type={label.toLowerCase().endsWith('date') ? 'date' : 'text'} />)}
     </div>;
-    case 'experience': return <ExperienceAudit aircraft={block.aircraft} prefix={`experience.${block.aircraft}`} />;
-    case 'maintenance': return <MaintenanceWorksheet />;
+    case 'experience': return <ExperienceAudit aircraft={block.aircraft} prefix={`experience.${block.aircraft}`} rows={experienceRows(block.aircraft)} />;
+    case 'maintenance': return <MaintenanceWorksheet rows={maintenanceRows} />;
     case 'knowledge': {
-      const show = !privatePath || privateItemVisible(section, 'A.2 — Knowledge test deficiencies', privatePath);
+      const show = !privatePath || knowledgeTest(privatePath) !== 'exempt';
       return <div hidden={!show} data-inactive={!show ? '' : undefined}><Field id="knowledge.codes" label="Missed ACS codes (optional)" note /></div>;
     }
     case 'flights':
@@ -97,18 +74,18 @@ function SectionNotes({ section }: { section: GuideSection }) {
   </details>;
 }
 
-function OptionalTools({ sections, tags, data }: { sections: GuideSection[]; tags: Set<Pathway>; data: Progress }) {
+function OptionalTools({ sections, tags, data }: { sections: GuideSection[]; tags: ReadonlySet<Pathway>; data: Progress }) {
   return <details data-print-if-filled className="rounded-lg border border-stone-300 bg-white px-4">
     <summary className="min-h-11 cursor-pointer py-3 font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-emerald-800">Optional Preparation Tools</summary>
     <div className="space-y-4 border-t border-stone-200 py-4">
       <p>Use these tools if they help. None are needed to review or check off items.</p>
       {sections.flatMap(section => section.groups.flatMap(group => group.blocks.flatMap(block => {
         if (block.kind !== 'reminders') return [];
-        const show = criteria(section.only, tags) && criteria(group.only, tags) &&
-          (block.topic !== 'eligibility' || privateItemVisible('eligibility', 'Knowledge test', data));
+        const show = appliesTo(section.only, tags) && appliesTo(group.only, tags) &&
+          (block.topic !== 'eligibility' || knowledgeTest(data) !== 'exempt');
         return [<div key={block.topic} data-inactive={!show ? '' : undefined} hidden={!show} data-print-if-filled><DateWorksheet topic={block.topic} /></div>];
       })))}
-      <div data-print-if-filled><MaintenanceTools /></div>
+      <div data-print-if-filled><MaintenanceTools rows={maintenanceRows} /></div>
     </div>
   </details>;
 }
@@ -140,13 +117,15 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   const location = useLocation();
   const isPrivate = guide.rating === 'private-pilot';
   const inQuickReview = isPrivate && view === 'quick';
-  const quickCount = inQuickReview ? quickCounts(data) : undefined;
   const tags = activeTags(data);
-  const sections = guide.sections.filter(section => criteria(section.only, tags));
+  const sections = guide.sections.filter(section => appliesTo(section.only, tags) && section.groups.some(group => appliesTo(group.only, tags)));
+  const visibleReviewIds = new Set<string>();
   const counts = sections.map(section => {
     const items = reviewKeys(section, tags, isPrivate ? data : undefined);
+    items.forEach(id => visibleReviewIds.add(id));
     return { id: section.id, remaining: items.filter(id => data.statuses[id] !== 'reviewed').length, items: items.length };
   });
+  const quickCount = inQuickReview ? quickCounts(data, visibleReviewIds) : undefined;
   const tracked = counts.filter(count => count.items);
   const allItems = counts.reduce((n, count) => n + count.items, 0);
   const remaining = counts.reduce((n, count) => n + count.remaining, 0);
@@ -154,9 +133,9 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   const reviewed = tracked.filter(count => !count.remaining).length;
   const next = counts.find(count => count.remaining);
   const current = sections.find(section => section.id === active)?.id ?? sections[0]?.id;
-  const inactiveAnchor = guide.sections.find(section => sectionAnchor(guide, section.id) === location.hash.slice(1) && !criteria(section.only, tags));
+  const inactiveAnchor = guide.sections.find(section => sectionAnchor(guide, section.id) === location.hash.slice(1) && !sections.includes(section));
   const displayCertificate = isPrivate ? certificates[data.certificate] : guide.short;
-  const edition = [displayCertificate, trainingPaths[data.training], appointmentTypes[data.appointment], data.date && `Practical test: ${data.date}`].filter(Boolean).join(' · ');
+  const edition = pathwayEdition(data, displayCertificate, isPrivate);
 
   useEffect(() => {
     if (data === lastSaved.current) return;
@@ -290,28 +269,9 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
               {!inQuickReview && <p className="text-sm">{reviewed} sections reviewed · {tracked.length - reviewed} remaining</p>}
             </div>
           </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {isPrivate ? <label className="block min-w-0 text-sm font-semibold">Certificate or rating sought
-              <select className={fieldClass} value={data.certificate} onChange={e => setData({ ...data, certificate: e.target.value as Progress['certificate'] })}>
-                {Object.entries(certificates).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label> : <div className="text-sm font-semibold">Certificate or rating sought<p className="mt-1 min-h-11 rounded-md bg-stone-100 px-3 py-2">{displayCertificate}</p></div>}
-            <label className="block min-w-0 text-sm font-semibold">Training / certification pathway
-              <select className={fieldClass} value={data.training} onChange={e => setData({ ...data, training: e.target.value as Progress['training'] })}>
-                {Object.entries(trainingPaths).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-            <label className="block min-w-0 text-sm font-semibold">Appointment type
-              <select className={fieldClass} value={data.appointment} onChange={e => setData({ ...data, appointment: e.target.value as Progress['appointment'] })}>
-                {Object.entries(appointmentTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-            <label className="block min-w-0 text-sm font-semibold">Practical test date (optional)
-              <input className={fieldClass} type="date" value={data.date} onChange={e => setData({ ...data, date: e.target.value })} />
-            </label>
-          </div>
+          <ApplicantPathwayControls privatePilot={isPrivate} certificateLabel={displayCertificate} />
           {isPrivate && (data.training === 'unsure' || (data.training === 'part141' && ['class', 'category'].includes(data.certificate))) && <p className="mt-3 rounded-md border border-emerald-800 bg-emerald-50 p-3 text-sm">
-            {data.training === 'unsure' ? 'The guide shows common requirements and any applicable rating guidance. Confirm your training basis with your instructor before relying on a specific experience or graduation pathway.' : 'Confirm that your approved Part 141 curriculum and graduation certificate cover the additional rating sought. The applicable § 61.63 and Part 141 information is shown for review; selecting both does not establish eligibility.'}
+            {data.training === 'unsure' ? UNSURE_TRAINING_GUIDANCE : 'Confirm that your approved Part 141 curriculum and graduation certificate cover the additional rating sought. The applicable § 61.63 and Part 141 information is shown for review; selecting both does not establish eligibility.'}
           </p>}
           {inactiveAnchor && <p className="mt-3 rounded-md bg-emerald-50 p-3 text-sm"><strong>{inactiveAnchor.title}</strong> is not displayed for your current selections. If you followed a shared section link, check the certificate and pathway selections above.</p>}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-3">
@@ -362,7 +322,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           </div>
         </details>
         {message && <p role="status" className="rounded-md bg-[#f1f3ed] p-3 text-sm font-semibold">{message}</p>}
-        {isPrivate && <div hidden={!inQuickReview}><PrivatePilotQuickReview ref={quickSource} data={data} acs={guide.acs} acsLabel={guide.acsLabel} /></div>}
+        {isPrivate && <div hidden={!inQuickReview}><PrivatePilotQuickReview ref={quickSource} data={data} visibleIds={visibleReviewIds} acs={guide.acs} acsLabel={guide.acsLabel} /></div>}
         <div hidden={inQuickReview} className={inQuickReview ? 'hidden' : 'grid items-start gap-5 lg:grid-cols-[minmax(10rem,.27fr)_minmax(0,1fr)] lg:gap-7'}>
           <aside className="min-w-0 lg:sticky lg:top-20">
             <div className="rounded-lg border border-stone-300 bg-white p-3">
@@ -394,6 +354,8 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                 <h1>{guide.title}</h1>
                 <p>Ryan Gauthier | FAA Designated Pilot Examiner | DPERyan.com</p>
                 <p data-print-edition />
+                {isPrivate && data.certificate === 'category' && <p data-print-not-all>Additional category: {knowledgeTestMessage[knowledgeTest(data)]}</p>}
+                {isPrivate && data.training === 'unsure' && <p data-print-not-all>{UNSURE_TRAINING_GUIDANCE}</p>}
                 <p>Applicable ACS: <a href={guide.acs}>{guide.acsLabel}</a></p>
                 <p>{optional}</p>
                 {isPrivate && <><p>{reviewInstructions}</p><p>{reviewMeaning}</p></>}
@@ -404,7 +366,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                 <div className="space-y-2 pb-4">{introduction.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div>
               </details><div data-print-only data-long-intro hidden>{introduction.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div></>}
               {guide.sections.map(section => {
-                const inView = criteria(section.only, tags);
+                const inView = sections.includes(section);
                 const index = sections.findIndex(item => item.id === section.id);
                 const id = sectionAnchor(guide, section.id);
                 const collapsed = Boolean(data.collapsed[section.id]);
@@ -421,12 +383,14 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                     <span data-print-only hidden><span data-section-number />{section.title}</span>
                   </h2>
                   <div id={`${id}-body`} data-folded hidden={collapsed} className="space-y-4 border-t border-stone-200 px-4 py-3 sm:px-5">
+                    {section.only && <p data-print-all hidden>{pathwayNote(section.only)}</p>}
                     {section.groups.map((group, i) => {
-                      const show = criteria(group.only, tags);
+                      const show = appliesTo(group.only, tags);
                       const blocks = group.blocks.filter(block => block.kind !== 'flights' && block.kind !== 'reminders');
                       if (!blocks.length) return null;
                       return <div key={group.title ?? i} data-inactive={!show ? '' : undefined} hidden={!show} className="space-y-3">
                         {group.title && <h3 className="text-base font-semibold text-slate-950">{group.title}</h3>}
+                        {group.only && <p data-print-all hidden>{pathwayNote(group.only)}</p>}
                         {blocks.map((block, b) => <GuideBlock key={b} block={block} section={section.id} privatePath={isPrivate ? data : undefined} />)}
                       </div>;
                     })}

@@ -1,0 +1,33 @@
+export type Pathway = 'asel' | 'amel' | 'initial' | 'part141' | 'class' | 'category' | 'retest' | 'continuation' | 'multiengine' | 'foreign-license' | 'foreign-address';
+export type Item = readonly [subject: string, description?: string];
+export type ExperienceRow = readonly [subject: string, minimum: string, reference: string];
+export type MaintenanceRow = readonly [subject: string, description: string, reference: string, tracking?: 'date' | 'hours' | 'both'];
+export type Reference = readonly [label: string, href: string];
+export type Aircraft = 'single-engine' | 'multiengine';
+export type Block =
+  | { kind: 'checks' | 'notes' | 'observations'; items: Item[] }
+  | { kind: 'text' | 'callout'; text: string }
+  | { kind: 'links'; links: Reference[] }
+  | { kind: 'fields'; labels: string[]; notes?: boolean }
+  | { kind: 'experience'; aircraft: Aircraft }
+  | { kind: 'maintenance' | 'knowledge' | 'flights' }
+  | { kind: 'reminders'; topic: 'eligibility' | 'training' | 'graduation' | 'credit' };
+export type Group = { title?: string; only?: Pathway[]; blocks: Block[] };
+export type GuideSection = { id: string; title: string; short: string; only?: Pathway[]; groups: Group[] };
+
+export const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const reviewId = (section: string, subject: string) => `${section}.${slug(subject)}`;
+export const appliesTo = (only: Pathway[] | undefined, tags: ReadonlySet<Pathway>) => !only || only.some(tag => tags.has(tag));
+export const pathwayLabels: Record<Pathway, string> = {
+  asel: 'Initial or additional category, ASEL, when § 61.109(a) applies',
+  amel: 'Initial or additional category, AMEL, when § 61.109(b) applies',
+  initial: 'Initial Private Pilot',
+  part141: 'Approved Part 141 course, when relying on graduation credit',
+  class: 'Additional airplane class (§ 61.63(c))',
+  category: 'Additional aircraft category (§ 61.63(b))',
+  retest: 'Retest following a Notice of Disapproval',
+  continuation: 'Continuation following a Letter of Discontinuance',
+  multiengine: 'AMEL sought',
+  'foreign-license': 'Application involves a foreign license or foreign-based FAA certificate',
+  'foreign-address': 'Foreign address and no U.S. physical address of record with the FAA',
+};

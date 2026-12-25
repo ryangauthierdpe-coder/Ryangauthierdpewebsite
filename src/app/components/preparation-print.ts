@@ -29,6 +29,11 @@ export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: s
     element.replaceWith(output);
   });
   content.querySelectorAll('[data-print-exclude]').forEach(node => node.remove());
+  content.querySelectorAll('table').forEach(table => {
+    if (mode === 'all' || (completed && table.querySelector('[data-worksheet-field] [data-entered]'))) {
+      table.querySelectorAll<HTMLElement>('[data-worksheet-field]').forEach(cell => { cell.hidden = false; });
+    }
+  });
   content.querySelectorAll('.pp-table-head').forEach(node => node.classList.remove('sr-only'));
   if (!completed) content.querySelectorAll('[data-result], [data-repeat-value]').forEach(node => node.remove());
   content.querySelectorAll<HTMLElement>('[data-blank-template]').forEach(node => {
@@ -158,7 +163,7 @@ function textBlocks(root: HTMLElement) {
     if (!(node instanceof HTMLElement) || node.hidden || node.classList.contains('sr-only')) return;
     if (node instanceof HTMLTableRowElement) {
       push();
-      const cells = [...node.cells].map(cell => cell.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const cells = [...node.cells].filter(cell => !cell.hidden).map(cell => cell.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean);
       blocks.push({ text: cells.join('  |  '), level: 0 });
       return;
     }
