@@ -28,7 +28,7 @@ export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: s
     }
     element.replaceWith(output);
   });
-  content.querySelectorAll('[data-print-exclude]').forEach(node => node.remove());
+  content.querySelectorAll('[data-print-exclude], svg[aria-hidden="true"]').forEach(node => node.remove());
   content.querySelectorAll('table').forEach(table => {
     if (mode === 'all' || (completed && table.querySelector('[data-worksheet-field] [data-entered]'))) {
       table.querySelectorAll<HTMLElement>('[data-worksheet-field]').forEach(cell => { cell.hidden = false; });
@@ -82,12 +82,12 @@ const styles = `
     @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9pt Arial; }
   }
   body { margin: 0; color: black; background: white; font: 10.5pt/1.4 Arial, sans-serif; overflow-wrap: anywhere; }
-  h1,h2,h3,h4,h5 { break-after: avoid; margin: .12in 0 .06in; line-height: 1.2; }
+  h1,h2,h3,h4,h5,summary { break-after: avoid; margin: .12in 0 .06in; line-height: 1.2; }
   h1 { font: bold 22pt Georgia; } h2 { font: bold 16pt Georgia; } h3,h4,h5 { font-size: 11.5pt; }
   p { margin: .045in 0 .07in; } p, li { widows: 2; orphans: 2; }
   [data-section] { border-top: 1px solid #111; margin-top: .2in; padding-top: .06in; }
   .pp-checks { list-style: none; padding-left: 0; } .pp-checks li { margin-bottom: .1in; }
-  .pp-entry, .pp-checks li { break-inside: avoid; }
+  .pp-entry, .pp-checks > li { break-inside: avoid; }
   .pp-entry { border: 1px solid #777; padding: .08in; margin: .07in 0; }
   .pp-field { display: inline-block; width: 46%; margin: .035in 3% .035in 0; vertical-align: top; }
   .print-field-value { display: block; white-space: pre-wrap; font-size: 10pt; }
@@ -96,7 +96,7 @@ const styles = `
   .print-quick-review [data-section] { margin-top: .1in; }
   .print-quick-review .pp-checks { margin: .045in 0; }
   .print-quick-review .pp-checks li { margin-bottom: .04in; }
-  .pp-table { border-collapse: collapse; width: 100%; margin: .08in 0; }
+  .pp-table { border-collapse: collapse; width: 100%; table-layout: auto; margin: .08in 0; }
   .pp-table-head { display: table-header-group; }
   .pp-table tr { break-inside: avoid; }
   .pp-table td, .pp-table th { border-bottom: .5pt solid #999; padding: .055in .06in; vertical-align: top; text-align: left; }
@@ -106,7 +106,8 @@ const styles = `
   .pp-table .print-status { white-space: nowrap; }
   .pp-table .print-compact-value { display: inline; }
   .pp-table .sr-only { display: none; }
-  .pp-callout { border-left: 1.5pt solid #000; padding: .04in .1in; }
+  .pp-callout, .pp-endorsement { border-left: 1.5pt solid #000; padding: .04in .1in; }
+  [data-print-edition] { border-block: .5pt solid #777; padding-block: .06in; }
   .print-url { font-size: 9pt; overflow-wrap: anywhere; }
   a { color: black; }
   [hidden] { display: none !important; }
@@ -154,7 +155,7 @@ function pdfText(value: string) {
   }).join('');
 }
 function textBlocks(root: HTMLElement) {
-  const blocks: { text: string; level: number }[] = [];
+  const blocks: { text: string; level: number; tableRow?: boolean }[] = [];
   let carry = '';
   const push = (level = 0) => {
     if (carry.trim()) blocks.push({ text: carry.replace(/[ \t]+/g, ' ').trim(), level });
@@ -165,15 +166,15 @@ function textBlocks(root: HTMLElement) {
     if (!(node instanceof HTMLElement) || node.hidden || node.classList.contains('sr-only')) return;
     if (node instanceof HTMLTableRowElement && !node.hasAttribute('data-worksheet-guidance')) {
       push();
-      const cells = [...node.cells].filter(cell => !cell.hidden).map(cell => cell.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean);
-      blocks.push({ text: cells.join('  |  '), level: 0 });
+      const cells = [...node.cells].filter(cell => !cell.hidden).map(cell => cell.innerText.replace(/\s+/g, ' ').trim());
+      blocks.push({ text: cells.join('  |  '), level: 0, tableRow: true });
       return;
     }
-    const title = /^H[1-6]$/.test(node.tagName);
+    const title = /^H[1-6]$/.test(node.tagName) ? Number(node.tagName[1]) : node.tagName === 'SUMMARY' ? 4 : 0;
     const block = /^(SECTION|ARTICLE|HEADER|DIV|P|LI|UL|OL|H[1-6]|SUMMARY)$/.test(node.tagName) || node.classList.contains('print-field-value');
     if (block) push();
     [...node.childNodes].forEach(visit);
-    if (block) push(title ? Number(node.tagName[1]) : 0);
+    if (block) push(title);
     else if (node.classList.contains('print-status')) carry += ' ';
   }
   visit(root);
@@ -190,8 +191,8 @@ export function makeGuidePdf(content: HTMLElement, filename: string) {
   const write = (line: string, size: number, bold: boolean, x = 45) => {
     pages[pages.length - 1] += `BT /${bold ? 'F2' : 'F1'} ${size} Tf ${x} ${y} Td (${pdfText(line)}) Tj ET\n`;
   };
-  for (const { text, level } of textBlocks(content)) {
-    const size = level === 1 ? 18 : level > 0 ? 13 : 10.5;
+  for (const { text, level, tableRow } of textBlocks(content)) {
+    const size = level === 1 ? 18 : level === 2 ? 14 : level ? 11.5 : 10.5;
     const leading = size * 1.35;
     if (ctx) ctx.font = `${level ? 'bold ' : ''}${size}px Arial`;
     const measure = (line: string) => ctx?.measureText(line).width ?? line.length * size * 0.55;
@@ -209,7 +210,7 @@ export function makeGuidePdf(content: HTMLElement, filename: string) {
       }
       lines.push(line);
     }
-    if (y - leading * (level ? lines.length + 2 : 1) < 54) nextPage();
+    if (y - leading * (level ? lines.length + 2 : tableRow ? lines.length : 1) < 54) nextPage();
     for (const line of lines) {
       if (y < 54) nextPage();
       write(line, size, level > 0);

@@ -2,6 +2,7 @@ import { forwardRef } from 'react';
 import { instrumentAcsLabel, instrumentContact, instrumentScope, instrumentServiceId, instrumentTime, instrumentTitle, standardPic } from './instrument-guide-content';
 import { appliesTo, reviewId, slug, type Block, type ExperienceRow, type GuideSection, type MaintenanceRow, type Pathway } from './preparation-guide-model';
 import { airplaneClasses, appointmentTypes, type Progress } from './preparation-progress';
+import { Callout, PathwaySelect, pathwayGrid } from './preparation-ui';
 import { fieldClass, StatusControl, useWorkspace } from './preparation-worksheets';
 import { PracticalTestFee } from './preparation-pathway-controls';
 import { PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
@@ -61,18 +62,13 @@ export function InstrumentPathwayControls() {
   const { data, setData } = useWorkspace();
   const flags = data.instrument ?? defaults;
   function selector<K extends 'training' | 'airplaneClass' | 'appointment'>(key: K, label: string, options: Record<Progress[K], string>) {
-    return <label className="block min-w-0 text-sm font-semibold">{label}
-      <select className={fieldClass} value={data[key]} onChange={event => {
-        const value = event.target.value;
-        setData(previous => ({ ...previous, [key]: value }));
-      }}>{Object.entries(options).map(([value, name]) => <option key={value} value={value}>{String(name)}</option>)}</select>
-    </label>;
+    return <PathwaySelect label={label} value={data[key]} options={options} onChange={value => setData(previous => ({ ...previous, [key]: value }))} />;
   }
   return <>
-    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className={pathwayGrid}>
       {selector('training', 'Training pathway', { ...trainingLabels, unsure: 'Other approved program' })}
-      {selector('airplaneClass', 'Aircraft used for the practical test', aircraftOptions)}
-      {selector('appointment', 'Appointment type', { initial: 'First attempt', retest: 'Retest after disapproval', continuation: 'Continuation' })}
+      {selector('airplaneClass', 'Test aircraft', aircraftOptions)}
+      {selector('appointment', 'Appointment type', appointmentTypes)}
       <label className="block min-w-0 text-sm font-semibold">Practical test date (optional)
         <input className={fieldClass} type="date" value={data.date} onChange={event => {
           const date = event.target.value;
@@ -107,7 +103,7 @@ export const instrumentExperiencePrefix = (block: Extract<Block, { kind: 'experi
 export function instrumentReviewKeys(section: GuideSection, tags: ReadonlySet<Pathway>) {
   function keys(block: Block): string[] {
     if (block.kind === 'checks') return block.items.map(([subject]) => reviewId(section.id, subject));
-    if (block.kind === 'experience-rows') return block.rows.map((_, i) => `${instrumentExperiencePrefix(block)}.${i}`);
+    if (block.kind === 'experience-rows') return block.rows.map((_, i) => `${instrumentExperiencePrefix(block)}.${i}`).slice(...(block.rowRange ?? [0]));
     if (block.kind === 'maintenance') return instrumentMaintenanceRows.flatMap((_, i) => omittedInstrumentMaintenanceRows.has(i) ? [] : [`maintenance.${i}`]);
     if (block.kind === 'supplement') return block.blocks.flatMap(keys);
     return [];
@@ -173,12 +169,12 @@ export const InstrumentQuickReview = forwardRef<HTMLDivElement, { acs: string; v
   function InstrumentQuickReview({ acs, visibleIds }, ref) {
     return <div ref={ref} className="space-y-3 text-sm leading-relaxed">
       <header data-print-only hidden>
-        <h1>{instrumentTitle} — Quick Review</h1>
+        <h1>{instrumentTitle}</h1>
         <p>Ryan Gauthier | FAA Designated Pilot Examiner | DPERyan.com</p>
         <p data-print-edition />
         <p>Applicable ACS: <a href={acs}>{instrumentAcsLabel}</a></p>
       </header>
-      <p className="pp-callout rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 p-4 text-emerald-950">Use Quick Review for a final check against the complete guide. Items share the same checkboxes as the complete guide. {instrumentScope}</p>
+      <Callout><p>Use Quick Review for a final check against the complete guide. Items share the same checkboxes as the complete guide. {instrumentScope}</p></Callout>
       {quickGroups.map(group => ({ ...group, items: group.items.filter(item => visibleIds.has(item.id)) })).filter(group => group.items.length > 0)
         .map(group => <section key={group.title} data-section={slug(group.title)} className="rounded-lg border border-stone-300 bg-white px-4 py-2 sm:px-5">
           <h2 className="pt-2 font-display text-xl text-slate-950">{group.title}</h2>

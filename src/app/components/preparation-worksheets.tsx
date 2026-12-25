@@ -35,16 +35,17 @@ export function StatusControl({ id, label, inputPrefix = 'review', children }: {
     else delete statuses[id];
     return { ...previous, statuses };
   });
-  return <label className={`pp-check-label flex min-h-11 min-w-0 cursor-pointer items-start gap-3 py-2.5 ${children ? '' : 'w-11 justify-center'}`}>
+  const checked = data.statuses[id] === 'reviewed';
+  return <label className={`pp-check-label flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded px-2 py-2.5 ${children ? checked ? 'bg-emerald-50' : 'hover:bg-stone-50' : 'w-11 justify-center'}`}>
       <input id={`${inputPrefix}-${id}`} type="checkbox" data-review={id}
-        aria-label={label} checked={data.statuses[id] === 'reviewed'} onChange={e => change(e.target.checked)}
+        aria-label={label} checked={checked} onChange={e => change(e.target.checked)}
         className="mt-0.5 size-5 shrink-0 accent-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800" />
       {children && <span>{children}</span>}
   </label>;
 }
 
 const tableStyle = 'pp-table w-full border-collapse text-left';
-const rowStyle = 'grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 border-b border-stone-200 py-2 last:border-b-0 md:table-row md:py-0';
+const rowStyle = 'grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 border-b border-stone-200 py-2 last:border-b-0 has-checked:bg-emerald-50 md:table-row md:py-0';
 const cellStyle = 'min-w-0 md:py-2 md:pr-3 md:align-top';
 
 function WorksheetToggle({ open, toggle, tableId }: { open: boolean; toggle: () => void; tableId: string }) {
@@ -53,22 +54,21 @@ function WorksheetToggle({ open, toggle, tableId }: { open: boolean; toggle: () 
   </button>;
 }
 
-export function ExperienceAudit({ aircraft, prefix, rows, startIndex = 0, renderGuidance }: { aircraft: Aircraft | 'instrument-airplane' | 'commercial-airplane'; prefix: string; rows: ExperienceRow[]; startIndex?: number; renderGuidance?: (index: number) => ReactNode }) {
+export function ExperienceAudit({ aircraft, prefix, rows, startIndex = 0, rowIndices, renderGuidance }: { aircraft: Aircraft | 'instrument-airplane' | 'commercial-airplane'; prefix: string; rows: ExperienceRow[]; startIndex?: number; rowIndices?: readonly number[]; renderGuidance?: (index: number) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const tableId = useId();
   return <div className="space-y-2">
-    <p>Check each requirement after reviewing the supporting logbook entries. Actual experience is optional; a number alone does not verify training, routes, aircraft, flight characteristics, or dates.</p>
     <WorksheetToggle open={open} toggle={() => setOpen(!open)} tableId={tableId} />
     <table id={tableId} role="table" aria-label={`${aircraft} experience worksheet`} className={tableStyle}>
       <thead className="pp-table-head sr-only md:not-sr-only"><tr>{['Reviewed', 'Experience requirement', 'Minimum', 'Actual (optional)'].map((title, index) => <th scope="col" key={title} data-worksheet-field={index === 3 ? '' : undefined} hidden={index === 3 && !open} className="border-b border-stone-300 py-2 pr-2">{title}</th>)}</tr></thead>
       <tbody className="block md:table-row-group">{rows.map(([subject, minimum, reference], rowIndex) => {
-      const index = startIndex + rowIndex;
+      const index = rowIndices?.[rowIndex] ?? startIndex + rowIndex;
       const id = `${prefix}.${index}`;
       const guidance = renderGuidance?.(index);
       return <Fragment key={id}><tr role="row" className={rowStyle}>
         <td role="cell" className="row-span-3 align-top"><StatusControl id={id} label={subject} /></td>
-        <th role="rowheader" scope="row" className={cellStyle}><label htmlFor={`review-${id}`} className="cursor-pointer text-slate-950">{subject}</label><span className="block font-normal">§ {reference}</span></th>
-        <td role="cell" className={`${cellStyle} md:w-28`}><span data-print-exclude className="md:hidden">Minimum: </span>{minimum}</td>
+        <th role="rowheader" scope="row" className={cellStyle}><label htmlFor={`review-${id}`} className="cursor-pointer font-semibold text-slate-950">{subject}</label><span className="block font-normal text-slate-700">§ {reference}</span></th>
+        <td role="cell" className={`${cellStyle} font-semibold tabular-nums text-slate-950 md:w-28`}><span data-print-exclude className="font-normal md:hidden">Minimum: </span>{minimum}</td>
         <td data-worksheet-field hidden={!open} role="cell" className={`${cellStyle} md:w-28`}><Field id={`${id}.actual`} label="Actual (optional)" context={subject} type="number" compact /></td>
       </tr>{guidance && <tr data-worksheet-guidance role="row" className="block border-b border-stone-200 md:table-row">
         <td role="cell" colSpan={open ? 4 : 3} className="block min-w-0 pb-3 pt-1 md:table-cell">

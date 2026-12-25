@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MessageCircle, X, Send } from 'lucide-react';
 import { sendWebsiteMessage } from '../utils/send-website-message';
+import { secondaryLink } from './site-ui';
 
-export function ChatBox() {
+export function ChatBox({ inline = false }: { inline?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
   const [contactForm, setContactForm] = useState({
     name: '',
@@ -11,6 +12,24 @@ export function ChatBox() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const firstFieldRef = useRef<HTMLInputElement>(null);
+  const opened = useRef(false);
+
+  useEffect(() => {
+    if (!inline) return;
+    if (isOpen) {
+      opened.current = true;
+      firstFieldRef.current?.focus();
+    } else if (opened.current) {
+      triggerRef.current?.focus();
+    }
+  }, [inline, isOpen]);
+
+  function close() {
+    setIsOpen(false);
+    setSubmitStatus('idle');
+  }
 
   const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,29 +60,31 @@ export function ChatBox() {
       {/* Floating Chat Button */}
       {!isOpen && (
         <button
+          ref={triggerRef}
+          type="button"
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-6 right-6 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full p-4 shadow-lg transition-all duration-200 hover:scale-110 z-50"
-          aria-label="Send message"
+          className={inline ? secondaryLink : 'fixed bottom-6 right-6 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full p-4 shadow-lg transition-all duration-200 hover:scale-110 z-50'}
+          aria-label={inline ? undefined : 'Send message'}
         >
-          <MessageCircle className="w-6 h-6" />
+          <MessageCircle aria-hidden="true" size={inline ? 16 : 24} />
+          {inline && 'Contact Ryan'}
         </button>
       )}
 
       {/* Chat Box */}
       {isOpen && (
-        <div className="fixed bottom-4 right-4 w-[calc(100%-2rem)] max-w-96 max-h-[calc(100dvh-2rem)] bg-white rounded-lg shadow-2xl border border-gray-200 z-50 flex flex-col sm:bottom-6 sm:right-6">
+        <div onKeyDown={event => { if (event.key === 'Escape') close(); }}
+          className={inline ? 'flex w-full min-w-0 max-w-lg flex-col rounded-lg border border-stone-300 bg-white' : 'fixed bottom-4 right-4 w-[calc(100%-2rem)] max-w-96 max-h-[calc(100dvh-2rem)] bg-white rounded-lg shadow-2xl border border-gray-200 z-50 flex flex-col sm:bottom-6 sm:right-6'}>
           {/* Header */}
-          <div className="bg-emerald-600 text-white p-4 rounded-t-lg flex justify-between items-center flex-shrink-0">
+          <div className="bg-emerald-800 text-white px-4 py-2 rounded-t-lg flex justify-between items-center shrink-0">
             <div>
               <h3 className="font-semibold text-lg">Contact Ryan</h3>
               <p className="text-sm text-emerald-100">Send a quick message</p>
             </div>
             <button
-              onClick={() => {
-                setIsOpen(false);
-                setSubmitStatus('idle');
-              }}
-              className="hover:bg-emerald-700 rounded-full p-1 transition-colors"
+              type="button"
+              onClick={close}
+              className="grid size-11 shrink-0 place-items-center rounded-md hover:bg-emerald-950 focus-visible:outline-2 focus-visible:outline-white"
               aria-label="Close chat"
             >
               <X className="w-5 h-5" />
@@ -77,12 +98,13 @@ export function ChatBox() {
                 Your Name
               </label>
               <input
+                ref={firstFieldRef}
                 id="chat-name"
                 type="text"
                 required
                 value={contactForm.name}
                 onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="min-h-11 w-full px-3 py-2 border border-gray-400 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 placeholder="John Doe"
               />
             </div>
@@ -97,7 +119,7 @@ export function ChatBox() {
                 required
                 value={contactForm.email}
                 onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="min-h-11 w-full px-3 py-2 border border-gray-400 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 placeholder="john@example.com"
               />
               <p className="text-sm text-gray-600 mt-1">So Ryan can reply to you</p>
@@ -113,7 +135,7 @@ export function ChatBox() {
                 rows={4}
                 value={contactForm.message}
                 onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                className="w-full px-3 py-2 border border-gray-400 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700 resize-y"
                 placeholder="Type your message here..."
               />
             </div>
@@ -135,7 +157,7 @@ export function ChatBox() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 text-white py-2 px-4 rounded-md transition-colors flex items-center justify-center gap-2"
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-emerald-800 px-4 py-2 text-white hover:bg-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 disabled:bg-slate-700"
             >
               {isSubmitting ? (
                 'Sending...'

@@ -24,7 +24,7 @@ const policy: Reference = ['Published payment and appointment policies', '/faq#b
 const arrival: Reference = ['Practical test meeting location and arrival instructions', '/preparation#meeting-location'];
 const acs: Reference = [instrumentAcsLabel, INSTRUMENT_ACS];
 const creditWindow = 'For credit for a previously passed area of operation, § 61.43(f) generally requires passing the remainder within 60 days of the discontinuance, presenting the original notice or letter, completing required additional training and endorsements, and presenting a properly completed and signed application.';
-const rows = (values: ExperienceRow[]): Block => ({ kind: 'experience-rows', rows: values });
+const rows = (values: ExperienceRow[], rowRange?: readonly [number, number?]): Block => ({ kind: 'experience-rows', rows: values, rowRange });
 export const standardPic: ExperienceRow[] = [
   ['PIC cross-country experience', '50 hours', '61.65(d)(1)'],
   ['PIC cross-country in airplanes (included in the 50 hours)', '10 hours', '61.65(d)(1)'],
@@ -75,15 +75,16 @@ export const instrumentSections: GuideSection[] = [
     ), links(rule('61.75'), contact)),
   ] },
   { id: 'experience', short: 'Part 61 experience', title: 'Part 61 Aeronautical Experience', only: ['ir-part61'], groups: [
-    when('ir-standard-pic', 'PIC cross-country totals', rows(standardPic)),
+    when('ir-standard-pic', 'PIC Cross-Country Experience', rows(standardPic)),
     when('ir-concurrent', 'Cross-country totals with concurrent credit', checks(
       ['Concurrent cross-country credit and required totals', 'Verify the 50-hour cross-country total and 10-hour airplane component with your instructor. For Instrument–Airplane, § 61.65(g) permits up to 45 hours of cross-country time performing PIC duties with an authorized instructor toward the requirement. Do not treat that provision as permission to log the flights as PIC time.'],
     )),
-    group('Instrument experience totals', rows(instrumentTime), text('The 10-hour airplane component is part of the cross-country total. The instructor and recent training hours are components of instrument experience, not hours to add to the 40-hour total.')),
+    group('Instrument Experience', rows(instrumentTime, [0, 1]), text('The 10-hour airplane component is part of the cross-country total. The instructor and recent training hours are components of instrument experience, not hours to add to the 40-hour total.')),
+    group('Required Instrument Flight Training', rows(instrumentTime, [1])),
     group(undefined, details('How to review cross-country and instrument records', text(
       'Under § 61.1, the cross-country definition for instrument airplane aeronautical experience generally requires a landing more than 50 NM straight-line from the original departure point. Verify qualifying flights and PIC logging. Acting as a safety pilot does not automatically qualify someone to log cross-country or instrument time.',
     ), text('Log actual or simulated instrument time only when operating the aircraft solely by reference to instruments under actual or simulated instrument conditions, as applicable. Simulated instrument flight in an aircraft is distinct from training-device time. Qualifying instrument experience and instrument training received may overlap. Verify approach location and type, and the safety pilot’s name where required by § 61.51.'), text(TRAINING_LOG_GUIDANCE), links(rule('61.1'), rule('61.51'), rule('61.65')))),
-    group('Qualifying IFR cross-country flight (§ 61.65(d)(2)(ii))', checks(
+    group('Qualifying IFR Cross-Country (§ 61.65(d)(2)(ii))', checks(
       ['Airplane and authorized instructor', 'Verify the training flight was conducted in an airplane with an appropriately authorized instructor.'],
       ['Conducted under IFR', 'Verify the flight was conducted under IFR and a flight plan was filed with ATC. Filing alone does not establish that the flight was conducted under IFR.'],
       ['Qualifying 250-NM route', 'Verify 250 NM along airways or ATC-directed routing.'],

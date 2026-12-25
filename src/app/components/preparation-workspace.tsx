@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ArrowDown, ArrowLeft, ChevronDown, Download, Printer, Share2 } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { certificates, downloadFile, emptyProgress, portable, readPortable, REVISION, storageKey, VERSION, type Progress, type Rating } from './preparation-progress';
 import { makeGuidePdf, openPrint, prepareDocument, printModes, shareGuide, type PrintMode } from './preparation-print';
 import { DateWorksheet, ExperienceAudit, Field, fieldClass, MaintenanceTools, MaintenanceWorksheet, StatusControl, useWorkspace, WorkspaceContext, worksheetGrid } from './preparation-worksheets';
-import { guidePurpose, introduction, experienceRows, maintenanceRows, reviewInstructions, reviewMeaning } from './private-pilot-guide-content';
+import { introduction, experienceRows, maintenanceRows, reviewInstructions, reviewMeaning } from './private-pilot-guide-content';
 import { appliesTo, pathwayLabels, reviewId, slug, type Block, type GuideSection, type Pathway } from './preparation-guide-model';
 import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 import { PrivatePilotQuickReview, quickCounts } from './private-pilot-review';
@@ -15,13 +15,31 @@ import { instrumentIntro, instrumentScope } from './instrument-guide-content';
 import { instrumentEdition, instrumentExperiencePrefix, instrumentMaintenanceRows, instrumentPathway, InstrumentPathwayControls, InstrumentPracticalTestFee, instrumentQuickCounts, InstrumentQuickReview, instrumentReviewKeys, instrumentTags, omittedInstrumentMaintenanceRows } from './instrument-preparation';
 import { commercialIntro, commercialScope } from './commercial-guide-content';
 import { commercialEdition, commercialExperiencePrefix, commercialMaintenanceRows, commercialPathway, CommercialPathwayControls, CommercialPracticalTestFee, commercialQuickCounts, CommercialQuickReview, commercialReviewKeys, commercialTags } from './commercial-preparation';
+import { Callout, focusOutline, GuideDisclosure, guidePanel, SectionCountMark } from './preparation-ui';
+import { ChatBox } from './chat-box';
 
 export type Guide = { rating: Rating; title: string; short: string; acs: string; acsLabel: string; sections: GuideSection[] };
-const privacy = 'Your preparation checklist is private. Information entered here is saved on your device and is not submitted to Ryan. This guide is intended for independent use by applicants and their flight instructors.';
+const privacy = 'Review each applicable requirement independently or with your instructor. Your progress is saved privately on this device and is not submitted to Ryan. If you have questions regarding your preparation or eligibility, you are welcome to reach out in advance.';
+const introDescription = 'Use this interactive guide to verify your eligibility, documentation, aircraft records, and planning materials before your practical test.';
 const optional = 'Preparation aid only. Review progress does not establish eligibility, certify airworthiness, or predict a practical test outcome.';
-const navClass = 'flex min-h-11 items-center gap-2 rounded px-2.5 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800';
+const navClass = `grid min-h-11 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-1.5 rounded px-2 py-1.5 text-sm font-medium ${focusOutline}`;
 const sectionAnchor = (guide: Guide, id: string) => `${guide.rating}-${id}`;
 const pathwayNote = (only: Pathway[]) => `Applies to: ${only.map(tag => pathwayLabels[tag]).join('; ')}.`;
+const standardSections: Record<string, readonly [title: string, short: string]> = {
+  timeline: ['Preparation Timeline & Logistics', 'Timeline & logistics'],
+  eligibility: ['Applicant Documentation & Eligibility', 'Documentation & eligibility'],
+  experience: ['Aeronautical Experience', 'Aeronautical experience'],
+  endorsements: ['Instructor Endorsements', 'Instructor endorsements'],
+  airworthiness: ['Aircraft Airworthiness & Maintenance', 'Airworthiness & maintenance'],
+  equipment: ['Aircraft & Equipment Suitability', 'Aircraft & equipment'],
+  planning: ['Scenario & Flight Planning', 'Scenario & flight planning'],
+  packing: ['Day-of-Test Packing Checklist', 'Day-of-test packing'],
+  references: ['FAA Resources & Debrief Digest', 'FAA resources & Debrief Digest'],
+};
+const sectionLabels = (section: GuideSection) => standardSections[section.id] ?? [section.title, section.short];
+const privateExperienceGroups = [
+  ['Total Flight Experience', [0]], ['Required Flight Training (Dual Received)', [1, 3, 4, 5, 6, 7, 8, 9]], ['Required Solo Experience', [2, 10, 11, 12, 13, 14, 15]],
+] as const;
 
 function GuideBlock({ block, section, privatePath, rating }: { block: Block; section: string; privatePath?: Progress; rating: Rating }) {
   const instrument = rating === 'instrument';
@@ -39,7 +57,7 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
           {!commercial && isGuidance(section, subject) ? <p className={section === 'timeline' ? undefined : 'py-2'}>{words}</p>
             : <StatusControl id={id} label={displayLabel}>{words}</StatusControl>}
           {printNote && <p data-print-all hidden>{printNote}</p>}
-          {supporting && <div className="space-y-2 pb-3 pl-4 sm:pl-11">
+          {supporting && <div className="space-y-2 pb-3 pl-11">
             {supporting.map((part, index) => <GuideBlock key={index} block={part} section={section} rating={rating} privatePath={privatePath} />)}
           </div>}
           {id === 'packing.practical-test-fee' && (commercial ? <CommercialPracticalTestFee /> : instrument ? <InstrumentPracticalTestFee /> : privatePath && <PracticalTestFee />)}
@@ -50,16 +68,16 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
     case 'observations': {
       const items = <ul className="list-disc space-y-2 pl-5">{block.items.map(([subject, description]) =>
         <li key={subject}><strong className="text-slate-950">{subject}</strong> — {description}</li>)}</ul>;
-      return block.kind === 'observations' ? <aside className="pp-callout space-y-2 rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 p-4">
-        <p className="font-semibold text-emerald-950">Examiner’s Notes</p>
+      return block.kind === 'observations' ? <Callout>
+        <p className="font-semibold">Examiner’s Notes</p>
         <p>Common preparation issues—not additional FAA requirements.</p>{items}
-      </aside> : items;
+      </Callout> : items;
     }
-    case 'callout': return <p className="pp-callout rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 p-4 text-emerald-950">{block.text}</p>;
-    case 'callout-group': return <aside className="pp-callout space-y-2 rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 p-4 text-emerald-950">
+    case 'callout': return <Callout important={block.important}><p>{block.text}</p></Callout>;
+    case 'callout-group': return <Callout important>
       <p className="font-semibold">{block.title}</p>
       {block.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
-    </aside>;
+    </Callout>;
     case 'text': return <p>{block.text}</p>;
     case 'bullets': return <ul className="list-disc space-y-1 pl-6">{block.items.map(item => <li key={item}>{item}</li>)}</ul>;
     case 'links': return <ul className="flex flex-wrap gap-x-5">{block.links.map(([label, href]) => <li key={href} className="max-w-full">
@@ -68,14 +86,18 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
     case 'fields': return <div className={`pp-entry ${worksheetGrid}`}>
       {block.labels.map(label => <Field key={label} id={`${section}.${slug(label)}`} label={label} type={label.toLowerCase().endsWith('date') ? 'date' : 'text'} />)}
     </div>;
-    case 'experience': return <ExperienceAudit aircraft={block.aircraft} prefix={`experience.${block.aircraft}`} rows={experienceRows(block.aircraft)} />;
+    case 'experience': {
+      const rows = experienceRows(block.aircraft);
+      return <div className="space-y-5">{privateExperienceGroups.map(([title, indices]) => <div key={title} className="space-y-2">
+        <h4 className="font-semibold text-slate-950">{title}</h4>
+        <ExperienceAudit aircraft={block.aircraft} prefix={`experience.${block.aircraft}`} rows={indices.map(index => rows[index])} rowIndices={indices} />
+      </div>)}</div>;
+    }
     case 'experience-rows': return <ExperienceAudit aircraft={commercial ? 'commercial-airplane' : 'instrument-airplane'} prefix={commercial ? commercialExperiencePrefix(block) : instrumentExperiencePrefix(block)} rows={block.rowRange ? block.rows.slice(...block.rowRange) : block.rows} startIndex={block.rowRange?.[0]}
       renderGuidance={block.rowGuidance ? index => block.rowGuidance?.[index]?.map((part, key) => <GuideBlock key={key} block={part} section={section} rating={rating} />) : undefined} />;
-    case 'supplement': return <details data-print-expand={!block.optional ? '' : undefined} data-print-if-filled={block.optional ? '' : undefined}
-      className="rounded-md border border-stone-300 px-3">
-      <summary className="min-h-11 cursor-pointer rounded py-2.5 font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">{block.title}</summary>
-      <div className="space-y-2 border-t border-stone-200 py-3">{block.blocks.map((part, index) => <GuideBlock key={index} block={part} section={section} privatePath={privatePath} rating={rating} />)}</div>
-    </details>;
+    case 'supplement': return <GuideDisclosure title={block.title} print={block.optional ? 'filled' : 'expanded'} endorsement={block.endorsement}>
+      {block.blocks.map((part, index) => <GuideBlock key={index} block={part} section={section} privatePath={privatePath} rating={rating} />)}
+    </GuideDisclosure>;
     case 'maintenance': return <MaintenanceWorksheet rows={commercial ? commercialMaintenanceRows : instrument ? instrumentMaintenanceRows : maintenanceRows} omit={instrument ? omittedInstrumentMaintenanceRows : undefined} />;
     case 'knowledge': {
       const show = !privatePath || knowledgeTest(privatePath) !== 'exempt';
@@ -132,6 +154,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   const [completeEdition, setCompleteEdition] = useState<'blank' | 'completed'>('blank');
   const [view, setView] = useState<'complete' | 'quick'>('complete');
   const [active, setActive] = useState('');
+  const [jumpTarget, setJumpTarget] = useState<{ section: string; focusHeading: boolean } | null>(null);
   const source = useRef<HTMLDivElement>(null);
   const quickSource = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -140,8 +163,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   const isPrivate = guide.rating === 'private-pilot';
   const isInstrument = guide.rating === 'instrument';
   const isCommercial = guide.rating === 'commercial';
-  const fullGuide = isPrivate || isInstrument || isCommercial;
-  const inQuickReview = fullGuide && view === 'quick';
+  const inQuickReview = view === 'quick';
   const tags = isCommercial ? commercialTags(data) : isInstrument ? instrumentTags(data) : activeTags(data);
   const sections = guide.sections.filter(section => appliesTo(section.only, tags) && section.groups.some(group => appliesTo(group.only, tags)));
   const visibleReviewIds = new Set<string>();
@@ -154,7 +176,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   const tracked = counts.filter(count => count.items);
   const allItems = counts.reduce((n, count) => n + count.items, 0);
   const remaining = counts.reduce((n, count) => n + count.remaining, 0);
-  const percent = quickCount ? Math.round(100 * quickCount.reviewed / quickCount.total) : allItems ? Math.round(100 * (allItems - remaining) / allItems) : 0;
+  const percent = allItems ? Math.round(100 * (allItems - remaining) / allItems) : 0;
   const reviewed = tracked.filter(count => !count.remaining).length;
   const next = counts.find(count => count.remaining);
   const current = sections.find(section => section.id === active)?.id ?? sections[0]?.id;
@@ -183,11 +205,13 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
       const start = source.current.querySelector<HTMLElement>('[data-section]:not([hidden])');
       if (!start || start.getBoundingClientRect().top > window.innerHeight) return;
       const all = [...source.current.querySelectorAll<HTMLElement>('[data-section]:not([hidden])')];
-      const item = [...all].reverse().find(node => node.getBoundingClientRect().top <= 150) ?? all[0];
+      const offset = window.matchMedia('(min-width: 1280px)').matches ? 90 : 135;
+      const item = [...all].reverse().find(node => node.getBoundingClientRect().top <= offset) ?? all[0];
       if (item) setActive(item.dataset.section ?? '');
     };
     window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
+    update();
     return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
   }, [visible, inQuickReview]);
 
@@ -206,16 +230,20 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
     return () => cancelAnimationFrame(frame);
   }, [location.hash, guide]);
 
-  function jump(section: string) {
+  useLayoutEffect(() => {
+    if (!jumpTarget) return;
+    const target = document.getElementById(sectionAnchor(guide, jumpTarget.section));
+    target?.scrollIntoView({ block: 'start' });
+    if (jumpTarget.focusHeading) target?.querySelector('button')?.focus({ preventScroll: true });
+  }, [guide, jumpTarget]);
+
+  function jump(section: string, focusHeading = true) {
+    setView('complete');
     setActive(section);
     setData(previous => ({ ...previous, collapsed: { ...previous.collapsed, [section]: false } }));
     const id = sectionAnchor(guide, section);
     window.history.replaceState(window.history.state, '', `#${id}`);
-    requestAnimationFrame(() => {
-      const target = document.getElementById(id);
-      target?.scrollIntoView({ block: 'start' });
-      target?.querySelector('button')?.focus({ preventScroll: true });
-    });
+    setJumpTarget({ section, focusHeading });
   }
   function foldAll(collapsed: boolean) {
     setData(previous => ({ ...previous, collapsed: { ...previous.collapsed, ...Object.fromEntries(sections.map(section => [section.id, collapsed])) } }));
@@ -264,7 +292,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
     return prepareDocument(documentSource, kind, edition, editionLabel(kind));
   }
   function print(kind: PrintMode) {
-    try { openPrint(getDocument(kind), `${guide.short} — ${editionLabel(kind)}`); setMessage(''); }
+    try { openPrint(getDocument(kind), `${guide.title} — ${editionLabel(kind)}`); setMessage(''); }
     catch { setMessage('Unable to open the print dialog. Use Download PDF under More Options instead.'); }
   }
   function pdf(kind: PrintMode) {
@@ -279,68 +307,75 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   return <WorkspaceContext.Provider value={{ data, setData }}>
     <div className="min-h-screen bg-[#faf9f5] text-slate-800">
       <header className="border-b border-slate-700 bg-[#0f2034] text-white">
-        <div className={`${siteWidth} py-5 sm:py-8`}>
+        <div className={`${siteWidth} pb-5 pt-1 sm:pb-7 sm:pt-2`}>
           <Link to="/preparation" className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-200 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200"><ArrowLeft size={17} aria-hidden="true" /> Preparation Center</Link>
-          <p className="mt-3 text-sm font-semibold tracking-widest text-emerald-200">APPLICANT WORKSPACE</p>
-          <h1 className="mt-2 max-w-4xl font-display text-3xl leading-tight sm:text-5xl">{guide.title}</h1>
-          <p className="mt-3 max-w-2xl text-base text-slate-200">{isPrivate ? guidePurpose : intro}</p>
+          <h1 className="max-w-5xl font-display text-3xl leading-tight sm:text-4xl xl:text-5xl">{guide.title}</h1>
+          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-200 sm:text-base">{introDescription}</p>
         </div>
       </header>
-      <div data-workspace={guide.rating} className={`${siteWidth} space-y-5 py-6 sm:py-8`}>
-        <section aria-labelledby="prep-dashboard" className="rounded-lg border border-stone-300 bg-white p-4 sm:p-6">
-          <div className="grid gap-4 md:grid-cols-[1fr_minmax(13rem,.42fr)]">
+      <div data-workspace={guide.rating} className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:px-8 sm:py-6">
+        <section aria-labelledby="prep-dashboard" className={`${guidePanel} p-3 sm:p-5`}>
+          <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_minmax(15rem,.62fr)] md:gap-6">
             <div>
-              <h2 id="prep-dashboard" className="font-display text-2xl text-slate-950">Your preparation</h2>
-              {isPrivate && <p className="mt-2 text-sm leading-relaxed">{privacy}</p>}
-              {isPrivate && <p className="mt-2 text-sm leading-relaxed">{reviewInstructions}</p>}
+              <h2 id="prep-dashboard" className="font-display text-2xl text-slate-950">Your Preparation</h2>
+              <p className="mt-1 max-w-prose text-sm leading-relaxed">{privacy}</p>
             </div>
-            <div aria-live="polite" className="rounded-md bg-emerald-50 px-4 py-3 text-emerald-950">
-              <div className="flex items-baseline justify-between gap-3"><label htmlFor="prep-progress" className="font-semibold">{inQuickReview ? 'Quick Review progress' : 'Review progress'}</label><span className="font-display text-2xl">{percent}%</span></div>
-              <progress id="prep-progress" value={percent} max={100} className="my-1 h-3 w-full accent-emerald-800" />
-              <p className="text-sm">{quickCount ? `${quickCount.reviewed} of ${quickCount.total}` : `${allItems - remaining} of ${allItems}`} checklist items reviewed</p>
-              {!inQuickReview && <p className="text-sm">{reviewed} sections reviewed · {tracked.length - reviewed} remaining</p>}
+            <div aria-live="polite" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-950">
+              <div className="flex items-baseline justify-between gap-2"><span id="prep-progress-label" className="text-sm font-semibold">Review progress</span><span className="font-display text-2xl tabular-nums">{percent}%</span></div>
+              <div id="prep-progress" role="progressbar" aria-labelledby="prep-progress-label" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="my-1 h-2 overflow-hidden rounded-full bg-emerald-200">
+                <div className="h-full rounded-full bg-emerald-800" style={{ width: `${percent}%` }} />
+              </div>
+              <p className="mt-2 text-sm">{allItems - remaining} of {allItems} applicable items reviewed</p>
+              <p className="text-sm">{reviewed} sections reviewed · {tracked.length - reviewed} remaining</p>
+              {quickCount && <p className="mt-1 text-sm">Quick Review: {quickCount.reviewed} of {quickCount.total} reviewed</p>}
             </div>
           </div>
           {isCommercial ? <CommercialPathwayControls /> : isInstrument ? <InstrumentPathwayControls /> : <ApplicantPathwayControls privatePilot={isPrivate} certificateLabel={displayCertificate} />}
-          {isPrivate && (data.training === 'unsure' || (data.training === 'part141' && ['class', 'category'].includes(data.certificate))) && <p className="mt-3 rounded-md border border-emerald-800 bg-emerald-50 p-3 text-sm">
+          {isPrivate && (data.training === 'unsure' || (data.training === 'part141' && ['class', 'category'].includes(data.certificate))) && <div className="mt-3 text-sm"><Callout important><p>
             {data.training === 'unsure' ? UNSURE_TRAINING_GUIDANCE : 'Confirm that your approved Part 141 curriculum and graduation certificate cover the additional rating sought. The applicable § 61.63 and Part 141 information is shown for review; selecting both does not establish eligibility.'}
-          </p>}
-          {inactiveAnchor && <p className="mt-3 rounded-md bg-emerald-50 p-3 text-sm"><strong>{inactiveAnchor.title}</strong> is not displayed for your current selections. If you followed a shared section link, check the certificate and pathway selections above.</p>}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-3">
-            <p role="status" className="text-sm font-semibold text-emerald-900">{save}</p>
-            {next && !inQuickReview && <button type="button" className={primaryLink} onClick={() => jump(next.id)}>Resume incomplete section <ArrowDown size={16} aria-hidden="true" /></button>}
+          </p></Callout></div>}
+          {inactiveAnchor && <p className="mt-3 rounded-md bg-slate-50 p-3 text-sm"><strong>{sectionLabels(inactiveAnchor)[0]}</strong> is not displayed for your current selections. If you followed a shared section link, check the certificate and pathway selections above.</p>}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 pt-3">
+            <p role="status" className={`text-sm font-semibold ${/unable|could not/i.test(save) ? 'text-amber-950' : 'text-emerald-900'}`}>{save}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <ChatBox inline />
+              {next && <button type="button" className={primaryLink} onClick={() => jump(next.id)}>Resume Checklist <ArrowDown size={16} aria-hidden="true" /></button>}
+            </div>
           </div>
           <p className="mt-2 text-sm">{isPrivate ? reviewMeaning : scope}</p>
+          {isPrivate && <details className="mt-2 text-sm">
+            <summary className={`min-h-11 cursor-pointer py-2.5 font-semibold ${focusOutline}`}>How to use this guide</summary>
+            <div className="space-y-2 pb-2"><p>{reviewInstructions}</p>{introduction.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div>
+          </details>}
         </section>
-        {fullGuide && <section aria-label="Guide view and printing" className="space-y-3 rounded-lg border border-stone-300 bg-white p-4 sm:px-6">
-          <div role="group" aria-label="Guide view" className="flex flex-wrap gap-2">
+        <section aria-label="Guide view and printing" className={`${guidePanel} space-y-3 p-3 sm:px-5`}>
+          <div role="group" aria-label="Guide view" className="inline-grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
             {(['complete', 'quick'] as const).map(value => <button key={value} type="button" aria-pressed={view === value}
-              className={view === value ? primaryLink : secondaryLink} onClick={() => setView(value)}>{value === 'complete' ? 'Complete Guide' : 'Quick Review'}</button>)}
+              className={view === value ? primaryLink : `min-h-11 rounded-md px-3 text-sm font-semibold text-slate-800 hover:bg-white ${focusOutline}`} onClick={() => setView(value)}>{value === 'complete' ? 'Complete Guide' : 'Quick Review'}</button>)}
           </div>
           <div className="flex flex-wrap items-end gap-2 border-t border-stone-200 pt-3">
-            <label className="block text-sm font-semibold">Complete guide edition
+            <label className="block w-full text-sm font-semibold sm:w-auto">Complete guide edition
               <select className={fieldClass} value={completeEdition} onChange={e => setCompleteEdition(e.target.value as 'blank' | 'completed')}>
                 <option value="blank">Blank checklist</option><option value="completed">With my progress and entries</option>
               </select>
             </label>
             <button type="button" className={secondaryLink} onClick={() => print(completeEdition)}><Printer size={16} aria-hidden="true" /> Print Complete Guide</button>
             <button type="button" className={secondaryLink} onClick={() => print('day')}><Printer size={16} aria-hidden="true" /> Day-of-Test Checklist</button>
-            {inQuickReview && <button type="button" className={secondaryLink} onClick={() => pdf('quick')}><Download size={16} aria-hidden="true" /> Quick Review PDF</button>}
           </div>
-        </section>}
-        <details className="rounded-lg border border-stone-300 bg-white px-4 sm:px-6">
-          <summary className="min-h-11 cursor-pointer rounded py-3 font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800">{fullGuide ? 'More Options · Manage Progress' : 'Print, share, or manage progress'}</summary>
+        </section>
+        <details className={`${guidePanel} px-4 sm:px-5`}>
+          <summary className={`min-h-11 cursor-pointer rounded py-3 text-sm font-semibold text-slate-950 ${focusOutline}`}>More Options · Manage Progress</summary>
           <div className="space-y-3 border-t border-stone-200 py-4">
             <label className="block max-w-md text-sm font-semibold">Document edition
               <select className={fieldClass} value={mode} onChange={e => setMode(e.target.value as PrintMode)}>
-                {(Object.keys(printModes) as PrintMode[]).filter(key => fullGuide || key === 'blank' || key === 'completed').map(key => <option key={key} value={key}>{editionLabel(key)}</option>)}
+                {(Object.keys(printModes) as PrintMode[]).map(key => <option key={key} value={key}>{editionLabel(key)}</option>)}
               </select>
             </label>
             <div className="flex flex-wrap gap-2">
-              {!fullGuide && <button type="button" className={primaryLink} onClick={() => print(mode)}><Printer size={16} aria-hidden="true" /> Print / Save as PDF</button>}
               <button type="button" className={secondaryLink} onClick={() => pdf(mode)}><Download size={16} aria-hidden="true" /> Download PDF</button>
+              {inQuickReview && <button type="button" className={secondaryLink} onClick={() => pdf('quick')}><Download size={16} aria-hidden="true" /> Quick Review PDF</button>}
               <button type="button" className={secondaryLink} onClick={share}><Share2 size={16} aria-hidden="true" /> Share Checklist</button>
-              {fullGuide && <button type="button" className={secondaryLink} onClick={() => print('all')}><Printer size={16} aria-hidden="true" /> Print All Certification Pathways</button>}
+              <button type="button" className={secondaryLink} onClick={() => print('all')}><Printer size={16} aria-hidden="true" /> Print All Certification Pathways</button>
             </div>
             <p className="text-sm">For the full worksheet layout, choose Save as PDF in your browser’s print dialog. Share Checklist uses {inQuickReview ? 'your current Quick Review' : 'your completed guide'}. If your device cannot share a PDF directly, it downloads the file for you to attach yourself.</p>
             <div className="flex flex-wrap gap-2 border-t border-stone-200 pt-3">
@@ -357,22 +392,29 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
         {isPrivate && <div hidden={!inQuickReview}><PrivatePilotQuickReview ref={quickSource} data={data} visibleIds={visibleReviewIds} acs={guide.acs} acsLabel={guide.acsLabel} /></div>}
         {isInstrument && <div hidden={!inQuickReview}><InstrumentQuickReview ref={quickSource} visibleIds={visibleReviewIds} acs={guide.acs} /></div>}
         {isCommercial && <div hidden={!inQuickReview}><CommercialQuickReview ref={quickSource} visibleIds={visibleReviewIds} acs={guide.acs} /></div>}
-        <div hidden={inQuickReview} className={inQuickReview ? 'hidden' : 'grid items-start gap-5 lg:grid-cols-[minmax(10rem,.27fr)_minmax(0,1fr)] lg:gap-7'}>
-          <aside className="min-w-0 lg:sticky lg:top-20">
-            <div className="rounded-lg border border-stone-300 bg-white p-3">
-              <p className="px-1 font-semibold text-slate-950">Section navigation</p>
-              <label className="block text-sm lg:hidden">
-                <span className="sr-only">Jump to a section</span>
-                <select className={fieldClass} value={current} onChange={e => jump(e.target.value)}>
-                  {sections.map((section, index) => <option key={section.id} value={section.id}>{index + 1}. {section.short}</option>)}
-                </select>
-              </label>
-              <nav aria-label="Guide sections" className="mt-2 hidden max-h-[min(61vh,37rem)] overflow-y-auto lg:block">
+        <div hidden={inQuickReview}>
+          <nav aria-label="Mobile guide navigation" data-mobile-guide-nav
+            className="sticky top-[65px] z-30 -mx-1 mb-3 flex items-center gap-2 rounded-md border border-stone-300 bg-[#faf9f5] px-2 py-1.5 shadow-sm xl:hidden">
+            <label className="min-w-0 flex-1 text-sm font-semibold">
+              <span className="sr-only">Jump to a section</span>
+              <select className={`${fieldClass} !mt-0 !px-2`} value={current} onChange={event => jump(event.target.value, false)}>
+                {sections.map((section, index) => <option key={section.id} value={section.id}>{index + 1}. {sectionLabels(section)[1]}</option>)}
+              </select>
+            </label>
+            <span aria-label={`${percent}% reviewed`} className="shrink-0 text-sm font-semibold tabular-nums text-emerald-900">{percent}% <span className="hidden sm:inline">reviewed</span></span>
+          </nav>
+          <div className="grid items-start gap-4 xl:grid-cols-[16rem_minmax(0,1fr)] xl:gap-5">
+          <aside className="sticky top-[81px] hidden min-w-0 xl:block">
+            <div className={`${guidePanel} p-2.5`}>
+              <p className="px-2 pb-1 text-sm font-semibold text-slate-950">Section navigation</p>
+              <nav aria-label="Guide sections" className="max-h-[calc(100dvh-9rem)] overflow-y-auto overscroll-contain p-1">
                 <ol className="space-y-0.5">{sections.map((section, index) => <li key={section.id}>
                   <a href={`#${sectionAnchor(guide, section.id)}`} onClick={e => { e.preventDefault(); jump(section.id); }}
                     aria-current={current === section.id ? 'location' : undefined}
-                    className={`${navClass} ${current === section.id ? 'border-l-2 border-emerald-700 bg-emerald-50 text-emerald-950' : 'text-slate-700 hover:bg-stone-100'}`}>
-                    <span className="shrink-0 tabular-nums">{String(index + 1).padStart(2, '0')}</span><span>{section.short}</span>
+                    className={`${navClass} ${current === section.id ? 'bg-emerald-50 text-emerald-950 ring-1 ring-inset ring-emerald-200' : 'text-slate-800 hover:bg-stone-100'}`}>
+                    <span aria-hidden="true" className="tabular-nums text-slate-700">{String(index + 1).padStart(2, '0')}</span>
+                    <span>{sectionLabels(section)[1]}</span>
+                    <SectionCountMark count={counts[index]} />
                   </a>
                 </li>)}</ol>
               </nav>
@@ -396,34 +438,33 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
                 {!isPrivate && <p>{scope}</p>}
                 <p data-long-intro>{isPrivate ? privacy : intro}</p>
               </header>
-              {isPrivate && <><details data-print-exclude className="rounded-lg border border-stone-300 bg-white px-4">
-                <summary className="min-h-11 cursor-pointer rounded py-3 font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">How to use this guide</summary>
-                <div className="space-y-2 pb-4">{introduction.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div>
-              </details><div data-print-only data-long-intro hidden>{introduction.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div></>}
+              {isPrivate && <div data-print-only data-long-intro hidden>{introduction.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div>}
               {guide.sections.map(section => {
                 const inView = sections.includes(section);
                 const index = sections.findIndex(item => item.id === section.id);
                 const id = sectionAnchor(guide, section.id);
                 const collapsed = Boolean(data.collapsed[section.id]);
                 const count = counts.find(item => item.id === section.id);
+                const [title] = sectionLabels(section);
                 return <section key={section.id} id={id} data-section={section.id} data-inactive={!inView ? '' : undefined} hidden={!inView}
-                  aria-labelledby={`${id}-title`} className="scroll-mt-24 rounded-lg border border-stone-300 bg-white">
+                  aria-labelledby={`${id}-title`} className={`${guidePanel} scroll-mt-[132px] xl:scroll-mt-[86px]`}>
                   <h2 id={`${id}-title`} className="font-display text-xl leading-snug text-slate-950 sm:text-2xl">
                     <button data-print-exclude type="button" aria-expanded={!collapsed} aria-controls={`${id}-body`}
                       onClick={() => { setActive(section.id); setData(previous => ({ ...previous, collapsed: { ...previous.collapsed, [section.id]: !collapsed } })); }}
                       className="flex min-h-14 w-full items-center justify-between gap-3 rounded-lg px-4 py-3 text-left hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 sm:px-5">
-                      <span>{index + 1}. {section.title}{count && count.items > 0 && <span className="mt-1 block font-sans text-sm font-medium text-emerald-900">{count.remaining ? `${count.items - count.remaining} / ${count.items} reviewed` : 'Section reviewed'}</span>}</span>
+                      <span>{index + 1}. {title}{count && count.items > 0 && <span className="mt-1 block font-sans text-sm font-medium text-emerald-900">{count.remaining ? `${count.items - count.remaining} / ${count.items} reviewed` : 'Section reviewed'}</span>}</span>
                       <ChevronDown size={19} aria-hidden="true" className={`shrink-0 ${collapsed ? '' : 'rotate-180'}`} />
                     </button>
-                    <span data-print-only hidden><span data-section-number />{section.title}</span>
+                    <span data-print-only hidden><span data-section-number />{title}</span>
                   </h2>
                   <div id={`${id}-body`} data-folded hidden={collapsed} className="space-y-4 border-t border-stone-200 px-4 py-3 sm:px-5">
                     {section.only && <p data-print-all hidden>{pathwayNote(section.only)}</p>}
+                    {section.id === 'experience' && <Callout><p>Check each requirement after reviewing the supporting logbook entries. Actual experience is optional; a number alone does not verify training, routes, aircraft, flight characteristics, or dates.</p></Callout>}
                     {section.groups.map((group, i) => {
                       const show = appliesTo(group.only, tags);
                       const blocks = group.blocks.filter(block => block.kind !== 'flights' && block.kind !== 'reminders');
                       if (!blocks.length) return null;
-                      return <div key={group.title ?? i} data-inactive={!show ? '' : undefined} hidden={!show} className="space-y-3">
+                      return <div key={i} data-inactive={!show ? '' : undefined} hidden={!show} className="space-y-3">
                         {group.title && <h3 className="text-base font-semibold text-slate-950">{group.title}</h3>}
                         {group.only && <p data-print-all hidden>{pathwayNote(group.only)}</p>}
                         {blocks.map((block, b) => <GuideBlock key={b} block={block} section={section.id} privatePath={isPrivate ? data : undefined} rating={guide.rating} />)}
@@ -435,8 +476,16 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
               })}
               {isPrivate && <OptionalTools sections={guide.sections} tags={tags} data={data} />}
             </div>
-            <p className="mt-4 text-sm">Guide revision: {REVISION}. <Link to="/preparation#meeting-location" className={textLink}>Shared arrival information</Link></p>
           </div>
+          </div>
+        </div>
+        <div className={`${guidePanel} px-4 py-3 text-sm sm:px-5`}>
+          <p className="font-semibold text-slate-950">Guide revision: {REVISION}</p>
+          <nav aria-label="Preparation resources" className="flex flex-wrap gap-x-5">
+            <a href={`#${sectionAnchor(guide, 'references')}`} onClick={event => { event.preventDefault(); jump('references'); }} className={`${textLink} inline-flex min-h-11 items-center`}>FAA resources</a>
+            <Link to={isPrivate ? '/debrief-digest' : `/debrief-digest?rating=${guide.rating}`} className={`${textLink} inline-flex min-h-11 items-center`}>Debrief Digest</Link>
+            <Link to="/preparation#meeting-location" className={`${textLink} inline-flex min-h-11 items-center`}>Shared preparation resources</Link>
+          </nav>
         </div>
         <PreparationFeedback key={guide.rating} guideTitle={guide.title} revision={REVISION}
           pathway={isCommercial ? commercialPathway(data) : isInstrument ? instrumentPathway(data) : pathwaySummary(data, displayCertificate, isPrivate)} />

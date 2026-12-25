@@ -1,7 +1,7 @@
 import { COMMERCIAL_ACS, ENDORSEMENTS_AC, PART_61 } from '../official-references';
 import type { Block, ExperienceRow, Group, GuideSection, Item, Pathway, Reference } from './preparation-guide-model';
 import { EXAMINER_LOADING_DETAILS, FOREIGN_DOCUMENTS, PRACTICAL_TEST_FLIGHT_PLANNING, TRAINING_LOG_GUIDANCE } from './preparation-shared';
-import { endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
+import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
 
 export const commercialTitle = 'Commercial Pilot — Airplane Preparation Guide';
 export const commercialIntro = 'This guide is designed to help you and your instructor verify that you have everything necessary for your commercial pilot practical test. You are encouraged to complete it in advance, either independently or with your instructor. Your progress is saved privately on your device and is not submitted to Ryan. If you have any questions regarding your preparation or eligibility, you are always welcome to reach out in advance.';
@@ -64,7 +64,7 @@ function classGuidance(subpart: 'a' | 'b'): NonNullable<Extract<Block, { kind: '
         'The required PFD and MFD display elements must remain continuously visible.',
       ] }, links(rule('61.129')))] } : {}),
     6: [
-      { kind: 'callout', text: commercialSoloGuidance },
+      { kind: 'callout', important: true, text: commercialSoloGuidance },
       details('Performing PIC duties is not ordinary dual instruction', text('Under the instructor-on-board alternative, the applicant performs the pilot-in-command duties and the authorized instructor oversees the flight. The instructor’s presence alone does not make ordinary dual instruction eligible. Have the records identify the alternative actually completed and verify logging and any PIC credit with your instructor under §§ 61.51 and 61.129.'), links(grannis, rule('61.51'), rule('61.129'))),
     ],
   };
@@ -115,6 +115,7 @@ export const commercialEndorsementItems = {
   retest: ['Additional training and retest endorsement', 'Complete the additional training and obtain the applicable § 61.49 endorsement from the instructor who provided it.', 'Additional training and retest endorsement — A.77'],
 } as const satisfies Record<string, Item>;
 const addOnSample = sample('A.78', text('The published sample ends with “type rating.” For an airplane category or class add-on, identify the actual rating sought and make sure the endorsement attests to the competence and proficiency required by § 61.63(b) or (c).'));
+const withSample = ([subject, description, label]: Item, ...supporting: Block[]): Item => [subject, description, label, supporting];
 
 export const commercialSections: GuideSection[] = [
   { id: 'timeline', short: 'Timeline & logistics', title: 'Preparation Timeline & Logistics', groups: [
@@ -152,11 +153,11 @@ export const commercialSections: GuideSection[] = [
     ), links(rule('61.133'), contact)),
   ] },
   { id: 'experience', short: 'Part 61 experience', title: 'Part 61 Aeronautical Experience', only: ['cp-asel-part61', 'cp-amel-part61'], groups: [
-    group('Flight time and PIC totals', rows(commercialTotals), text('Airplane and cross-country amounts are subsets of the listed totals, not additional hours. Verify the applicable § 61.1 cross-country definition and the underlying logbook entries.')),
+    group('Total Flight and PIC Experience', rows(commercialTotals), text('Airplane and cross-country amounts are subsets of the listed totals, not additional hours. Verify the applicable § 61.1 cross-country definition and the underlying logbook entries.')),
     when('cp-asel-part61', 'Required Flight Training (Dual Received)', ...classExperience('a')),
     when('cp-amel-part61', 'Required Flight Training (Dual Received)', ...classExperience('b')),
-    when('cp-asel-part61', 'Solo or Performing the Duties of PIC — § 61.129(a)(4)', rows(commercialAselRows, 'a', [6])),
-    when('cp-amel-part61', 'Solo or Performing the Duties of PIC — § 61.129(b)(4)', rows(commercialAmelRows, 'b', [6])),
+    when('cp-asel-part61', 'Solo or Performing Duties of PIC Experience — § 61.129(a)(4)', rows(commercialAselRows, 'a', [6])),
+    when('cp-amel-part61', 'Solo or Performing Duties of PIC Experience — § 61.129(b)(4)', rows(commercialAmelRows, 'b', [6])),
     group(undefined, details('How to review commercial training records',
       text(TRAINING_LOG_GUIDANCE),
       links(rule('61.1'), rule('61.51'), rule('61.127'), rule('61.129')))),
@@ -179,7 +180,7 @@ export const commercialSections: GuideSection[] = [
           ['Minimum total flight distance', 'Part 61: 300 NM. Part 141 Appendix D: no separate 300 NM minimum specified.'],
           ['Minimum qualifying distance', 'Part 61: a landing point at least 250 NM straight-line from the original departure point. Part 141 Appendix D: one segment of at least 250 NM straight-line distance.'],
           ['Minimum landing points', 'Three for either pathway.'],
-        ] }, text('This comparison is for reference only. Use your school’s approved curriculum and confirmed variations when claiming Part 141 credit.'), links(rule('61.129'), appendix('D')))),
+        ] }, { kind: 'callout', important: true, text: 'This comparison is for reference only. Use your school’s approved curriculum and confirmed variations when claiming Part 141 credit.' }, links(rule('61.129'), appendix('D')))),
     when('cp-additional-141', 'Additional category or class course', text('Confirm the school’s approved add-on course under Appendix I. Its standard commercial ground course is 20 hours for an additional category and class, or 15 hours for an additional class. Review the applicable class-specific flight training and any permitted credit with the school; do not use the initial Appendix D course totals as add-on minimums.'), links(appendix('I'))),
   ] },
   { id: 'device', short: 'Simulator & FTD credit', title: 'Simulator & Flight Training Device Credit', only: ['cp-device'], groups: [
@@ -192,22 +193,21 @@ export const commercialSections: GuideSection[] = [
   ] },
   { id: 'endorsements', short: 'Endorsements', title: 'Instructor Endorsements', groups: [
     when('cp-initial', 'Initial commercial certificate', checks(
-      commercialEndorsementItems.initial,
-    ), sample('A.39')),
+      withSample(commercialEndorsementItems.initial, sample('A.39')),
+    )),
     when('category', 'Additional aircraft category', checks(
-      commercialEndorsementItems.category,
-    ), addOnSample),
+      withSample(commercialEndorsementItems.category, addOnSample),
+    )),
     when('class', 'Additional airplane class', checks(
-      commercialEndorsementItems.class,
-    ), addOnSample),
-    group(undefined, checks(commercialEndorsementItems.prerequisites), sample('A.1')),
+      withSample(commercialEndorsementItems.class, addOnSample),
+    )),
+    group(undefined, checks(withSample(commercialEndorsementItems.prerequisites, sample('A.1')))),
     when('cp-knowledge', undefined,
       { kind: 'notes', items: [['Knowledge test deficiencies (if applicable) — A.2', 'Verify that the instructor has documented satisfactory knowledge of the deficient subject areas identified on the Airman Knowledge Test Report under § 61.39(a)(6)(iii). Review this with the practical test prerequisites above; no separate checklist action is needed.']] },
       sample('A.2'), sample('A.38', text('Historical prerequisite when a commercial knowledge test was required. Do not obtain a new knowledge-test endorsement merely because the practical test is next.'))),
     group(undefined, checks(
-      ['Aircraft or operating endorsements (if applicable)', 'Verify only endorsements required for the aircraft and privileges exercised. Examples: A.76 for solo PIC without the appropriate category or class rating; A.72 complex, A.73 high-performance, A.74 qualifying pressurized aircraft and A.75 tailwheel. These are not universal test prerequisites.'],
-    ), sample('A.76'), details('Aircraft-specific AC 61-65K samples (if applicable)',
-      ...(['A.72', 'A.73', 'A.74', 'A.75'] as const).map(id => sample(id)), links(rule('61.31'))),
+      ['Aircraft or operating endorsements (if applicable)', 'Verify only endorsements required for the aircraft and privileges exercised. Examples: A.76 for solo PIC without the appropriate category or class rating; A.72 complex, A.73 high-performance, A.74 qualifying pressurized aircraft and A.75 tailwheel. These are not universal test prerequisites.', undefined, [...aircraftEndorsementSamples, links(rule('61.31'))]],
+    ),
     text('AC 61-65K samples are guidance, not prescribed wording. One legally sufficient entry may cover multiple requirements; verify its actual content rather than asking for duplicate endorsements.'), links(acPdf, rule('61.39'), rule('61.63'), rule('61.123'))),
   ] },
   { id: 'airworthiness', short: 'Airworthiness', title: 'Aircraft Airworthiness & Maintenance', groups: [
@@ -232,9 +232,9 @@ export const commercialSections: GuideSection[] = [
   ] },
   { id: 'retest', short: 'Retest', title: 'Retest Following Disapproval', only: ['retest'], groups: [
     group(undefined, checks(
-      commercialEndorsementItems.retest,
+      withSample(commercialEndorsementItems.retest, sample('A.77')),
       ['Remaining requirements, application and credit window', `Review remaining areas against the Notice of Disapproval, verify current eligibility and complete the updated IACRA application as required. ${creditWindow}`],
-    ), sample('A.77'), links(rule('61.43'), rule('61.49'), policy)),
+    ), links(rule('61.43'), rule('61.49'), policy)),
   ] },
   { id: 'continuation', short: 'Continuation', title: 'Continuation Following Discontinuance', only: ['continuation'], groups: [
     group(undefined, checks(['Remaining requirements and continuation credit', `Review the Letter of Discontinuance and confirm current eligibility, signatures and applicable documents. ${creditWindow}`]),

@@ -25,7 +25,7 @@ const handbooks: Reference = ['FAA Aviation Handbooks and Manuals', 'https://www
 const weather: Reference = ['FAA Aviation Weather Handbook', 'https://www.faa.gov/regulationspolicies/handbooksmanuals/aviation/faa-h-8083-28-aviation-weather-handbook'];
 const digest: Reference = ['Debrief Digest', '/debrief-digest'];
 
-export const privatePilotTitle = 'Private Pilot Checkride Preparation Guide & Checklist';
+export const privatePilotTitle = 'Private Pilot — Airplane Preparation Guide';
 export const guidePurpose = 'Use this guide to arrive eligible, organized, properly documented and equipped for your practical test.';
 export const reviewInstructions = 'Check each item once you have reviewed it and addressed any applicable requirements. Items identified as ‘if applicable’ should be reviewed to determine whether they pertain to your practical test.';
 export const reviewMeaning = 'A checked item records your review, not an official determination of regulatory compliance or eligibility.';

@@ -5,6 +5,7 @@ import { FOREIGN_CHECKLIST, FOREIGN_DOCUMENTS, PRACTICAL_TEST_PAYMENT, USAS_GUID
 import { classSought, isAdditional, knowledgeTest } from './private-pilot-applicability';
 import { fieldClass, useWorkspace } from './preparation-worksheets';
 import { textLink } from './site-ui';
+import { PathwaySelect, pathwayGrid } from './preparation-ui';
 
 export function pathwaySummary(data: Pick<Progress, 'certificate' | 'airplaneClass' | 'training' | 'appointment'>, certificateLabel: string, showClass: boolean) {
   return [certificateLabel, showClass && airplaneClasses[classSought(data)], trainingPaths[data.training], appointmentTypes[data.appointment]]
@@ -30,18 +31,14 @@ export function ApplicantPathwayControls({ certificateLabel, privatePilot }: { c
     setData(previous => ({ ...previous, [key]: value }));
   }
   function selector<K extends 'certificate' | 'airplaneClass' | 'training' | 'appointment' | 'qualifyingRating'>(key: K, label: string, options: Record<Progress[K], string>, help?: string) {
-    return <label className="block min-w-0 text-sm font-semibold">{label}
-      <select className={fieldClass} value={data[key]} onChange={event => set(key, event.target.value as Progress[K])} aria-describedby={help}>
-        {Object.entries(options).map(([value, text]) => <option key={value} value={value}>{text as string}</option>)}
-      </select>
-    </label>;
+    return <PathwaySelect label={label} value={data[key]} options={options} onChange={value => set(key, value as Progress[K])} describedBy={help} />;
   }
   return <>
-    <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {privatePilot ? selector('certificate', 'Certificate or rating sought', certificates)
+    <div className={pathwayGrid}>
+      {privatePilot ? selector('certificate', 'Certification objective', certificates)
         : <div className="text-sm font-semibold">Certificate or rating sought<p className="mt-1 min-h-11 rounded-md bg-stone-100 px-3 py-2">{certificateLabel}</p></div>}
-      {privatePilot && isAdditional(data) && selector('airplaneClass', 'Airplane class sought', airplaneClasses)}
-      {selector('training', 'Training / certification pathway', trainingPaths)}
+      {privatePilot && isAdditional(data) && selector('airplaneClass', 'Aircraft rating sought', { asel: 'Single-Engine Land (ASEL)', amel: 'Multiengine Land (AMEL)' })}
+      {selector('training', 'Training pathway', trainingPaths)}
       {selector('appointment', 'Appointment type', appointmentTypes)}
       <label className="block min-w-0 text-sm font-semibold">Practical test date (optional)
         <input className={fieldClass} type="date" value={data.date} onChange={event => set('date', event.target.value)} />
@@ -53,7 +50,7 @@ export function ApplicantPathwayControls({ certificateLabel, privatePilot }: { c
       <p className="text-sm font-medium" role="status">{knowledgeTestMessage[knowledgeTest(data)]}</p>
     </div>}
     {privatePilot && <details className="mt-3 rounded-md border border-stone-300 px-3">
-      <summary className="min-h-11 cursor-pointer rounded py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">Special Circumstances (optional)</summary>
+      <summary className="min-h-11 cursor-pointer rounded py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-emerald-800">Additional circumstances (optional)</summary>
       <div className="space-y-1 border-t border-stone-200 py-2 text-sm">
         <p>These choices depend on your certification basis and FAA address of record, not citizenship. Do not enter or upload personal documents here.</p>
         {([

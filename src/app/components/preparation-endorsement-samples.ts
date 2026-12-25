@@ -60,9 +60,16 @@ const samples = {
     'I certify that [First name, MI, Last name], [grade of pilot certificate], [certificate number], has received the required training for an additional [aircraft category/class rating]. I have determined that they are prepared for the [name of] practical test for the addition of a [name of specific aircraft category/class/type] type rating.'],
 } as const;
 
-export function endorsementSample(id: keyof typeof samples, ...extra: Block[]): Block {
+function sample(id: keyof typeof samples, title: string, extra: Block[]): Block {
   const [purpose, citation, quotation] = samples[id];
-  return { kind: 'supplement', title: `${id} — ${purpose} (${citation})`, blocks: [{ kind: 'text', text: `“${quotation}”` }, ...extra] };
+  return { kind: 'supplement', title, endorsement: { id, purpose, citation }, blocks: [{ kind: 'text', text: `“${quotation}”` }, ...extra] };
 }
 
-export const aircraftEndorsementSamples = (['A.72', 'A.73', 'A.74', 'A.75', 'A.76'] as const).map(id => endorsementSample(id));
+export function endorsementSample(id: keyof typeof samples, ...extra: Block[]): Block {
+  return sample(id, `View sample endorsement — ${id}`, extra);
+}
+
+export const aircraftEndorsementSamples: Block[] = [{
+  kind: 'supplement', title: 'Aircraft-specific endorsement examples (if applicable)',
+  blocks: (['A.72', 'A.73', 'A.74', 'A.75', 'A.76'] as const).map(id => sample(id, `${id} — ${samples[id][0]}`, [])),
+}];

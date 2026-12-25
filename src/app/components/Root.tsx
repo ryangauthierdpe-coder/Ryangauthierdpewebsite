@@ -142,7 +142,7 @@ export function Root() {
         )}
       </main>
 
-      <ChatBox />
+      {!/^\/preparation\/(?:private-pilot|instrument|commercial)\/?$/.test(location.pathname) && <ChatBox />}
 
       <footer className="border-t border-white/10 bg-[#0f2034] text-slate-200">
         <div className={`${siteWidth} grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]`}>

@@ -6,7 +6,8 @@ import { slug, reviewId } from './preparation-guide-model';
 import { classSought, knowledgeTest } from './private-pilot-applicability';
 import { knowledgeTestMessage, PracticalTestFee, UNSURE_TRAINING_GUIDANCE } from './preparation-pathway-controls';
 import { StatusControl } from './preparation-worksheets';
-import { reviewInstructions, reviewMeaning } from './private-pilot-guide-content';
+import { privatePilotTitle, reviewInstructions, reviewMeaning } from './private-pilot-guide-content';
+import { Callout } from './preparation-ui';
 import { textLink } from './site-ui';
 
 export const quickNotice = 'Quick Review is a condensed final verification tool and does not replace the Complete Preparation Guide, applicable FAA regulations, or Airman Certification Standards. Nothing entered into this checklist needs to be submitted to Ryan.';
@@ -74,14 +75,14 @@ export const PrivatePilotQuickReview = forwardRef<HTMLDivElement, { data: Progre
   function PrivatePilotQuickReview({ data, visibleIds, acs, acsLabel }, ref) {
     return <div ref={ref} className="space-y-3 text-sm leading-relaxed">
       <header data-print-only hidden>
-        <h1>Private Pilot — Quick Review</h1>
+        <h1>{privatePilotTitle}</h1>
         <p>Ryan Gauthier | FAA Designated Pilot Examiner | DPERyan.com</p>
         <p data-print-edition />
         <p>Applicable ACS: <a href={acs}>{acsLabel}</a></p>
         <p>{reviewInstructions}</p>
         <p>{reviewMeaning}</p>
       </header>
-      <p className="pp-callout rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 p-4 text-emerald-950">{quickNotice}</p>
+      <Callout><p>{quickNotice}</p></Callout>
       {quickItems(data, visibleIds).map(group => <section key={group.title} data-section={slug(group.title)} className="rounded-lg border border-stone-300 bg-white px-4 py-2 sm:px-5">
         <h2 className="pt-2 font-display text-xl text-slate-950">{group.title}</h2>
         {group.note && <p className="mt-2">{group.note}</p>}

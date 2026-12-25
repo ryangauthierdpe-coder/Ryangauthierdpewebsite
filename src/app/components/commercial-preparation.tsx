@@ -2,6 +2,7 @@ import { forwardRef } from 'react';
 import { commercialAcsLabel, commercialAmelRows, commercialAselRows, commercialContact, commercialEndorsementItems, commercialInstrumentCreditSummary, commercialScope, commercialServices, commercialSoloGuidance, commercialTitle, commercialTotals } from './commercial-guide-content';
 import { appliesTo, reviewId, slug, type Block, type ExperienceRow, type GuideSection, type Item, type Pathway } from './preparation-guide-model';
 import { airplaneClasses, appointmentTypes, type Progress } from './preparation-progress';
+import { Callout, PathwaySelect, pathwayGrid } from './preparation-ui';
 import { fieldClass, StatusControl, useWorkspace } from './preparation-worksheets';
 import { PracticalTestFee } from './preparation-pathway-controls';
 import { PRACTICAL_TEST_FLIGHT_PLANNING } from './preparation-shared';
@@ -52,19 +53,14 @@ export function CommercialPathwayControls() {
   const { data, setData } = useWorkspace();
   const flags = data.commercial ?? defaults;
   function selector(key: 'certificate' | 'airplaneClass' | 'training' | 'appointment' | 'qualifyingRating', label: string, options: Record<string, string>, value = data[key]) {
-    return <label className="block min-w-0 text-sm font-semibold">{label}
-      <select className={fieldClass} value={value} onChange={e => {
-        const selected = e.target.value;
-        setData(previous => ({ ...previous, [key]: selected }));
-      }}>{Object.entries(options).map(([id, name]) => <option value={id} key={id}>{name}</option>)}</select>
-    </label>;
+    return <PathwaySelect label={label} value={value} options={options} onChange={selected => setData(previous => ({ ...previous, [key]: selected }))} />;
   }
   return <>
-    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+    <div className={pathwayGrid}>
       {selector('certificate', 'Certification objective', { asel: objectives.asel, category: objectives.category, class: objectives.class }, isInitial(data) ? 'asel' : data.certificate)}
       {selector('airplaneClass', 'Aircraft rating sought', { asel: 'Single-Engine Land (ASEL)', amel: 'Multiengine Land (AMEL)' })}
       {selector('training', 'Training pathway', trainingLabels)}
-      {selector('appointment', 'Appointment type', { initial: 'Initial practical test attempt', retest: 'Retest following disapproval', continuation: 'Continuation following discontinuance' })}
+      {selector('appointment', 'Appointment type', appointmentTypes)}
     </div>
     {data.certificate === 'category' && <div className="mt-3 max-w-xl">
       {selector('qualifyingRating', 'Do you hold a rating listed in § 61.63(b)(4) at the commercial level?', { unsure: 'Unsure — verify with my instructor', yes: 'Yes', no: 'No' })}
@@ -153,12 +149,12 @@ export const CommercialQuickReview = forwardRef<HTMLDivElement, { acs: string; v
   function CommercialQuickReview({ acs, visibleIds }, ref) {
     return <div ref={ref} className="space-y-3 text-sm leading-relaxed">
       <header data-print-only hidden>
-        <h1>{commercialTitle} — Quick Review</h1>
+        <h1>{commercialTitle}</h1>
         <p>Ryan Gauthier | FAA Designated Pilot Examiner | DPERyan.com</p>
         <p data-print-edition />
         <p>Applicable ACS: <a href={acs}>{commercialAcsLabel}</a></p>
       </header>
-      <p className="pp-callout rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 p-4 text-emerald-950">These items share their completion status with the Complete Guide. {commercialScope}</p>
+      <Callout><p>These items share their completion status with the Complete Guide. {commercialScope}</p></Callout>
       {applicableQuickGroups(visibleIds).map(group => <section key={group.title} data-section={slug(group.title)} className="rounded-lg border border-stone-300 bg-white px-4 py-2 sm:px-5">
         <h2 className="pt-2 font-display text-xl text-slate-950">{group.title}</h2>
         <ul className="pp-checks divide-y divide-stone-200">{group.items.map(item => <li key={item.id}>

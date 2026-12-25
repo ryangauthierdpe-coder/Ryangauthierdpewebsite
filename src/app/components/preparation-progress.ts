@@ -9,8 +9,8 @@ export const qualifyingRatings = { unsure: 'Unsure — verify with my instructor
 export const trainingPaths = { part61: 'Part 61', part141: 'Part 141', unsure: 'Other / Unsure' } as const;
 export const appointmentTypes = {
   initial: 'First attempt',
-  retest: 'Retest Following a Notice of Disapproval',
-  continuation: 'Continuation Following a Letter of Discontinuance',
+  retest: 'Retest following disapproval',
+  continuation: 'Continuation following discontinuance',
 } as const;
 
 export type Rating = 'private-pilot' | 'instrument' | 'commercial';

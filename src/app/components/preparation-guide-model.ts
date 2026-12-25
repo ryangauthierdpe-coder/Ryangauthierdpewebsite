@@ -8,14 +8,15 @@ export type Reference = readonly [label: string, href: string];
 export type Aircraft = 'single-engine' | 'multiengine';
 export type Block =
   | { kind: 'checks' | 'notes' | 'observations'; items: Item[] }
-  | { kind: 'text' | 'callout'; text: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'callout'; text: string; important?: boolean }
   | { kind: 'callout-group'; title: string; paragraphs: string[] }
   | { kind: 'bullets'; items: string[] }
   | { kind: 'links'; links: Reference[] }
   | { kind: 'fields'; labels: string[]; notes?: boolean }
   | { kind: 'experience'; aircraft: Aircraft }
   | { kind: 'experience-rows'; rows: ExperienceRow[]; rowRange?: readonly [start: number, end?: number]; rowGuidance?: Readonly<Partial<Record<number, Block[]>>> }
-  | { kind: 'supplement'; title: string; blocks: Block[]; optional?: boolean }
+  | { kind: 'supplement'; title: string; blocks: Block[]; optional?: boolean; endorsement?: { id: string; purpose: string; citation: string } }
   | { kind: 'maintenance' | 'knowledge' | 'flights' }
   | { kind: 'reminders'; topic: 'eligibility' | 'training' | 'graduation' | 'credit' };
 export type Group = { title?: string; only?: Pathway[]; blocks: Block[] };
