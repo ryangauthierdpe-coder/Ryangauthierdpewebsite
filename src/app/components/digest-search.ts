@@ -67,7 +67,7 @@ const index = digestObservations.map(item => ({
   words: normalize([
     item.title, topicTitles.get(item.theme), ...applicabilityLabels(item),
     ...(item.aircraft ?? []), ...(item.tags ?? []), item.instructor && instructorPerspective, item.notes.observation, item.notes.why, item.notes.focus,
-    ...item.notes.references.map(reference => reference.label),
+    ...(item.notes.focusPoints ?? []), ...(item.notes.focusDetails ?? []), ...item.notes.references.map(reference => reference.label),
   ].filter(Boolean).join(' ')).split(/\s+/),
 }));
 

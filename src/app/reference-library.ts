@@ -1,5 +1,5 @@
 import { preparationGuides, publicResources, referenceCategories, serviceAnchor } from './applicant-links';
-import { ACS_DIRECTORY, CFR_SECTION, COMMERCIAL_ACS, ENDORSEMENTS_AC, FAA_AIM, FAA_DESIGNEE_LOCATOR, FAA_HANDBOOKS, IACRA, INSTRUMENT_ACS, PRIVATE_ACS } from './official-references';
+import { ACS_DIRECTORY, CFR_SECTION, COMMERCIAL_ACS, ENDORSEMENTS_AC, FAA_AIM, FAA_DESIGNEE_LOCATOR, FAA_HANDBOOKS, IACRA, INOPERATIVE_EQUIPMENT_AC, INOPERATIVE_EQUIPMENT_GUIDANCE, INSTRUMENT_ACS, PRIVATE_ACS } from './official-references';
 import { certificationSections, operatingSections } from './reference-library-regulations';
 
 export const audiences = [
@@ -135,6 +135,16 @@ export const referenceResources: readonly ReferenceResource[] = [
   circular('61-65', 'K', 'Certification: Pilots and Flight and Ground Instructors', '2025-11-14', 'Find certification guidance and sample endorsements in Appendix A.', 'endorsements CFI ground instructor', ENDORSEMENTS_AC),
   circular('61-98', 'E', 'Currency Requirements and Guidance for the Flight Review and Instrument Proficiency Check', '2024-10-30', 'Use when planning flight reviews, instrument proficiency checks, and recurrent training.', 'BFR IPC currency 61.56 61.57'),
   circular('90-66', 'C', 'Non-Towered Airport Flight Operations', '2023-06-06', 'Review recommended traffic patterns, communications, and practices at non-towered airports.', 'CTAF traffic pattern'),
+  resource(circulars, 'ac-91-67a', INOPERATIVE_EQUIPMENT_AC.title, INOPERATIVE_EQUIPMENT_AC.href,
+    'FAA guidance concerning operations with inoperative instruments and equipment, including equipment eligibility, removal, deactivation, placarding, maintenance documentation, and safety determinations.', {
+      source: 'FAA Guidance', code: 'AC 91-67', revision: 'A', issuedDate: '2023-10-16',
+      audiences: ['private', 'instrument', 'commercial', 'instructor'],
+      keywords: 'inoperative equipment INOP circuit breaker CB deactivation placarding MEL minimum equipment list preventive maintenance airworthiness',
+      links: [
+        { label: 'Download AC 91-67A (PDF)', href: INOPERATIVE_EQUIPMENT_AC.pdf },
+        { label: 'Paragraph 4.2.2 — Deactivation (PDF)', href: INOPERATIVE_EQUIPMENT_GUIDANCE[1] },
+      ],
+    }),
   circular('91-73', 'B', 'Parts 91 and 135 Single Pilot, Flight School Procedures During Taxi Operations', '2012-07-30', 'Develop taxi procedures and briefings to reduce runway incursion risk.', 'runway safety incursion taxi'),
   circular('68-1', 'A', 'BasicMed', '2017-05-03', 'Use alongside current FAA BasicMed guidance and regulations; this AC predates later changes.', 'medical certification'),
   circular('90-108', 'Change 1', 'Use of Suitable Area Navigation (RNAV) System on Conventional Routes and Procedures', '2011-03-03', 'Review FAA guidance on suitable RNAV equipment for conventional routes and procedures.', 'IFR GPS instrument'),

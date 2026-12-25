@@ -1,4 +1,13 @@
 export const ENDORSEMENTS_AC = 'https://www.faa.gov/regulations_policies/advisory_circulars/index.cfm/go/document.current/documentNumber/61-65';
+export const INOPERATIVE_EQUIPMENT_AC = {
+  title: 'Minimum Equipment Requirements for General Aviation Operations Under 14 CFR Part 91, § 91.213',
+  href: 'https://www.faa.gov/regulations_policies/advisory_circulars/index.cfm/go/document.information/documentID/1042212',
+  pdf: 'https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_91-67A.pdf',
+} as const;
+export const INOPERATIVE_EQUIPMENT_GUIDANCE = [
+  'AC 91-67A, Paragraph 4.2.2 — Deactivation (FAA Advisory Guidance)',
+  `${INOPERATIVE_EQUIPMENT_AC.pdf}#page=24`,
+] as const;
 export const ACS_DIRECTORY = 'https://www.faa.gov/training_testing/testing/acs';
 export const PRIVATE_ACS = `${ACS_DIRECTORY}/private_airplane_acs_6.pdf`;
 export const INSTRUMENT_ACS = `${ACS_DIRECTORY}/instrument_rating_airplane_acs_8.pdf`;

@@ -1,4 +1,4 @@
-import { CFR_SECTION, ENDORSEMENTS_AC, IACRA, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PART_61 } from '../official-references';
+import { CFR_SECTION, ENDORSEMENTS_AC, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PART_61 } from '../official-references';
 import { BOOKING_POLICIES } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
 import { digestTopic } from '../applicant-links';
@@ -155,7 +155,7 @@ export const instrumentSections: GuideSection[] = [
       text('If the aircraft has an installed IFR-approved RNAV or RNP system, the ACS requires an approach using that system. Check that the approval, operating limitations and available procedures support its use. A portable EFB is not a substitute for approved aircraft navigation equipment.'),
       text('Check that the installed equipment and available procedures can support a qualifying precision approach to a decision altitude using approved lateral and vertical guidance. Confirm with Ryan if you are unsure whether a particular procedure qualifies.'),
       text('The ACS calls for a nonprecision approach using backup or partial-panel instrumentation or navigation displays to represent a realistic failure for the installed avionics. Confirm that the aircraft configuration can accommodate the simulation safely; do not disable required equipment to prepare for the test.'),
-      links(acs, rule('61.45'))), links(contact, ['Debrief Digest: GPS & Navigation Systems', digestTopic('oral-and-ground-instrument-rating-gps-navigation-systems')])),
+      links(acs, rule('61.45'))), links(rule('91.213'), INOPERATIVE_EQUIPMENT_GUIDANCE, contact, ['Debrief Digest: GPS & Navigation Systems', digestTopic('oral-and-ground-instrument-rating-gps-navigation-systems')])),
     when('ir-multiengine', 'Multiengine test aircraft', checks(
       ['Multiengine test suitability and published VMC', 'Confirm suitability for applicable multiengine instrument tasks. The ACS requires a multiengine airplane with a published VMC unless the airman’s certificate has a center-thrust limitation.'],
       ['Multiengine operating and performance data', 'Have applicable aircraft-specific limitations and performance information, including relevant engine-inoperative data, available.'],

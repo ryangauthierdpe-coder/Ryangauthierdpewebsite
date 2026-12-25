@@ -1,9 +1,9 @@
-import { ACS_DIRECTORY, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PRIVATE_ACS, PRIVATE_ACS_TITLE } from '../official-references';
+import { ACS_DIRECTORY, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, INOPERATIVE_EQUIPMENT_GUIDANCE, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PRIVATE_ACS, PRIVATE_ACS_TITLE } from '../official-references';
 import { general, privateAndCommercial, type TopicDetails } from './digest-topics';
 
 type Reference = { label: string; href: string };
 type Source = { name: string; href?: string };
-export type Notes = { observation: string; why?: string; focus: string; references: readonly Reference[]; sources: readonly Source[]; background?: readonly Source[] };
+export type Notes = { observation: string; why?: string; focus: string; focusPoints?: readonly string[]; focusDetails?: readonly string[]; references: readonly Reference[]; sources: readonly Source[]; background?: readonly Source[] };
 
 const site = 'https://www.faa.gov';
 const handbook = `${site}/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation`;
@@ -80,10 +80,34 @@ export const revisions: Record<string, Notes> = {
     'A written limit is useful only if it still guides the decision under pressure. If the relevant wind limit is 20 knots, treating 22 knots as close enough defeats the point of setting it ahead of time.',
     'Write down specific weather, wind and experience-based limits, and explain which wind component or condition each one describes. Name an alternative plan before departure. Make limits more conservative when conditions or proficiency warrant it, rather than moving the line to justify the flight.',
     [adm, privateAcs]),
-  'oral-and-ground-private-pilot-inoperative-equipment': notes(
-    'A placard alone does not establish that an airplane can be dispatched with a failed item. The answer depends on the applicable equipment rules and whether the failure creates a hazard.',
-    'Work through a real failed item using § 91.213, the aircraft documents and any applicable AD or operating rule. Identify whether an approved MEL applies. Explain who can remove or deactivate the item, when it must be placarded or recorded, and what work qualifies as pilot-performed preventive maintenance under Part 43.',
-    [...regulation('91.213', '43.3', '43.9'), { label: '14 CFR Part 43, Appendix A', href: 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-C/part-43/appendix-Appendix%20A%20to%20Part%2043' }]),
+  'oral-and-ground-private-pilot-inoperative-equipment': {
+    observation: 'Applicants frequently recognize the need to deactivate and placard inoperative equipment but may not fully understand who is authorized to accomplish the deactivation. Pulling a circuit breaker and placing an INOP placard on an instrument does not, by itself, establish that the aircraft is eligible for flight.',
+    why: 'Determining whether equipment is required for a particular operation is only one component of evaluating aircraft airworthiness. Pilots must also understand the applicable maintenance requirements, documentation, and safety implications of operating with the equipment inoperative.',
+    focus: 'Review the complete decision-making process under § 91.213(d), when applicable, including:',
+    focusPoints: [
+      'Whether the aircraft and operation qualify to operate without an approved Minimum Equipment List (MEL).',
+      'Whether the equipment is required by the aircraft’s certification basis, equipment list, applicable regulations, or an airworthiness directive.',
+      'Proper removal or deactivation and placarding.',
+      'Whether the action constitutes maintenance and who is authorized to perform it.',
+      'Applicable aircraft maintenance record requirements.',
+      'Determining whether the inoperative equipment constitutes a hazard to the proposed operation.',
+    ],
+    focusDetails: [
+      'Pay particular attention to AC 91-67A, Paragraph 4.2.2. This FAA advisory guidance distinguishes deactivation from preventive maintenance and addresses appropriately authorized personnel and maintenance documentation. The advisory circular explains the requirements; the regulations govern.',
+      'Do not assume that possession of a pilot certificate alone authorizes an individual to deactivate an aircraft system for continued operation with inoperative equipment.',
+      'Distinguish preflight airworthiness determinations from emergency or abnormal procedures conducted in accordance with the aircraft’s approved procedures during flight.',
+    ],
+    references: [
+      { ...rule('91.213'), label: '14 CFR § 91.213 — Inoperative instruments and equipment' },
+      { ...rule('43.3'), label: '14 CFR § 43.3 — Persons authorized to perform maintenance, preventive maintenance, rebuilding, and alterations' },
+      { ...rule('43.7'), label: '14 CFR § 43.7 — Persons authorized to approve aircraft, airframes, aircraft engines, propellers, appliances, or component parts for return to service' },
+      { ...rule('43.9'), label: '14 CFR § 43.9 — Content, form, and disposition of maintenance, preventive maintenance, rebuilding, and alteration records' },
+      { label: '14 CFR Part 43, Appendix A', href: 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-C/part-43/appendix-Appendix%20A%20to%20Part%2043' },
+      { ...rule('91.405'), label: '14 CFR § 91.405 — Maintenance required' },
+      { label: 'AC 91-67A, Paragraphs 4.2.2 and 4.2.3 (FAA Advisory Guidance)', href: INOPERATIVE_EQUIPMENT_GUIDANCE[1] },
+    ],
+    sources: [],
+  },
   'oral-and-ground-private-pilot-navigation': notes(
     'An electronic flight bag can produce a convincing route and loading result even when the aircraft, wind, fuel or loading inputs are wrong. The result is not a substitute for understanding the calculation.',
     'Walk through one leg: explain how course, wind, and airspeed produce a heading, groundspeed, time, and fuel estimate. Use aircraft data for climb, cruise, and descent where available, and check which flight phases the app assumes or omits. Verify the aircraft’s current empty weight, moment or arm, equipment and loading against its records and POH/AFM. Make an independent reasonableness check before flight. Set up the electronic flight bag on the ground and defer nonessential display changes when they distract from aircraft control or traffic.',

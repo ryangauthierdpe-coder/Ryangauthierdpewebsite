@@ -125,8 +125,16 @@ function Observation({ item, linkTo, now, heading: Heading = 'h4' }: { item: Dig
         {item.updated && item.updated !== item.added && <time dateTime={item.updated} className="text-sm text-slate-700">Updated {dateFormat.format(new Date(item.updated))}</time>}
       </div>
       <dl className="space-y-4 text-base leading-relaxed text-slate-700">
-        {[['Observation', item.notes.observation], ['Why It Matters', item.notes.why], ['What to Focus On', item.notes.focus]].map(([label, content]) => content &&
+        {[['Observation', item.notes.observation], ['Why It Matters', item.notes.why]].map(([label, content]) => content &&
           <div key={label}><dt className="mb-0.5 text-sm font-semibold text-slate-950">{label}</dt><dd>{content}</dd></div>)}
+        <div>
+          <dt className="mb-0.5 text-sm font-semibold text-slate-950">What to Focus On</dt>
+          <dd className="space-y-2">
+            <p>{item.notes.focus}</p>
+            {!!item.notes.focusPoints?.length && <ul className="list-disc space-y-1 pl-6">{item.notes.focusPoints.map(point => <li key={point}>{point}</li>)}</ul>}
+            {item.notes.focusDetails?.map(detail => <p key={detail}>{detail}</p>)}
+          </dd>
+        </div>
         <div className="border-t border-stone-200 pt-3">
           <dt className="text-sm font-semibold text-slate-950">FAA References</dt>
           <dd><ul className="flex flex-wrap gap-x-5">{item.notes.references.map(reference => <li key={reference.href} className="min-w-0 max-w-full"><a className={`${textLink} break-words py-2`} href={reference.href}>{reference.label}</a></li>)}</ul></dd>

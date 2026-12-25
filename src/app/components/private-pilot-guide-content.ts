@@ -1,4 +1,4 @@
-import { CFR_SECTION, FAA_AIM, FAA_HANDBOOKS, IACRA, PRIVATE_ACS, PRIVATE_ACS_TITLE, USAS_FAQ } from '../official-references';
+import { CFR_SECTION, FAA_AIM, FAA_HANDBOOKS, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, PRIVATE_ACS, PRIVATE_ACS_TITLE, USAS_FAQ } from '../official-references';
 import { EXAMINER_LOADING_DETAILS, FOREIGN_CHECKLIST, FOREIGN_DOCUMENTS, INITIAL_PRIVATE_DURATION, PREPARATION_INTAKE, PREPARATION_SCOPE, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION, TRAINING_LOG_GUIDANCE, USAS_GUIDANCE, USAS_PORTAL } from './preparation-shared';
 import type { Aircraft, Block, ExperienceRow, Group, GuideSection, Item, MaintenanceRow, Pathway, Reference } from './preparation-guide-model';
 import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
@@ -192,7 +192,7 @@ export const guideSections: GuideSection[] = [
       callout('Bring or arrange access to the relevant airframe, engine and propeller records on test day. A status sheet or spreadsheet may organize information, but it does not replace the underlying signed records.'),
       observations(['Locate the actual inspection and AD compliance entries', 'Be prepared to find the signed entries and explain how you determined that the aircraft is airworthy.']),
       refs(['Debrief Digest: Establish Airworthiness from the Actual Records', digestTopic('maintenance-records-and-airworthiness-directives')]),
-      refs(...rules('61.45', '91.7', '91.9', '91.171', '91.203', '91.205', '91.207', '91.213', '91.403', '91.409', '91.411', '91.413', '91.417'))),
+      refs(...rules('61.45', '91.7', '91.9', '91.171', '91.203', '91.205', '91.207', '91.213', '91.403', '91.409', '91.411', '91.413', '91.417'), INOPERATIVE_EQUIPMENT_GUIDANCE)),
   ] },
   { id: 'planning', title: 'Assigned Scenario and Flight Planning', short: 'Scenario & flight planning', groups: [
     group(undefined,
