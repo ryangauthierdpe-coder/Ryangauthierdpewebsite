@@ -9,10 +9,10 @@ import { secondaryLink, siteWidth, textLink } from './site-ui';
 import { appointmentOptions, getService, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
 import { RETEST_POLICY } from '../retest-policy';
 import { APPOINTMENT_LABELS, BOOKING_POLICIES, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, RETEST_FEES_HEADING } from '../booking-copy';
-import { EXAMINER, EXAMINER_LOCATION } from '../site-metadata';
+import { EXAMINER, EXAMINER_INTRO } from '../site-metadata';
 import { FAA_DESIGNEE_LOCATOR } from '../official-references';
 import { applicantResource, serviceAnchor } from '../applicant-links';
-import { ADMIN_LOCATION_POLICY, TRAVEL_POLICY } from '../appointment-policy';
+import { ADMIN_LOCATION_POLICY } from '../appointment-policy';
 import heroImage from '../../../assets/dpe-runway-hero.webp';
 import heroMobile from '../../../assets/dpe-runway-hero-640.webp';
 import examinerImage from '../../../assets/dpe-examiner.webp';
@@ -87,7 +87,7 @@ export function HomePage() {
             <Link to="/schedule" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#fbf8f0] px-4 py-2.5 text-sm font-semibold text-[#0b192b] hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200">{APPOINTMENT_LABELS.availability} <ArrowRight aria-hidden="true" size={18} /></Link>
             <Link to="/preparation" className="inline-flex min-h-11 items-center justify-center rounded-md border border-slate-400 bg-[#0b192b]/65 px-4 py-2.5 text-sm font-semibold text-white hover:border-white hover:bg-[#0b192b] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200">Prepare for Your Checkride</Link>
           </div>
-          <p className="mt-5 max-w-[37rem] text-sm leading-relaxed text-slate-200 md:mt-6">{EXAMINER_LOCATION}</p>
+          <p className="mt-5 max-w-[37rem] text-sm leading-relaxed text-slate-200 md:mt-6">{EXAMINER_INTRO}</p>
         </div>
       </div>
     </section>
@@ -104,7 +104,7 @@ export function HomePage() {
     </section>
     <section id="services-section" className="scroll-mt-20 border-y border-stone-200 bg-[#f2f0e9]">
       <div className={`${siteWidth} space-y-9 py-12 sm:py-16`}>
-        <div><p className="text-sm font-semibold text-emerald-800">Services & Fees</p><h2 className="mt-2 font-display text-3xl text-slate-950">Practical Tests</h2><p className="mt-3 max-w-2xl text-slate-700">Choose your certificate or rating to see available appointments. {TRAVEL_POLICY}</p></div>
+        <div><p className="text-sm font-semibold text-emerald-800">Services & Fees</p><h2 className="mt-2 font-display text-3xl text-slate-950">Practical Tests</h2><p className="mt-3 max-w-2xl text-slate-700">Plan to meet at the Westerly State Airport terminal, {EXAMINER.testAddress}. Choose your certificate or rating to see available appointments.</p></div>
         <div className="grid items-stretch gap-4 md:grid-cols-3">{SERVICE_GROUPS.slice(0,3).map(({label,items}) => <article key={label} className="flex flex-col rounded-lg border border-stone-200 bg-white p-5">
           <h3 className="font-display text-xl">{label.replace(' Certificate','')}</h3><ul className="mt-4 divide-y divide-stone-200">{items.map(service => <li key={service.id}>
             <Link to={`/schedule?service=${service.id}`} className="flex min-h-14 items-center justify-between gap-3 py-3 text-sm font-semibold text-slate-800 hover:text-emerald-900 hover:underline"><span>{shortName(service.name)}<span className="block font-normal text-slate-600">{practicalReferences[service.id]}</span></span><span className="flex shrink-0 items-center gap-2 text-emerald-800">{'fee' in service ? currency(service.fee) : 'On review'}<ArrowRight size={15} aria-hidden="true"/></span></Link>

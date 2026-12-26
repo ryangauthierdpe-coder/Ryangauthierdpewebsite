@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useId, useRef, useState, type RefObject } from 'react';
 import { projectId, publicAnonKey } from '../utils/supabase/config';
 import { EXAMINER } from '../site-metadata';
+import { GENERAL_INQUIRY_PRIVACY } from '../booking-copy';
 import { useModalFocus } from './use-modal-focus';
 
 interface ContactModalProps {
@@ -132,6 +133,7 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry', tri
             </label>
             <textarea
               id={`${id}-message`}
+              aria-describedby={`${id}-privacy`}
               required
               rows={4}
               value={formData.message}
@@ -139,6 +141,7 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry', tri
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-colors resize-none"
               placeholder="Tell Ryan about your inquiry..."
             />
+            <p id={`${id}-privacy`} className="mt-1 text-sm text-slate-700">{GENERAL_INQUIRY_PRIVACY}</p>
           </div>
 
           {/* Status Messages */}

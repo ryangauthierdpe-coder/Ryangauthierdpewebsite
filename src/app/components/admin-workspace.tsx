@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { ArrowRight, CalendarDays, ChevronDown, ClipboardList, ExternalLink, ListChecks, Plus, RefreshCw, Search, Settings2, Trash2, ChartNoAxesColumn } from 'lucide-react';
 import { projectId } from '../utils/supabase/config';
 import { appointmentDate, easternTimestamp, locationReady, money, usesAdministrativeLocation } from '../appointment-policy';
@@ -18,7 +19,7 @@ const nav = [['Needs Attention', ListChecks], ['Appointments', ClipboardList], [
 type View = typeof nav[number][0];
 const agendaViews = ['Upcoming', 'Pending Requests', 'Historical', 'All Records', 'Trash'] as const;
 type Agenda = typeof agendaViews[number] | 'Attention Matches';
-type Decision = { title: string; text: string; label: string; email?: boolean; destructive?: boolean; action: (send: boolean) => Promise<void> };
+type Decision = { title: string; text: string; label: string; email?: boolean; explanation?: boolean; destructive?: boolean; action: (send: boolean, explanation?: string) => Promise<void> };
 const statusStyle: Record<string, string> = { confirmed: 'bg-emerald-100 text-emerald-950', pending: 'bg-amber-100 text-amber-950', completed: 'bg-blue-100 text-blue-950', cancelled: 'bg-slate-200 text-slate-900' };
 const tag = 'inline-flex w-fit max-w-full rounded-full px-2.5 py-1 text-xs font-semibold leading-4';
 const viewKey = 'dpe.admin.appointment-view';
@@ -48,6 +49,7 @@ function QueueRecord({ booking: b, onOpen, children }: { booking: Booking; onOpe
   </button>;
 }
 export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessToken: string; onSessionExpired: () => void; onLogout?: () => void }) {
+  const { hash } = useLocation();
   const [view, setView] = useState<View>('Needs Attention');
   const [agenda, setAgenda] = useState<Agenda>('Upcoming');
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -76,6 +78,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState('');
   const [typed, setTyped] = useState('');
+  const [explanation, setExplanation] = useState('');
   const lock = useRef(false);
   const generation = useRef(0);
   const detail = useRef<HTMLDivElement>(null);
@@ -147,7 +150,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
     catch (err) { if (inDialog) setDialogError((err as Error).message); else notify((err as Error).message, true); }
     finally { lock.current = false; setBusy(false); }
   };
-  const ask = (value: Decision) => { setTyped(''); setDialogError(''); setDecision(value); };
+  const ask = (value: Decision) => { setTyped(''); setExplanation(''); setDialogError(''); setDecision(value); };
   const selectView = (value: View) => { setView(value); setNotice(undefined); };
   const selectAgenda = (value: Agenda) => { setAgenda(value); setOpened(''); setLimit(40); };
   const focusBooking = (b: Booking, to: Section = 'summary') => {
@@ -161,6 +164,16 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
     setView('Appointments'); selectAgenda('Attention Matches'); setFilters({ ...blankFilters, issue });
   };
   const all = [...bookings, ...trash];
+  useEffect(() => {
+    if (!loaded) return;
+    const params = new URLSearchParams(hash.slice(1));
+    const id = params.get('appointment');
+    if (!id || !/^booking_[a-zA-Z0-9_-]{4,100}$/.test(id)) return;
+    const record = all.find(b => b.bookingId === id);
+    const target = params.get('section');
+    if (record) focusBooking(record, target === 'communications' || target === 'location' ? target : 'summary');
+    else notify('This appointment record is no longer available.', true);
+  }, [hash, loaded]);
   const scoped = agenda === 'Attention Matches' && filters.issue ? all : agenda === 'Trash' ? trash : bookings;
   const filtered = scoped.filter(b => (
     agenda === 'Upcoming' ? b.status === 'confirmed' && !isHistorical(b, now) :
@@ -186,15 +199,17 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   const status = (b: Booking, next: string) => {
     const decline = next === 'cancelled' && b.status === 'pending';
     const title = decline ? 'Decline Request' : next === 'cancelled' ? 'Cancel Appointment' : next === 'confirmed' ? 'Confirm Appointment' : 'Mark Scheduling Status Completed';
-    ask({ title, label: title, email: next !== 'completed', text: decline ? 'Closes this pending request and withdraws its proposal, if any. The record and its history remain available. No calendar slot was reserved.' :
+    const canEmail = next === 'confirmed' || (next === 'cancelled' && (
+      b.status === 'pending' ? b.selectedDate >= easternDate(new Date(now)) : b.status === 'confirmed' && !isHistorical(b, now)));
+    ask({ title, label: title, email: canEmail, explanation: canEmail && next === 'cancelled', text: decline ? 'Closes this pending request and withdraws its proposal, if any. The record and its history remain available. No calendar slot was reserved.' :
       next === 'cancelled' ? 'Releases the appointment slot and removes its linked Calendar event. The booking and history remain available.' :
         next === 'confirmed' ? 'Checks availability and applicable proposal, location, and format requirements before reserving the slot and synchronizing Google Calendar.' :
           'Marks scheduling as completed without recording a practical test outcome or sending an email.',
-    action: async sendEmail => { result(await withBooking(b)('', { status: next, sendEmail }, 'PUT'), `${title === 'Confirm Appointment' ? 'Appointment confirmed.' : 'Booking status saved.'}`); } });
+    action: async (sendEmail, applicantCloseExplanation) => { result(await withBooking(b)('', { status: next, sendEmail, ...(sendEmail && applicantCloseExplanation && { applicantCloseExplanation }) }, 'PUT'), `${title === 'Confirm Appointment' ? 'Appointment confirmed.' : 'Booking status saved.'}`); } });
   };
   const move = (b: Booking) => {
     const active = b.status === 'pending' || b.status === 'confirmed';
-    ask({ title: 'Move Record to Trash', label: 'Move to Trash', email: active,
+    ask({ title: 'Move Record to Trash', label: 'Move to Trash', email: active && !isHistorical(b, now),
       text: active ? `${b.status === 'confirmed' ? 'Cancels this confirmed appointment, releases the slot and removes its linked Calendar event.' : 'Declines this pending request and withdraws any active proposal.'} The record and history stay in Trash and can be restored.` :
         'Moves the record and its history to recoverable Trash. No applicant email is sent. Any linked Calendar event is removed.',
       action: async sendEmail => {
@@ -385,9 +400,10 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
     {editor && <EditBooking booking={editor} request={request} onClose={() => setEditor(undefined)} onLatest={replace} onSave={reply => { result(reply, 'Booking saved.'); setEditor(undefined); }} />}
     {decision && <Modal title={decision.title} onClose={() => setDecision(undefined)} busy={busy} footer={decision.email ? <>
       <button className={secondaryLink} disabled={busy} onClick={() => void act(() => decision.action(false))}>Save Without Sending</button>
-      <button className={primaryLink} disabled={busy} onClick={() => void act(() => decision.action(true))}>Save and Send Notification</button>
+      <button className={primaryLink} disabled={busy} onClick={() => void act(() => decision.action(true, explanation))}>Save and Send Notification</button>
     </> : <button className={decision.destructive ? 'min-h-11 rounded-lg bg-red-800 px-4 text-sm font-semibold text-white focus-visible:outline-2 disabled:opacity-60' : primaryLink} disabled={busy || (decision.destructive && typed !== 'DELETE')} onClick={() => void act(() => decision.action(false))}>{busy ? 'Working…' : decision.label}</button>}>
       <p>{decision.text}</p>{decision.email && <p>Choose whether to send the applicant an email. Back does not change the record.</p>}
+      {decision.explanation && <Field label="Applicant-Facing Explanation (Optional)"><textarea className={fieldClass} maxLength={1200} rows={3} value={explanation} onChange={e => setExplanation(e.target.value)} placeholder="Include only what you want the applicant to read." /></Field>}
       {decision.destructive && <Field label="Type DELETE to Confirm"><input autoComplete="off" className={fieldClass} value={typed} onChange={e => setTyped(e.target.value)} /></Field>}
       {dialogError && <p role="alert" className="text-red-900">{dialogError}</p>}
     </Modal>}

@@ -15,6 +15,8 @@ let calendarAvailable = true;
 let failCalendarWrite = false;
 let rejectSender = false;
 let uncertainSend = false;
+let incompleteAcceptance = false;
+let rejectApplicant = false;
 let leaseErrorCode = '';
 let handler;
 const leases = new Map();
@@ -30,6 +32,8 @@ const mockFetch = async (input, options) => {
   if (url.hostname === 'api.resend.com') {
     const envelope = JSON.parse(options.body);
     if (uncertainSend && envelope.to.includes('uncertain@example.test')) throw new Error('Synthetic provider timeout');
+    if (incompleteAcceptance && envelope.to.includes('uncertain@example.test')) return Response.json({});
+    if (rejectApplicant && envelope.to.includes('failed@example.test')) return Response.json({ message: 'Fake raw provider data' }, { status: 422 });
     if (rejectSender && envelope.from.includes('@dperyan.com')) return Response.json({ message: 'Domain not verified' }, { status: 403 });
     sent.push(envelope);
     return Response.json({ id: 'synthetic-email' });
@@ -125,8 +129,9 @@ function load(file) {
 }
 
 const { appointmentOptions, availableSlots, bookingDays, bookingRange, easternDate, easternTime, hasOpenTime, overlaps, getService, SERVICE_GROUPS } = load('scheduling.ts');
+const { addCivilDays, dayPolicy, defaultPolicy, publicDay, publicDateInWindow, publishedDays, uniqueEasternTime, validatePolicy, weekday } = load('availability-policy.ts');
 const { applicantResource } = load('applicant-resources.ts');
-const { easternDateTimeInput, easternTimestamp, parseEasternDeadline, PROPOSAL_VALIDITY_MS } = load('appointment-policy.ts');
+const { ADMIN_OFFICE, easternDateTimeInput, easternTimestamp, parseEasternDeadline, PROPOSAL_VALIDITY_MS } = load('appointment-policy.ts');
 assert.equal(parseEasternDeadline('2027-01-05T10:30'), Date.parse('2027-01-05T15:30Z'));
 assert.equal(parseEasternDeadline('2027-07-05T10:30'), Date.parse('2027-07-05T14:30Z'));
 assert.ok(Number.isNaN(parseEasternDeadline('2027-03-14T02:30')));
@@ -135,6 +140,36 @@ assert.equal(easternDate(new Date('2026-08-04T03:30:00Z')), '2026-08-03');
 assert.equal(bookingRange('2026-07-06', '9:00 AM - 3:00 PM').start, '2026-07-06T13:00:00.000Z');
 assert.equal(bookingRange('2026-12-07', '9:00 AM - 3:00 PM').start, '2026-12-07T14:00:00.000Z');
 const fixedNow = new Date('2026-07-05T16:00:00Z');
+const serialize = value => JSON.parse(JSON.stringify(value));
+for (const duration of [undefined, 1, 4, 6]) {
+  const expected = bookingDays(fixedNow, 15).map(day => {
+    const slots = duration === undefined ? [] : availableSlots(day, duration, [], fixedNow).map(({ label }) => ({ label }));
+    return { day, slots, hasAvailability: duration === undefined ? hasOpenTime(day, [], fixedNow) : slots.length > 0 };
+  });
+  assert.deepEqual(serialize(publishedDays(defaultPolicy(), duration, [], fixedNow, 15)), serialize(expected));
+}
+assert.equal(publicDateInWindow('2026-07-09', fixedNow, 7), false);
+assert.equal(publicDateInWindow('2026-07-10', fixedNow, 7), true);
+assert.equal(publicDateInWindow('2026-07-12', fixedNow, 7), true);
+assert.equal(publicDateInWindow('2026-07-13', fixedNow, 7), false);
+const dateRule = (id, kind, from, to = from, start = '', end = '') => ({ id, kind, from, to, start, end, description: 'Fictional Private Availability Note' });
+const dst = { ...defaultPolicy(), rules: [
+  dateRule('spring', 'vacation', '2027-03-13', '2027-03-15'),
+  dateRule('fall', 'block', '2027-11-07'),
+  dateRule('spring-open', 'open', '2027-03-14'),
+] };
+assert.equal(publicDay(dst, '2027-03-14', 1, [], fixedNow).hasAvailability, false, 'Vacations take priority over an opening.');
+assert.equal(dayPolicy(dst, '2027-03-15').blocks.length, 1, 'The last vacation date is included.');
+assert.equal(dayPolicy(dst, '2027-03-16').blocks.length, 0);
+for (const [day, hours] of [['2027-03-14', 23], ['2027-11-07', 25]]) {
+  const [block] = dayPolicy(dst, day).blocks;
+  assert.equal(Date.parse(block.end) - Date.parse(block.start), hours * 3600000);
+}
+assert.ok(Number.isNaN(uniqueEasternTime('2027-03-14', '02:30')));
+assert.ok(Number.isNaN(uniqueEasternTime('2027-11-07', '01:30')));
+assert.equal(bookingRange('2027-11-07', '1:30 AM - 3:00 AM'), undefined);
+assert.throws(() => validatePolicy({ ...dst, rules: [dateRule('gap', 'partial', '2027-03-14', '2027-03-14', '02:30', '03:30')] }), /daylight saving/);
+assert.throws(() => validatePolicy({ ...dst, rules: [...dst.rules, dateRule('another', 'hours', '2027-03-14', '2027-03-14', '11:00', '16:00')] }), /only one/);
 assert.equal(availableSlots('2026-07-06', 6, [], fixedNow).length, 1);
 const allDay = { start: '2026-07-06', end: '2026-07-07' };
 assert.equal(availableSlots('2026-07-06', 6, [allDay], fixedNow).length, 0);
@@ -237,7 +272,7 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.ok(linkedEvents.has(remoteEvent), 'Confirmation should create a linked Google Calendar event even when email is skipped.');
   assert.equal(linkedEvents.get(remoteEvent).start.dateTime, bookingRange(day2, '9:00 AM - 10:00 AM').start);
   assert.equal(linkedEvents.get(remoteEvent).location, 'Remote Technology — Zoom');
-  assert.match(applicantMail('Appointment Confirmed').html, /conducted remotely via Zoom/);
+  assert.match(applicantMail('Appointment Confirmed').html, /meet remotely via Zoom.*send the meeting link.*separately.*calendar link does not include Zoom joining credentials/);
   assert.doesNotMatch(applicantMail('Appointment Confirmed').html, /56 Airport Road|58 Airport Road|fixture-ftn/);
   const atAdmin = (method, route, data) => request(method, route, data, 'admin');
   let count = sent.length;
@@ -271,6 +306,7 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.ok(applicantMail('Appointment Reminder').html.includes(preparationHref('/preparation/instrument')));
   assert.equal((await request('PUT', `/bookings/${remoteId}/update-full`, { selectedTime: '9:15 AM - 10:15 AM', sendEmail: true }, 'admin')).status, 200);
   assert.ok(applicantMail('Appointment Updated').html.includes(preparationHref('/#service-soe')));
+  assert.match(applicantMail('Appointment Updated').html, /Previous Appointment Date and Time:.*9:00 AM - 10:00 AM.*Updated Appointment Date and Time:.*9:15 AM - 10:15 AM/);
   assert.equal(records.get(remoteId).calendarEventId, remoteEvent);
   assert.equal(linkedEvents.get(remoteEvent).start.dateTime, bookingRange(day2, '9:15 AM - 10:15 AM').start);
   assert.notEqual(records.get(remoteId).zoomSentRevision, records.get(remoteId).revision);
@@ -284,9 +320,10 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal((await request('POST', '/bookings', fixture)).status, 200);
   assert.equal((await atAdmin('POST', `/bookings/${secondId}/send-reminder`)).status, 409);
   assert.equal((await atAdmin('PUT', `/bookings/${secondId}`, { selectedDate: day4 })).status, 200);
-  assert.match(applicantMail('Pending Appointment Request Updated').html, /not a confirmed appointment/);
-  assert.equal((await atAdmin('PUT', `/bookings/${secondId}`, { status: 'cancelled' })).status, 200);
+  assert.match(applicantMail('Pending Appointment Request Updated').html, /not confirmed until.*Original Applicant Preferences.*Revised Details Under Consideration/);
+  assert.equal((await atAdmin('PUT', `/bookings/${secondId}`, { status: 'cancelled', applicantCloseExplanation: 'I’m unavailable on that date. <Example>' })).status, 200);
   assert.match(applicantMail('Appointment Request Declined').html, /not confirmed/);
+  assert.match(applicantMail('Appointment Request Declined').html, /I’m unavailable on that date\. &lt;Example&gt;.*dperyan\.com\/schedule/);
 
   const dedupInput = { ...fixture, serviceType: 'pp-initial-asel', selectedDate: day4, selectedTime: '9:00 AM - 3:00 PM',
     requestId: randomUUID(), iacraFtn: 'fictional-ftn', aircraftMakeModel: 'Cessna 172S', requestedLocationChoice: 'alternate',
@@ -297,7 +334,8 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   const { bookingId: alternateId } = await submission.find(value => value.ok).json();
   assert.equal((await request('POST', '/bookings', dedupInput)).status, 200);
   assert.equal(sent.length, count + 2);
-  assert.ok(sent.some(mail => mail.html.includes('&lt;b&gt;Fictional applicant note&lt;/b&gt;')));
+  assert.ok(sent.slice(count).every(mail => !/Fictional applicant note|fictional-ftn/.test(mail.html)));
+  assert.match(sent.at(-2).html, new RegExp(`/admin#appointment=${alternateId}`));
   const route = `/bookings/${alternateId}`;
   const approvedLocation = { kind: 'other', airport: 'Fictional Regional Airport (ZZZ)', address: '100 Sample Street', instructions: 'Meet at the flight school desk.' };
   const draft = { approvedLocation, travelFeeCents: 15000, examFee: '950', selectedDate: day4, selectedTime: '9:00 AM - 3:00 PM', remarks: 'Fictional terms for testing.' };
@@ -324,7 +362,7 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal((await act(first, 'decline')).status, 200);
   assert.equal(records.get(alternateId).status, 'pending');
   const second = await offer({ expirationEastern: explicitDeadline });
-  assert.match(sent.at(-1).html, /Proposal expires/);
+  assert.match(sent.at(-1).html, /Proposal Deadline.*previous proposal link is no longer valid|previous proposal link is no longer valid.*Proposal Deadline/);
   assert.ok(sent.at(-1).html.includes(easternTimestamp(new Date(parseEasternDeadline(explicitDeadline)).toISOString())));
   const expiryRevision = await offer({ expirationEastern: easternDateTimeInput(proposedStart) });
   assert.equal(Date.parse(records.get(alternateId).proposal.expiresAt), proposedStart);
@@ -345,6 +383,7 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal(records.get(alternateId).examFee, '950');
   assert.equal((await atAdmin('PUT', route, { status: 'confirmed', ...draft, examFee: '951' })).status, 409);
   const changed = await offer({ examFee: '975' });
+  assert.match(sent.at(-1).html, /What Changed.*\$950\.00 → \$975\.00/);
   assert.equal((await act(changed, 'accept')).status, 200);
   const badCalendar = await atAdmin('POST', `${route}/send-reminder`);
   assert.equal(badCalendar.status, 409);
@@ -360,6 +399,8 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal(result.booking.travelFeeCents, 15000);
   assert.equal(result.booking.communications.at(-1).status, 'fallback');
   assert.deepEqual(sent.at(-1).to, ['RyanGauthierDPE@gmail.com']);
+  assert.match(sent.at(-1).html, /Ryan; it does not include the original message.*section=communications/);
+  assert.doesNotMatch(sent.at(-1).html, /100 Sample Street|fictional-ftn|Fictional terms|google\.com\/calendar|appointment-proposal/);
   rejectSender = false;
   failCalendarWrite = false;
   assert.equal((await atAdmin('POST', `${route}/calendar-sync`, {})).status, 200);
@@ -390,13 +431,24 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
     const confirmed = (await response.json()).booking;
     assert.equal(confirmed.status, 'confirmed');
     assert.match(confirmed.location, index === 0 ? /Groton/ : serviceType === 'foreign' ? /58 Airport Road/ : /56 Airport Road/);
-    assert.doesNotMatch(sent.at(-1).html, /Travel fee|fixture-ftn|\$TBD/);
+    assert.doesNotMatch(sent.at(-1).html, /<strong>Travel Fee|fixture-ftn|\$TBD/);
+    if (index === 0) assert.match(sent.at(-1).html, /No additional travel fee applies/);
   }
   const past = { ...fixture, bookingId: 'booking_past_fixture', location: 'Historic Airport', examFee: '$125.00', status: 'confirmed', selectedDate: '2026-01-01' };
   const legacy = { ...past, bookingId: 'booking_legacy_fixture', selectedDate: bookingDays()[12], calendarEventId: 'legacy-calendar', travelFeeCents: 12300 };
   await store.set(past.bookingId, past);
   await store.set(legacy.bookingId, legacy);
   assert.equal((await atAdmin('POST', `/bookings/${past.bookingId}/send-reminder`)).status, 409);
+  const historicalCount = sent.length;
+  const pastArchive = { ...past, bookingId: 'booking_past_archive' };
+  const completedArchive = { ...past, bookingId: 'booking_completed_archive', status: 'completed' };
+  for (const item of [pastArchive, completedArchive]) {
+    await store.set(item.bookingId, item);
+    assert.equal((await atAdmin('DELETE', `/bookings/${item.bookingId}?sendEmail=true`)).status, 200);
+    assert.equal((await atAdmin('POST', `/bookings/${item.bookingId}/resend`, { type: 'cancellation', actionId: randomUUID() })).status, 409);
+  }
+  assert.equal((await atAdmin('PUT', `/bookings/${past.bookingId}`, { status: 'cancelled', sendEmail: true })).status, 200);
+  assert.equal(sent.length, historicalCount);
   assert.equal((await atAdmin('PUT', `/bookings/${legacy.bookingId}/update-full`, { notes: 'Historical fixture', sendEmail: false })).status, 200);
   assert.equal(records.get(legacy.bookingId).location, legacy.location);
   assert.equal(records.get(legacy.bookingId).examFee, legacy.examFee);
@@ -546,6 +598,23 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal((await atAdmin('POST', `/bookings/${uncertain}/review-communication`, { messageId: attempt.id })).status, 200);
   uncertainSend = false;
   assert.equal((await atAdmin('POST', `/bookings/${uncertain}/resend`, { type: 'receipt', actionId: randomUUID() })).status, 200);
+  incompleteAcceptance = true;
+  reply = await request('POST', '/bookings', { ...fixture, email: 'uncertain@example.test', requestId: randomUUID() });
+  const missingId = (await reply.json()).bookingId;
+  assert.equal(records.get(missingId).communications.at(-1).status, 'unverified');
+  assert.match(records.get(missingId).communications.at(-1).reason, /did not return a message ID/);
+  assert.equal((await atAdmin('POST', `/bookings/${missingId}/resend`, { type: 'receipt', actionId: randomUUID() })).status, 409);
+  incompleteAcceptance = false;
+  rejectApplicant = true;
+  reply = await request('POST', '/bookings', { ...fixture, email: 'failed@example.test', requestId: randomUUID() });
+  const failedId = (await reply.json()).bookingId;
+  assert.equal(records.get(failedId).communications.at(-1).status, 'failed');
+  assert.doesNotMatch(JSON.stringify(records.get(failedId).communications), /Fake raw provider data/);
+  const beforeArchive = sent.length;
+  assert.equal((await atAdmin('DELETE', `/bookings/${failedId}`)).status, 200);
+  assert.equal(sent.length, beforeArchive);
+  assert.equal(records.get(`deleted_${failedId}`).communications.at(-1).reason, 'Email was not requested.');
+  rejectApplicant = false;
   for (let i = 0; i < 205; i++) await store.set(`booking_page_${i}`, { ...past, bookingId: `booking_page_${i}` });
   const page = (await (await atAdmin('GET', '/bookings')).json());
   assert.equal(page.bookings.length, 200);
@@ -555,9 +624,185 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.ok(next.bookings.every(b => !page.bookings.some(first => first.bookingId === b.bookingId)));
   for (let i = 0; i < 205; i++) await store.del(`booking_page_${i}`);
 
+  calendarEvents = [];
+  const availabilityRoute = '/availability-settings';
+  const publication = '/calendar/busy-times?service=soe';
+  const readPolicy = async () => (await (await atAdmin('GET', availabilityRoute)).json()).policy;
+  const trySave = async policy => (await (await atAdmin('PUT', availabilityRoute, policy)).json());
+  assert.equal((await request('GET', availabilityRoute)).status, 401);
+  assert.equal((await request('PUT', availabilityRoute, defaultPolicy())).status, 401);
+  assert.equal((await request('PUT', availabilityRoute, defaultPolicy(), 'ordinary')).status, 403);
+  const base = await readPolicy();
+  assert.deepEqual(base, serialize(defaultPolicy()));
+  const availabilityNow = new Date();
+  const eligible = bookingDays(availabilityNow);
+  const recurringDayOff = eligible[30], adjusted = eligible.find((day, i) => i > 30 && weekday(day) !== weekday(recurringDayOff));
+  const saturday = addCivilDays(adjusted, (6 - weekday(adjusted) + 7) % 7);
+  const weekly = [...base.weekly];
+  weekly[weekday(recurringDayOff)] = { enabled: false, start: '09:00', end: '17:00' };
+  const baselineSaturday = await (await request('GET', publication)).json();
+  assert.ok(!baselineSaturday.days.some(entry => entry.day === saturday));
+  const rules = [
+    dateRule('saturday', 'open', saturday),
+    dateRule('custom', 'hours', adjusted, adjusted, '11:30', '15:30'),
+    dateRule('partial', 'partial', adjusted, adjusted, '12:30', '13:30'),
+  ];
+  const affectedConfirmed = { ...fixture, bookingId: 'booking_availability_confirmed', selectedDate: adjusted, status: 'confirmed', location: ADMIN_OFFICE, appointmentMode: 'in-person', examFee: '250' };
+  const affectedPending = { ...affectedConfirmed, bookingId: 'booking_availability_pending', status: 'pending' };
+  await store.set(affectedConfirmed.bookingId, affectedConfirmed);
+  await store.set(affectedPending.bookingId, affectedPending);
+  const beforeAvailabilityWrites = calendarWrites.length, beforeAvailabilityMail = sent.length;
+  const draftPolicy = { ...base, weekly, rules };
+  const impact = await trySave(draftPolicy);
+  assert.equal(impact.saved, false);
+  assert.ok(impact.impact.confirmed.some(entry => entry.id === affectedConfirmed.bookingId));
+  assert.ok(impact.impact.pending.some(entry => entry.id === affectedPending.bookingId));
+  assert.deepEqual(await readPolicy(), base);
+  const saved = await trySave({ ...draftPolicy, review: impact.review });
+  assert.equal(saved.saved, true);
+  assert.equal((await atAdmin('PUT', availabilityRoute, draftPolicy)).status, 409);
+  assert.deepEqual(records.get(affectedConfirmed.bookingId), affectedConfirmed);
+  assert.deepEqual(records.get(affectedPending.bookingId), affectedPending);
+  assert.equal(calendarWrites.length, beforeAvailabilityWrites);
+  assert.equal(sent.length, beforeAvailabilityMail);
+  assert.equal((await readPolicy()).rules[0].description, rules[0].description);
+  calendarEvents = [{ id: 'private-availability-calendar-id', summary: 'Hidden Calendar Title', start: { dateTime: bookingRange(adjusted, '1:30 PM - 2:30 PM').start }, end: { dateTime: bookingRange(adjusted, '1:30 PM - 2:30 PM').end } }];
+  const published = await (await request('GET', publication)).json();
+  const legacyPublished = await (await request('GET', '/calendar/busy-times')).json();
+  for (const payload of [published, legacyPublished]) {
+    assert.doesNotMatch(JSON.stringify(payload), /Fictional Private Availability Note|Hidden Calendar Title|private-availability-calendar-id|booking_availability_/);
+  }
+  assert.ok(!published.days.some(entry => entry.day === recurringDayOff));
+  assert.ok(published.days.some(entry => entry.day === saturday && entry.hasAvailability));
+  assert.deepEqual(published.days.find(entry => entry.day === adjusted).slots, [{ label: '11:30 AM - 12:30 PM' }, { label: '2:30 PM - 3:30 PM' }]);
+  assert.equal((await request('POST', '/bookings', { ...fixture, selectedDate: adjusted, selectedTime: '12:30 PM - 1:30 PM' })).status, 409);
+  assert.equal((await request('POST', '/bookings', { ...fixture, selectedDate: adjusted, selectedTime: '1:30 PM - 2:30 PM' })).status, 409);
+  assert.equal((await atAdmin('PUT', `/bookings/${affectedPending.bookingId}`, { status: 'confirmed', sendEmail: false })).status, 409);
+  assert.equal((await atAdmin('PUT', `/bookings/${affectedConfirmed.bookingId}`, { selectedTime: '12:30 PM - 1:30 PM', sendEmail: false })).status, 409);
+  assert.deepEqual(records.get(affectedConfirmed.bookingId), affectedConfirmed);
+  const competingIds = [];
+  for (let i = 0; i < 2; i++) {
+    const accepted = await request('POST', '/bookings', { ...fixture, selectedDate: adjusted, selectedTime: '11:30 AM - 12:30 PM', requestId: randomUUID() });
+    assert.equal(accepted.status, 200);
+    competingIds.push((await accepted.json()).bookingId);
+  }
+  const confirmationResults = await Promise.all(competingIds.map(id => atAdmin('PUT', `/bookings/${id}`, { status: 'confirmed', sendEmail: false })));
+  assert.deepEqual(confirmationResults.map(reply => reply.status).sort(), [200, 409]);
+  const winner = competingIds.find(id => records.get(id).status === 'confirmed');
+  assert.equal((await atAdmin('PUT', `/bookings/${winner}`, { selectedTime: '2:30 PM - 3:30 PM', sendEmail: false })).status, 200);
+  assert.equal((await trySave({ ...await readPolicy(), rules: rules.filter(rule => rule.id !== 'partial') })).saved, true);
+  assert.equal((await readPolicy()).rules.length, 2);
+  const vacationPolicy = { ...await readPolicy(), rules: [...rules.filter(rule => rule.id !== 'partial'), dateRule('vacation', 'vacation', saturday, addCivilDays(saturday, 1))] };
+  assert.equal((await trySave(vacationPolicy)).saved, true);
+  assert.equal((await (await request('GET', publication)).json()).days.find(entry => entry.day === saturday).hasAvailability, false);
+  calendarEvents = [{ start: { date: adjusted }, end: { date: adjusted } }];
+  assert.equal((await request('GET', publication)).status, 503, 'Malformed Calendar intervals must fail closed.');
+  calendarEvents = [];
   calendarAvailable = false;
   assert.equal((await request('GET', '/calendar/busy-times')).status, 503);
+  assert.equal((await request('GET', publication)).status, 503);
+  assert.equal((await atAdmin('PUT', `/bookings/${winner}`, { selectedTime: '11:30 AM - 12:30 PM', sendEmail: false })).status, 503);
   assert.equal((await request('POST', '/bookings', { ...fixture, selectedDate: day4 })).status, 503);
+  const { renderAppointmentMail, mailTerms, fallbackEnvelope, renderWebsiteMessage } = load('appointment-mail.ts');
+  const { GON_NAME, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, PRACTICAL_TEST_PAYMENT } = load('appointment-policy.ts');
+  const sample = { ...fixture, name: 'Alex Morgan', email: 'alex@example.test', phone: '202-555-0147', serviceType: 'pp-initial-asel',
+    bookingId: 'booking_fictional_alex', selectedDate: '2027-09-14', selectedTime: '9:00 AM - 3:00 PM', location: WST_TERMINAL,
+    requestedLocationChoice: 'wst', approvedLocation: { kind: 'WST', airport: WST_NAME, address: WST_TERMINAL, instructions: 'Meet in the terminal, not at my office.' },
+    examFee: '950', appointmentMode: 'in-person', status: 'confirmed', notes: 'PRIVATE-MARKER', iacraFtn: 'FTN-MARKER' };
+  const adminSample = { ...sample, serviceType: 'cfi-renewal', selectedTime: '9:00 AM - 10:00 AM', location: ADMIN_OFFICE, examFee: '200', approvedLocation: undefined };
+  const remoteSample = { ...adminSample, location: ZOOM_LOCATION, appointmentMode: 'remote', zoomLink: 'https://example.test/mock-zoom', zoomInstructions: 'Join at the scheduled time.' };
+  const gonSample = { ...sample, serviceType: 'ir-airplane', location: `${GON_NAME}, 100 Fictional Hangar Road`,
+    approvedLocation: { kind: 'GON', airport: GON_NAME, address: '100 Fictional Hangar Road', instructions: 'Meet at the flight school desk.' }, travelFeeCents: 0 };
+  const alternateSample = { ...sample, serviceType: 'cp-initial-asel', location: 'Sample Regional Airport, 100 Sample Street', examFee: '1000', travelFeeCents: 15000,
+    approvedLocation: { kind: 'other', airport: 'Sample Regional Airport', address: '100 Sample Street', instructions: 'Meet at the flight school desk.' } };
+  const proposed = { ...alternateSample, selectedDate: '2027-09-16', selectedTime: '10:00 AM - 4:00 PM', version: 2, travelFeeCents: 17500,
+    remarks: '', expiresAt: '2027-09-13T21:00:00Z' };
+  const offerOptions = { proposal: proposed, previous: mailTerms(alternateSample, true), reviewUrl: 'https://dperyan.com/appointment-proposal#OFFLINE-FICTIONAL' };
+  const continuation = { ...sample, serviceType: 'continuation', retestCertificationType: '', retestCertType: 'checkride-ir', originalTestDate: '2027-09-02', examFee: '0', selectedTime: '9:00 AM - 10:00 AM' };
+  const retestSample = { ...sample, serviceType: 'retest-flight-only', retestCertificationType: 'cp-initial-asel', originalTestDate: '2027-09-02', examFee: '450', selectedTime: '9:00 AM - 11:00 AM' };
+  const renders = [
+    ['Standard Receipt', renderAppointmentMail('receipt', sample)],
+    ['Alternate Receipt', renderAppointmentMail('receipt', { ...alternateSample, requestedLocationChoice: 'alternate', requestedAirport: 'Sample Regional Airport' })],
+    ['Notice Override', renderAppointmentMail('receipt', { ...continuation, selectedTime: 'Time to be arranged' }, { notice: 'I’m away until Thursday and will review requests when I return.' })],
+    ['Private at WST', renderAppointmentMail('confirmation', sample), '/preparation/private-pilot'],
+    ['Instrument at GON', renderAppointmentMail('confirmation', gonSample), '/preparation/instrument'],
+    ['Commercial at Alternate Airport', renderAppointmentMail('confirmation', alternateSample), '/preparation/commercial'],
+    ['Commercial Retest', renderAppointmentMail('confirmation', retestSample), '/preparation/commercial'],
+    ['Legacy Instrument Continuation', renderAppointmentMail('confirmation', continuation), '/preparation/instrument'],
+    ['Unresolved Fee', renderAppointmentMail('confirmation', { ...gonSample, examFee: '' }), '/preparation/instrument'],
+    ['No-Fee Administrative', renderAppointmentMail('confirmation', { ...adminSample, examFee: 0 }), '/#service-cfi-renewal'],
+    ['In-Person Administrative', renderAppointmentMail('confirmation', adminSample), '/#service-cfi-renewal'],
+    ['Remote Confirmation', renderAppointmentMail('confirmation', remoteSample), '/#service-cfi-renewal'],
+    ['Zoom Details', renderAppointmentMail('zoom', remoteSample), '/#service-cfi-renewal'],
+    ['Proposal', renderAppointmentMail('proposal', { ...alternateSample, status: 'pending' }, { ...offerOptions, proposal: { ...proposed, version: 1 } })],
+    ['Revised Proposal', renderAppointmentMail('revised-proposal', alternateSample, offerOptions)],
+    ['Reschedule', renderAppointmentMail('reschedule', { ...sample, selectedDate: '2027-09-16', selectedTime: '10:00 AM - 4:00 PM' }, { previous: mailTerms(sample) })],
+    ['Pending Update', renderAppointmentMail('pending-update', { ...sample, selectedDate: '2027-09-16', originalRequest: { ...sample, location: WST_NAME } })],
+    ['Decline', renderAppointmentMail('decline', { ...sample, applicantCloseExplanation: 'I’m unavailable that day.' })],
+    ['Cancellation', renderAppointmentMail('cancellation', sample)],
+    ['Practical Test Reminder', renderAppointmentMail('reminder', sample), '/preparation/private-pilot'],
+    ['Remote Reminder', renderAppointmentMail('reminder', remoteSample), '/#service-cfi-renewal'],
+    ['Examiner Request Alert', renderAppointmentMail('request-alert', sample)],
+    ['Examiner Acceptance Alert', renderAppointmentMail('proposal-accepted', alternateSample, offerOptions)],
+    ['Examiner Decline Alert', renderAppointmentMail('proposal-declined', alternateSample, offerOptions)],
+    ['Ryan-Only Fallback', fallbackEnvelope(renderAppointmentMail('confirmation', sample), 'confirmation', sample.bookingId)],
+    ...['contact', 'chat', 'feedback'].map(kind => [kind, renderWebsiteMessage(kind, { name: sample.name, email: sample.email, message: 'Could you clarify what to bring?' })]),
+  ];
+  const rendered = label => renders.find(row => row[0] === label)[1];
+  for (const [label, { html }, guide] of renders) {
+    if (guide) assert.ok(html.includes(preparationHref(guide)), label);
+    assert.doesNotMatch(html, /PRIVATE-MARKER|FTN-MARKER|2027-09-0[2]/, label);
+  }
+  for (const label of ['Private at WST', 'Instrument at GON', 'Commercial at Alternate Airport', 'Commercial Retest', 'Legacy Instrument Continuation']) {
+    const { html } = rendered(label);
+    assert.equal(html.includes(PRACTICAL_TEST_PAYMENT), label !== 'Legacy Instrument Continuation');
+    assert.ok(html.includes(`href="https://dperyan.com${load('appointment-policy.ts').POLICY_PATH}"`));
+    const href = /href="(https:\/\/calendar[^"]+)"/.exec(html)[1].replaceAll('&amp;', '&');
+    assert.equal(new URL(href).searchParams.get('ctz'), 'America/New_York');
+  }
+  assert.match(rendered('Legacy Instrument Continuation').html, /Original Certificate or Rating:<\/strong> Instrument Rating - Airplane.*Thursday, September 2, 2027/);
+  assert.match(rendered('Standard Receipt').html, /<p>Hi Alex,<\/p>.*Listed Practical Test Fee.*Practical tests are conducted at Westerly State Airport \(WST\)\..*two business days/);
+  assert.doesNotMatch(rendered('Standard Receipt').html, /Hi Alex Morgan|Alternate testing locations|travel fees/);
+  assert.match(rendered('Alternate Receipt').html, /Sample Regional Airport.*Alternate testing locations are accommodated only in exceptional circumstances.*travel fees/);
+  assert.doesNotMatch(renderAppointmentMail('receipt', { ...sample, requestedLocationChoice: 'alternate', requestedAirport: 'KWST' }).html, /Alternate testing locations/);
+  assert.doesNotMatch(rendered('Notice Override').html, /two business days|Listed Practical Test Fee|No fee due/);
+  for (const name of ['', 'A. Morgan', 'Morgan, Alex', 'Dr Alex Morgan', 'Morgan']) {
+    assert.match(renderAppointmentMail('receipt', { ...sample, name }).html, /<p>Hello,<\/p>/);
+  }
+  assert.match(renderAppointmentMail('receipt', { ...sample, name: 'Éva-Marie Morgan' }).html, /<p>Hi Éva-Marie,<\/p>/);
+  for (const label of ['Examiner Request Alert', 'Examiner Acceptance Alert', 'Examiner Decline Alert']) {
+    assert.match(rendered(label).subject, / — Alex Morgan — /);
+  }
+  assert.doesNotMatch(rendered('Private at WST').subject, /Alex Morgan/);
+  assert.doesNotMatch(renderAppointmentMail('request-alert', { ...sample, name: 'Alex\r\nMorgan' }).subject, /[\r\n]/);
+  const zeroUpdate = renderAppointmentMail('reschedule', continuation, { previous: mailTerms({ ...continuation, examFee: '100' }) }).html;
+  for (const html of [rendered('Legacy Instrument Continuation').html, rendered('No-Fee Administrative').html, zeroUpdate]) {
+    assert.match(html, /No fee due/);
+    assert.doesNotMatch(html, /Cash is preferred|cashier’s check/);
+  }
+  assert.doesNotMatch(rendered('Unresolved Fee').html, /No fee due|Cash is preferred|Practical Test Fee/);
+  const travelOnly = renderAppointmentMail('confirmation', { ...alternateSample, examFee: '0' }).html;
+  assert.match(travelOnly, /Practical Test Fee:<\/strong> \$0\.00.*Travel Fee:<\/strong> \$150\.00.*Total Appointment Fee:<\/strong> \$150\.00.*Cash is preferred/);
+  assert.doesNotMatch(travelOnly, /No fee due/);
+  assert.match(rendered('Notice Override').html, /time and fee after reviewing.*I’m away until Thursday/);
+  assert.match(rendered('Private at WST').html, /56 Airport Road/);
+  assert.match(rendered('In-Person Administrative').html, /58 Airport Road/);
+  assert.doesNotMatch(rendered('In-Person Administrative').html, /Cash is preferred|no need to submit/);
+  assert.match(rendered('In-Person Administrative').html, /Administrative Service Fee:<\/strong> \$200\.00/);
+  assert.match(rendered('Proposal').html, /Practical Test Fee:<\/strong> \$1,000\.00/);
+  assert.match(rendered('Instrument at GON').html, /No additional travel fee applies/);
+  assert.match(rendered('Commercial at Alternate Airport').html, /\$1,150\.00/);
+  assert.doesNotMatch(rendered('Remote Confirmation').html, /mock-zoom|58 Airport Road/);
+  assert.match(rendered('Zoom Details').subject, /Tuesday, September 14, 2027/);
+  assert.match(rendered('Revised Proposal').html, /previous proposal link is no longer valid.*\$150\.00 → \$175\.00.*Monday, September 13, 2027 at 5:00 PM Eastern Time/);
+  assert.doesNotMatch(rendered('Examiner Acceptance Alert').html, /OFFLINE-FICTIONAL|Zoom/);
+  if (process.env.DPE_PRINT_COMMUNICATIONS) {
+    for (const [label, { subject, html }] of renders) {
+      const text = html.replace(/<\/(?:p|h[12]|div)>/g, '\n\n').replace(/<br>/g, '\n').replace(/<[^>]+>/g, '')
+        .replace(/&(amp|lt|gt|quot|#39);/g, (_, entity) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[entity]).trim();
+      console.log(`\n--- ${label} ---\nSubject: ${subject}\n${text}`);
+    }
+  }
   if (process.env.DPE_PREVIEW_PATH) {
     const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
     const captures = sent.map((mail, index) => {

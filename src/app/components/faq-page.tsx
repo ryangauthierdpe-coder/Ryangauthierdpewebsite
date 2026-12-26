@@ -3,7 +3,7 @@ import { isValidElement, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ENDORSEMENTS_AC } from '../official-references';
 import { RETEST_POLICY } from '../retest-policy';
-import { APPOINTMENT_LABELS, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, CONFIRMATION_FOLLOW_UP_HOURS, PRACTICAL_TEST_PAYMENT, WAIT_FOR_CONFIRMATION, WEATHER_RESCHEDULING } from '../booking-copy';
+import { APPOINTMENT_LABELS, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, PRACTICAL_TEST_PAYMENT, WAIT_FOR_CONFIRMATION, WEATHER_RESCHEDULING } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
 import { RT_DESCRIPTION } from '../supabase/functions/server/scheduling';
 import { ADMIN_LOCATION_POLICY, TRAVEL_POLICY, WST_TERMINAL } from '../appointment-policy';
@@ -354,7 +354,7 @@ export function FAQPage() {
             <div className="space-y-3">
               <p className="text-gray-800 leading-relaxed">1. <Link className={textLink} to={publicResources.schedule}>{APPOINTMENT_LABELS.availability}</Link> for the service you need.</p>
               <p className="text-gray-800 leading-relaxed">2. Select a date and time (or a preferred date for a retest or continuation), then submit an appointment request.</p>
-              <p className="text-gray-800 leading-relaxed">3. Watch for written confirmation. Unless a current response notice says otherwise, <a className="underline" href={examinerEmail()}>email Ryan</a> if you haven’t received confirmation within {CONFIRMATION_FOLLOW_UP_HOURS} hours.</p>
+              <p className="text-gray-800 leading-relaxed">3. Watch for written confirmation. Unless a current response notice says otherwise, feel free to <a className="underline" href={examinerEmail()}>email Ryan</a> if you haven’t received a response within two business days.</p>
               
               <div className="bg-amber-50 border-l-4 border-amber-500 rounded p-3 my-3">
                 <div className="flex items-start gap-2">

@@ -37,9 +37,10 @@ export const canRecordOutcome = (b: Booking, now: number) =>
 export type Section = 'location' | 'zoom' | 'communications' | 'calendar' | 'summary';
 export const issues = [
   ['accepted', 'Accepted Proposal', 'location'], ['calendar-linked', 'Check Linked Calendar Event', 'calendar'],
+  ['notification', 'Communication Needs Review', 'communications'],
   ['pending', 'Pending Request', 'summary'], ['expired', 'Proposal Expired', 'location'], ['declined', 'Proposal Declined', 'location'],
   ['calendar', 'Calendar Sync Failed', 'calendar'], ['zoom-review', 'Review Rescheduled Zoom Details', 'zoom'],
-  ['zoom-needed', 'Zoom Details Needed', 'zoom'], ['notification', 'Communication Needs Review', 'communications'],
+  ['zoom-needed', 'Zoom Details Needed', 'zoom'],
   ['location', 'Verify Meeting Location', 'location'], ['overdue', 'Requested Time Has Passed', 'summary'],
 ] as const satisfies readonly (readonly [string, string, Section])[];
 export const waiting = (b: Booking, now: number) => !b.deletedAt && ['pending', 'confirmed'].includes(b.status) &&
@@ -58,8 +59,8 @@ export function attention(b: Booking, now: number) {
   const future = current && at(b) > now && Number.isFinite(at(b));
   const proposal = (pending || current) && !b.proposal?.applied ? b.proposal : undefined;
   const calendar = calendarIssue(b, now);
-  const important = (type: string) => pending || (current && ['confirmation', 'reschedule', 'reminder', 'zoom', 'proposal', 'revised-proposal'].includes(type)) ||
-    (slotStillRelevant(b, now) && ['decline', 'cancellation'].includes(type) && type === b.closeType);
+  const important = (type: string) => pending || (current && ['confirmation', 'reschedule', 'reminder', 'zoom', 'proposal', 'revised-proposal', 'proposal-accepted', 'proposal-declined'].includes(type)) ||
+    (['decline', 'cancellation'].includes(type) && type === b.closeType);
   const missingLatest = b.latestNotificationType && !(b.communications ?? []).some(entry => entry.type === b.latestNotificationType &&
     (entry.id.endsWith(`/${b.revision ?? 0}`) || entry.id.includes(`/${b.revision ?? 0}/resend-`)));
   return issues.filter(([id]) => ({

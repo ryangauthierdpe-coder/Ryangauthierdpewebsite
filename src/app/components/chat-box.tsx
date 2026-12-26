@@ -3,6 +3,7 @@ import { MessageCircle, X, Send } from 'lucide-react';
 import { sendWebsiteMessage } from '../utils/send-website-message';
 import { secondaryLink } from './site-ui';
 import { EXAMINER } from '../site-metadata';
+import { GENERAL_INQUIRY_PRIVACY } from '../booking-copy';
 import { useModalFocus } from './use-modal-focus';
 
 export function ChatBox({ inline = false }: { inline?: boolean }) {
@@ -110,6 +111,7 @@ export function ChatBox({ inline = false }: { inline?: boolean }) {
               </label>
               <textarea
                 id={`${id}-message`}
+                aria-describedby={`${id}-privacy`}
                 required
                 rows={4}
                 value={contactForm.message}
@@ -117,6 +119,7 @@ export function ChatBox({ inline = false }: { inline?: boolean }) {
                 className="w-full px-3 py-2 border border-gray-400 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700 resize-y"
                 placeholder="Type your message here..."
               />
+              <p id={`${id}-privacy`} className="mt-1 text-sm text-slate-700">{GENERAL_INQUIRY_PRIVACY}</p>
             </div>
 
             {/* Status Messages */}

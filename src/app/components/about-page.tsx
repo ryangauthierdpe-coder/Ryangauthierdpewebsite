@@ -184,11 +184,11 @@ export function AboutPage() {
     <section aria-labelledby="about-schedule" className="bg-[#0f2034] text-white">
       <div className={`${siteWidth} ${sectionSpace} grid items-center gap-6 md:grid-cols-[minmax(0,1fr)_auto] lg:gap-12`}>
         <div>
-          <p className="text-sm font-semibold tracking-wide text-emerald-200">Testing Locations &amp; Availability</p>
+          <p className="text-sm font-semibold tracking-wide text-emerald-200">Westerly State Airport (WST)</p>
           <h2 id="about-schedule" className="mt-2 font-display text-[clamp(2rem,5vw,3.25rem)] leading-[1.1] tracking-[-.035em] text-[#fbf8f0]">Schedule Your Practical Test</h2>
           <div className="mt-4 max-w-2xl space-y-3 text-base leading-relaxed text-slate-100">
             <p>{EXAMINER_LOCATION}</p>
-            <p>Applicants seeking practical tests or administrative certification services are encouraged to review my current availability or contact me directly to discuss their individual needs.</p>
+            <p>Check my availability for practical tests and administrative certification appointments.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-3 md:flex-col">

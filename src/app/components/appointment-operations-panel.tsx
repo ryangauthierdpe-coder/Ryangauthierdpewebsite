@@ -25,8 +25,8 @@ type Call = (suffix: string, data: object, method?: 'POST' | 'PUT') => Promise<{
 const inputStyle = 'min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-slate-950 focus-visible:outline-2 focus-visible:outline-emerald-800';
 const textAction = 'min-h-11 rounded px-1 text-sm font-semibold text-emerald-900 underline underline-offset-4 focus-visible:outline-2';
 const statusLabels: Record<Communication['status'], string> = {
-  'not-sent': 'Skipped or Held', unverified: 'Provider Outcome Unverified', accepted: 'Accepted by Email Provider',
-  failed: 'Failed', fallback: 'Fallback Copy Sent to Ryan',
+  'not-sent': 'Not Sent', unverified: 'Outcome Unverified', accepted: 'Provider Accepted',
+  failed: 'Failed', fallback: 'Ryan-Only Fallback Notification',
 };
 const proposalLabels = {
   awaiting: 'Awaiting Applicant Acceptance', accepted: 'Proposal Accepted', declined: 'Proposal Declined',
@@ -66,7 +66,7 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
   const entries = [...(b.communications || [])].reverse();
   const latest = entries.find(entry => entry.type === b.latestNotificationType &&
     (entry.id.endsWith(`/${b.revision ?? 0}`) || entry.id.includes(`/${b.revision ?? 0}/resend-`)));
-  const notificationAlert = b.latestNotificationType && latest?.status !== 'accepted' && (!latest || !b.reviewedCommunications?.includes(latest.id));
+  const notificationAlert = b.latestNotificationType && latest?.reason !== 'Email was not requested.' && latest?.status !== 'accepted' && (!latest || !b.reviewedCommunications?.includes(latest.id));
   const zoomDirty = zoomLink !== (b.zoomLink ?? '') || zoomInstructions !== (b.zoomInstructions ?? '');
   const proposedStart = Date.parse(bookingRange(day, time)?.start ?? '');
   const defaultDeadline = Math.min(Date.now() + PROPOSAL_VALIDITY_MS, proposedStart);
@@ -102,7 +102,8 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
       void run('Proposal saved.', '/proposal', { action: 'send', approvedLocation, selectedDate: day, selectedTime: time, examFee: fee, travelFeeCents: travelCents, remarks, expirationEastern }, 'POST', true);
     } else void run('Approved location saved.', '', { approvedLocation, sendEmail }, 'PUT');
   }
-  const canResend = (type: MessageType) => (b.deletedAt || b.status === 'cancelled') ? type === b.closeType :
+  const canResend = (type: MessageType) => (b.deletedAt || b.status === 'cancelled') ? type === b.closeType && b.latestNotificationType === type &&
+    (type === 'decline' || Date.parse(bookingRange(b.selectedDate, b.selectedTime)?.start ?? '') > Date.now()) :
     b.status === 'pending' ? ['receipt', 'pending-update', 'request-alert'].includes(type) :
     upcoming && ['confirmation', 'reschedule', 'reminder', ...(canZoom && b.zoomLink ? ['zoom'] : [])].includes(type);
   const resendTypes = [...new Set([
@@ -241,10 +242,10 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
         </div>}
         {!entries.length && <p>No tracked attempts for this record.</p>}
         <ul className="divide-y divide-stone-200">{entries.map(entry => <li className="space-y-1 py-3" key={entry.id}>
-          <p><strong>{messageLabels[entry.type]}</strong> · {statusLabels[entry.status]}</p>
+          <p><strong>{messageLabels[entry.type]}</strong> · <span className={['failed', 'unverified', 'fallback'].includes(entry.status) ? 'font-semibold text-amber-900' : ''}>{entry.status === 'not-sent' ? entry.reason === 'Email was not requested.' ? 'Deliberately Skipped' : 'Not Sent' : statusLabels[entry.status]}</span></p>
           <p className="break-words text-sm">{entry.recipient} · {easternTimestamp(entry.at)}</p>
           {entry.reason && <p className="text-sm">{entry.reason}</p>}
-          {entry.fallbackToRyan && <p className="text-sm">Fallback copy sent to Ryan.</p>}
+          {entry.fallbackToRyan && <p className="text-sm">The provider accepted a Ryan-only fallback notification.</p>}
           {b.reviewedCommunications?.includes(entry.id) ? <p className="text-sm font-semibold text-slate-700">Reviewed by Examiner</p> : entry.status !== 'accepted' && <>
             {entry.status === 'unverified' && <p className="text-sm">Check the provider activity first. This may already have been sent.</p>}
             <button type="button" className={textAction} disabled={!!pending} onClick={() => {

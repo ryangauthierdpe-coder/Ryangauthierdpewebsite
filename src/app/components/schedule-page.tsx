@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Check, CheckCircle } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { projectId, publicAnonKey } from '../utils/supabase/config';
-import { APPOINTMENT_FORMAT, appointmentOptions, availableSlots, bookingDays, DEFAULT_BOOKING_WINDOW, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, MAX_BOOKING_WINDOW, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS, type BusyRange } from '../supabase/functions/server/scheduling';
+import { APPOINTMENT_FORMAT, appointmentOptions, easternDate, FOLLOW_UP_TIME, getService, isAdministrative, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
+import type { PublishedDay } from '../../../supabase/functions/server/availability-policy';
 import { RETEST_POLICY } from '../retest-policy';
-import { APPOINTMENT_LABELS, BOOKING_POLICIES, CONFIRMATION_FOLLOW_UP_HOURS, RETEST_FEES_HEADING, WAIT_FOR_CONFIRMATION } from '../booking-copy';
+import { APPOINTMENT_LABELS, BOOKING_POLICIES, RETEST_FEES_HEADING, WAIT_FOR_CONFIRMATION } from '../booking-copy';
 import { examinerEmail, EXAMINER_LOCATION } from '../site-metadata';
 import { PageHeading, primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 import { applicantResource } from '../applicant-links';
@@ -42,8 +43,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   const service = getService(serviceId);
   const admin = isAdministrative(serviceId);
   const followUp = Boolean(service && service.hours === undefined);
-  const [busy, setBusy] = useState<BusyRange[]>([]);
-  const [windowDays, setWindowDays] = useState(DEFAULT_BOOKING_WINDOW);
+  const [published, setPublished] = useState<PublishedDay[]>([]);
   const [availability, setAvailability] = useState<'loading' | 'ready' | 'error'>('loading');
   const [notice, setNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -75,7 +75,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     const abort = new AbortController();
     let noticeTimer: ReturnType<typeof setTimeout> | undefined;
     setAvailability('loading');
-    fetch(`${api}/calendar/busy-times`, { headers: { Authorization: `Bearer ${publicAnonKey}` }, cache: 'no-store', signal: abort.signal })
+    fetch(`${api}/calendar/busy-times?${new URLSearchParams({ service: serviceId })}`, { headers: { Authorization: `Bearer ${publicAnonKey}` }, cache: 'no-store', signal: abort.signal })
       .then(async response => {
         const data = await response.json();
         if (abort.signal.aborted) return;
@@ -83,18 +83,14 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
         if (Number.isFinite(data.nextNoticeUpdate)) {
           noticeTimer = setTimeout(() => setRefresh(value => value + 1), Math.max(25, Math.min(2147483647, data.nextNoticeUpdate - Date.now() + 50)));
         }
-        if (Number.isInteger(data.bookingWindowDays) && data.bookingWindowDays >= 7 && data.bookingWindowDays <= MAX_BOOKING_WINDOW) setWindowDays(data.bookingWindowDays);
-        if (!response.ok || !Array.isArray(data.busyTimes)) throw new Error('Availability unavailable');
-        setBusy(data.busyTimes);
+        if (!response.ok || !Array.isArray(data.days)) throw new Error('Availability unavailable');
+        setPublished(data.days);
         setAvailability('ready');
       }).catch(() => { if (!abort.signal.aborted) setAvailability('error'); });
     return () => { abort.abort(); clearTimeout(noticeTimer); };
-  }, [refresh]);
+  }, [refresh, serviceId]);
 
-  const days = useMemo(() => service && availability === 'ready' ? bookingDays(new Date(), windowDays).map(day => {
-    const slots = service.hours === undefined ? [] : availableSlots(day, service.hours, busy);
-    return { day, slots, hasAvailability: service.hours === undefined ? hasOpenTime(day, busy) : slots.length > 0 };
-  }) : [], [service, availability, busy, windowDays]);
+  const days = availability === 'ready' ? published : [];
   const first = days.find(item => item.hasAvailability);
   const current = days.find(item => item.day === date);
   const validSelection = availability === 'ready' && Boolean(current?.hasAvailability && (followUp || current.slots.some(slot => slot.label === time)));
@@ -186,7 +182,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
   const delay = notice && <aside role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"><strong className="block">Current Response Notice</strong>{notice}</aside>;
   if (submitted) return <div className="space-y-4">{delay}<section className={`${panel} text-emerald-950`} role="status">
     <CheckCircle aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-700" /><h2 className={`mb-3 ${stepHeading}`} ref={submittedRef} tabIndex={-1}>{APPOINTMENT_LABELS.requestTitle} Submitted</h2>
-    {admin && service?.fee !== undefined && <p className="mb-3"><strong>{service.name} Processing Fee:</strong> ${service.fee.toLocaleString('en-US')}</p>}
+    {admin && service?.fee !== undefined && <p className="mb-3"><strong>Listed Service Fee:</strong> ${service.fee.toLocaleString('en-US')}</p>}
     {admin && <p className="mb-3"><strong>Requested Format:</strong> {requestedFormat}</p>}
     <p className="mb-3"><strong>{admin ? 'Location or Format' : 'Requested Testing Location'}:</strong> {requestedLocation}</p>
     <p className="mb-2 font-semibold">{APPOINTMENT_LABELS.pending}</p>
@@ -194,7 +190,7 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     {!admin && alternate && <p className="mt-3">{ALTERNATE_NOTICE}</p>}
     <p className="mt-3">While you wait, review your preparation resources.</p>
     <Link className={textLink} to={resource.href}>{resource.label}</Link>
-    {!notice && <p className="mt-3">If you don’t receive confirmation within {CONFIRMATION_FOLLOW_UP_HOURS} hours, email <a className="underline" href={examinerEmail()}>Ryan</a> to follow up.</p>}
+    {!notice && <p className="mt-3">If you have not received a response within two business days, please feel free to <a className="underline" href={examinerEmail()}>contact Ryan</a>.</p>}
   </section></div>;
   if (!service) return delay || null;
 

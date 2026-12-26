@@ -6,6 +6,9 @@ import { easternDate, isDate } from '../supabase/functions/server/scheduling';
 import { Disclosure, Field, fieldClass, panelClass } from './admin-controls';
 import type { Api } from './admin-booking-forms';
 import { primaryLink, secondaryLink } from './site-ui';
+import { AvailabilityManager, useAvailabilityManager } from './availability-manager';
+import { availabilityLegend, availabilityVisibility, type LegendKey } from './availability-states';
+import { dayPolicy, RULE_LABELS } from '../../../supabase/functions/server/availability-policy';
 
 const filterOptions: [keyof CalendarFilters, string][] = [
   ['confirmed', 'Confirmed'], ['pending', 'Pending Requests'], ['practical', 'Practical Tests'], ['admin', 'Administrative Services'],
@@ -33,6 +36,8 @@ export function AdminCalendar({ mode, date, onDate, onDay, bookings, request, on
 }) {
   const [filters, setFilters] = useState(defaultCalendarFilters);
   const [proposed, setProposed] = useState('');
+  const [availabilityFilters, setAvailabilityFilters] = useState(availabilityVisibility);
+  const manager = useAvailabilityManager(request);
   const [busyResult, setBusyResult] = useState<{ start: string; end: string; records: Booking[]; blocks?: BusyBlock[] }>();
   const requestRef = useRef(request);
   useEffect(() => { requestRef.current = request; }, [request]);
@@ -57,6 +62,28 @@ export function AdminCalendar({ mode, date, onDate, onDay, bookings, request, on
   const title = mode === 'Month' ? civilLabel(date, { month: 'long', year: 'numeric' }) : mode === 'Day' ? civilLabel(date, dayFull) :
     `${civilLabel(start, { month: 'short', day: 'numeric' })} – ${civilLabel(addDays(end, -1), { month: 'short', day: 'numeric', year: 'numeric' })}`;
   const open = (b: Booking, button: HTMLButtonElement) => { onReturn(button); onOpen(b); };
+  const availabilityFor = (day: string, dense = false) => {
+    if (!manager.policy || manager.load !== 'ready') return null;
+    const { hours, rules } = dayPolicy(manager.policy, day);
+    const adjustments = rules.filter(rule => rule.kind === 'open' || rule.kind === 'hours');
+    const blocks = rules.filter(rule => rule.kind !== 'open' && rule.kind !== 'hours');
+    const items: { key: LegendKey; text: string; rule?: typeof rules[number] }[] = [
+      ...(adjustments.length ? adjustments.map(rule => ({ key: 'special' as const, text: `${RULE_LABELS[rule.kind]}${hours ? ` · ${hours.start}–${hours.end} ET` : ''}`, rule })) :
+        [{ key: hours ? 'hours' as const : 'off' as const, text: hours ? `Scheduled Hours · ${hours.start}–${hours.end} ET` : 'Recurring Day Off' }]),
+      ...blocks.map(rule => ({ key: 'block' as const, text: `${RULE_LABELS[rule.kind]} · ${rule.kind === 'partial' ? `${rule.start}–${rule.end} ET` : 'All Day'}`, rule })),
+    ];
+    const shown = items.filter(item => availabilityFilters[item.key]);
+    if (!shown.length) return null;
+    return <ul aria-label={`Availability for ${civilLabel(day, dayFull)}`} className={dense ? 'flex flex-wrap gap-0.5 px-1 pb-1' : 'space-y-2'}>
+      {shown.map(({ key, text, rule }) => <li key={rule?.id ?? key} className={dense ? 'min-w-0' : undefined}>
+        {dense ? <span title={text} className={`inline-flex min-w-4 justify-center rounded border px-0.5 text-xs font-bold ${availabilityLegend[key].style}`}>
+          <span aria-hidden="true">{availabilityLegend[key].mark}</span><span className="sr-only">{text}</span>
+        </span> : rule ? <button type="button" onClick={() => manager.setEditor({ kind: 'rule', rule })} aria-label={`Edit ${text}`}
+          className={`${compactEntry} ${availabilityLegend[key].style} min-h-11 p-3`}><strong>{text}</strong>{rule.description && <span className="block break-words">Private: {rule.description}</span>}</button> :
+          <div className={`${compactEntry} ${availabilityLegend[key].style} p-3 font-semibold`}>{text}</div>}
+      </li>)}
+    </ul>;
+  };
   const entry = (b: Booking, dense = false) => (
     <button type="button" key={b.bookingId} aria-label={entryLabel(b)} title={entryLabel(b)} onClick={e => open(b, e.currentTarget)}
       className={`${compactEntry} ${theme(b)} min-h-11 ${dense ? '' : 'p-3'}`}>
@@ -67,12 +94,14 @@ export function AdminCalendar({ mode, date, onDate, onDay, bookings, request, on
   );
   const timed = days.map(day => ({
     day, appointments: inDay(day), busy: dayBlocks(day),
+    manual: availabilityFilters.block && manager.policy && manager.load === 'ready' ?
+      dayPolicy(manager.policy, day).blocks.flatMap(block => busyOnDay(block, day) ?? []) : [],
     positions: inDay(day).flatMap(b => {
       const range = !closed(b) && bookedRange(b);
       return range ? [{ booking: b, from: localMinute(Date.parse(range.start)), to: localMinute(Date.parse(range.end)) }] : [];
     }),
   }));
-  const extra = timed.flatMap(d => [...d.positions, ...d.busy.filter(b => !b.allDay)]);
+  const extra = timed.flatMap(d => [...d.positions, ...[...d.busy, ...d.manual].filter(b => !b.allDay)]);
   const first = Math.min(420, ...extra.map(b => Math.floor(b.from / 60) * 60));
   const last = Math.min(1440, Math.max(1140, ...extra.map(b => Math.ceil(b.to / 60) * 60)));
   const px = 0.95;
@@ -90,17 +119,21 @@ export function AdminCalendar({ mode, date, onDate, onDay, bookings, request, on
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Go to Date (Eastern)"><input type="date" className={fieldClass} value={date} onChange={e => { if (isDate(e.target.value)) onDate(e.target.value); }} /></Field>
-        {mode === 'Day' && <Field label="Proposed Start (Optional)"><input type="time" className={fieldClass} value={proposed} onChange={e => setProposed(e.target.value)} /></Field>}
+        {mode === 'Day' && <Field label="Start Time for Quick Actions (Optional)"><input type="time" className={fieldClass} value={proposed} onChange={e => setProposed(e.target.value)} /></Field>}
         <button type="button" className={primaryLink} onClick={() => onCreate({ date, ...(mode === 'Day' && { time: startDraftTime(proposed) }) })}><Plus aria-hidden="true" className="size-4" /> Request for This Date</button>
+        <button type="button" className={secondaryLink} disabled={manager.load !== 'ready'} onClick={() => manager.newRule(mode === 'Day' && proposed ? 'partial' : 'block', date, mode === 'Day' ? proposed : undefined)}>Block Time</button>
+        <button type="button" className={secondaryLink} disabled={manager.load !== 'ready'} onClick={() => manager.newRule('hours', date)}>Adjust Date</button>
       </div>
       <p className="text-sm text-slate-700">Empty time is not verified availability. Pending requests never hold a slot.</p>
     </section>
-    <Disclosure title={`Calendar Filters${filterOptions.some(([k]) => filters[k] !== defaultCalendarFilters[k]) ? ' · Modified' : ''}`}>
+    <AvailabilityManager manager={manager} request={request} date={date} visibility={availabilityFilters}
+      onVisibility={(key, active) => setAvailabilityFilters(current => ({ ...current, [key]: active }))} />
+    <Disclosure title={`Edit Event Legend and Filters${filterOptions.some(([k]) => filters[k] !== defaultCalendarFilters[k]) ? ' · Modified' : ''}`}>
       <div className="grid gap-x-3 sm:grid-cols-2 lg:grid-cols-4">{filterOptions.map(([key, label]) =>
         <label key={key} className="flex min-h-11 min-w-0 items-center gap-2 text-sm font-medium"><input className="size-4 shrink-0 accent-emerald-800 focus-visible:outline-2" type="checkbox" checked={filters[key]} onChange={e => setFilters(f => ({ ...f, [key]: e.target.checked }))} />{label}</label>)}</div>
     </Disclosure>
     <ul aria-label="Calendar Key" className="flex flex-wrap gap-1.5 text-sm">
-      {([['practical', 'Practical Test'], ['admin', 'Administrative'], ['follow', 'Retest / Continuation'], ['pending', 'Pending · No Hold'], ['busy', 'Unavailable']] as const).map(([key, label]) =>
+      {([['practical', 'Practical Test'], ['admin', 'Administrative'], ['follow', 'Retest / Continuation'], ['pending', 'Pending · No Hold'], ['closed', 'Cancelled or Completed'], ['busy', 'Google Calendar Busy']] as const).map(([key, label]) =>
         <li key={key} className={`rounded-md border border-l-4 px-2 py-1 ${palettes[key]}`}>{label}</li>)}
     </ul>
     {busyEnabled && !report?.blocks && <p role="status" className={`${panelClass} px-3 py-2 text-sm text-slate-800`}>{report ? 'Google Calendar busy blocks could not be loaded. Booking records are still shown.' : 'Reading Google Calendar busy blocks…'}</p>}
@@ -110,6 +143,7 @@ export function AdminCalendar({ mode, date, onDate, onDay, bookings, request, on
     {mode === 'Day' ? <div className={`${panelClass} p-3 sm:p-4`}>
       <div className="mb-3 flex items-center gap-2"><Clock3 className="size-4 text-emerald-800" aria-hidden="true" /><h4 className="font-bold">Daily Schedule</h4></div>
       <div className="space-y-2">
+        {availabilityFor(date)}
         {[...inDay(date).map(b => ({ time: closed(b) ? Infinity : Date.parse(bookedRange(b)?.start ?? '') || Infinity, content: entry(b) })),
           ...dayBlocks(date).map((block, i) => ({ time: block.start, content: <div key={`busy-${i}`} className={`${compactEntry} ${palettes.busy} min-h-11 p-3`}>
             <strong className="block">Unavailable · Google Calendar</strong>{block.allDay ? 'All Day' : busyLabel(block.start, block.end)}
@@ -127,6 +161,7 @@ export function AdminCalendar({ mode, date, onDate, onDay, bookings, request, on
         ] as const;
         return <div key={day} className={`min-w-0 border-b border-r border-slate-200 px-1 pb-2 ${day.slice(0, 7) !== date.slice(0, 7) ? 'bg-slate-50' : ''}`}>
           <button type="button" className={`flex min-h-11 w-full items-center rounded px-2 text-left text-sm font-bold hover:bg-emerald-50 focus-visible:outline-2 ${day === today ? 'bg-emerald-100 text-emerald-950' : ''}`} aria-current={day === today ? 'date' : undefined} aria-label={`View ${civilLabel(day, dayFull)}`} onClick={() => onDay(day)}>{Number(day.slice(8))}</button>
+          {availabilityFor(day, true)}
           <div className="flex flex-wrap gap-x-2 px-1 pb-1 text-sm leading-snug text-slate-700">{counts.filter(([count]) => count).map(([count, label]) => <span key={label}>{count} {label}</span>)}</div>
           {appointments[0] && entry(appointments[0], true)}
           {appointments.length > 1 && <button type="button" className="min-h-11 w-full rounded px-1 text-left text-sm font-semibold text-emerald-800 hover:underline focus-visible:outline-2" onClick={() => onDay(day)}>+{appointments.length - 1} More</button>}
@@ -137,19 +172,26 @@ export function AdminCalendar({ mode, date, onDate, onDay, bookings, request, on
         <span className="self-center text-center font-bold text-slate-700">ET</span>
         {days.map(day => <button key={day} type="button" aria-current={day === today ? 'date' : undefined} onClick={() => onDay(day)} className={`min-h-11 border-l border-slate-200 px-1 py-2 font-bold hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] ${day === today ? 'bg-emerald-100 text-emerald-950' : ''}`}>{civilLabel(day, dayShort)}</button>)}
       </div>
-      {timed.some(({ appointments, busy }) => appointments.some(b => closed(b) || !bookedRange(b)) || busy.some(b => b.allDay)) &&
+      <div className="grid grid-cols-[3.4rem_repeat(7,minmax(0,1fr))] border-b border-slate-200 pt-1">
+        <span className="sr-only col-start-1">Availability</span><span aria-hidden="true" />
+        {days.map(day => <div key={day} className="min-w-0">{availabilityFor(day, true)}</div>)}
+      </div>
+      {timed.some(({ appointments, busy, manual }) => appointments.some(b => closed(b) || !bookedRange(b)) || [...busy, ...manual].some(b => b.allDay)) &&
         <div className="grid grid-cols-[3.4rem_repeat(7,minmax(0,1fr))] border-b border-slate-200 bg-slate-50 text-sm">
-          <span className="p-1 text-center font-semibold text-slate-700">Other</span>{timed.map(({ day, appointments, busy }) => <div key={day} className="min-w-0 space-y-1 border-l border-slate-200 p-1">
-            {busy.some(b => b.allDay) && <div className={`${compactEntry} ${palettes.busy}`}>Unavailable · All Day</div>}
+          <span className="p-1 text-center font-semibold text-slate-700">Other</span>{timed.map(({ day, appointments, busy, manual }) => <div key={day} className="min-w-0 space-y-1 border-l border-slate-200 p-1">
+            {busy.some(b => b.allDay) && <div className={`${compactEntry} ${palettes.busy} [overflow-wrap:anywhere]`}>Google Busy · All Day</div>}
+            {manual.some(b => b.allDay) && <div className={`${compactEntry} ${availabilityLegend.block.style} [overflow-wrap:anywhere]`}>Examiner Block · All Day</div>}
             {appointments.filter(b => closed(b) || !bookedRange(b)).map(b => entry(b, true))}
           </div>)}
         </div>}
       <div className="grid grid-cols-[3.4rem_repeat(7,minmax(0,1fr))]">
         <div aria-hidden="true" className="relative bg-slate-50 text-center text-sm text-slate-700">{ticks.map(m => <span key={m} className="absolute inset-x-0" style={{ top: (m - first) * px }}>{clockLabel(m).replace(':00', '')}</span>)}</div>
-        {timed.map(({ day, busy, positions }) => <div key={day} className={`relative min-w-0 border-l border-slate-200 ${day === today ? 'bg-emerald-50/40' : ''}`} style={{ height: (last - first) * px + 40 }}>
+        {timed.map(({ day, busy, manual, positions }) => <div key={day} className={`relative min-w-0 border-l border-slate-200 ${day === today ? 'bg-emerald-50/40' : ''}`} style={{ height: (last - first) * px + 40 }}>
           {ticks.map(m => <span key={m} className="pointer-events-none absolute inset-x-0 border-t border-slate-200" style={{ top: (m - first) * px }} />)}
           {busy.filter(b => !b.allDay).map((b, i) => <div key={i} aria-label={`Unavailable · ${busyLabel(b.start, b.end)}`} title={busyLabel(b.start, b.end)}
-            className={`absolute inset-x-0 overflow-hidden border-l-4 px-1 text-sm leading-tight ${palettes.busy}`} style={{ top: (b.from - first) * px, height: Math.max(17, (b.to - b.from) * px) }}>Unavailable</div>)}
+            className={`absolute inset-x-0 overflow-hidden border-l-4 px-1 text-sm leading-tight ${palettes.busy}`} style={{ top: (b.from - first) * px, height: Math.max(17, (b.to - b.from) * px) }}>Google Busy</div>)}
+          {manual.filter(b => !b.allDay).map((b, i) => <div key={`manual-${i}`} aria-label={`Examiner Block · ${busyLabel(b.start, b.end)}`} title={`Examiner Block · ${busyLabel(b.start, b.end)}`}
+            className={`absolute inset-x-0 overflow-hidden border-r-4 px-1 text-sm leading-tight ${availabilityLegend.block.style}`} style={{ top: (b.from - first) * px, height: Math.max(17, (b.to - b.from) * px) }}>Examiner Block</div>)}
           {timelineLanes(positions, 47).map(({ entry: { booking: b, from, to }, lane, count }) => <button
             type="button" key={b.bookingId} aria-label={entryLabel(b)} title={entryLabel(b)} onClick={e => open(b, e.currentTarget)}
             className={`${compactEntry} ${theme(b)} absolute z-10 flex min-h-11 flex-col items-start overflow-hidden`}

@@ -23,24 +23,25 @@ export const EXAMINER = {
   },
 } as const;
 export const examinerEmail = (subject?: string) => `mailto:${EXAMINER.email}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`;
-export const EXAMINER_LOCATION = `Plan to take your practical test at ${EXAMINER.base}. Other airports are accommodated only in exceptional circumstances.`;
+export const EXAMINER_INTRO = `Based at ${EXAMINER.base} in Westerly, Rhode Island, providing FAA practical tests and administrative certification services.`;
+export const EXAMINER_LOCATION = `${EXAMINER.base} is the standard location for practical tests.`;
 
 const publicPages = {
   '/': {
     title: 'Ryan Gauthier, DPE | FAA Practical Tests and Administrative Services',
-    description: 'Ryan Gauthier provides FAA practical tests and administrative certification services. Plan to take your checkride at Westerly State Airport (WST) in Westerly, Rhode Island.',
+    description: `FAA practical tests and administrative certification services with Ryan Gauthier, based at ${EXAMINER.base} in Westerly, Rhode Island.`,
   },
   '/about': {
     title: 'About Ryan Gauthier | FAA Designated Pilot Examiner',
-    description: 'Meet Ryan Gauthier, FAA Designated Pilot Examiner, charter pilot, and flight instructor. Learn about his 20,000+ flight hours, approach to checkrides, and applicant resources.',
+    description: `Meet Ryan Gauthier, FAA Designated Pilot Examiner based at ${EXAMINER.base}. Learn about his aviation experience and approach to practical tests.`,
   },
   '/schedule': {
     title: `Schedule a Checkride or Appointment | ${SITE_NAME}`,
-    description: `View availability and request an appointment with Ryan Gauthier. ${EXAMINER_LOCATION}`,
+    description: `Check availability for practical tests at ${EXAMINER.base} and administrative certification appointments with Ryan Gauthier.`,
   },
   '/preparation': {
     title: `Preparation Center | ${SITE_NAME}`,
-    description: 'Choose a Private Pilot, Instrument Rating, or Commercial Pilot checklist. Review practical test preparation and find shared arrival information.',
+    description: `Find Private Pilot, Instrument Rating, and Commercial Pilot preparation guides and test-day arrival instructions for ${EXAMINER.base}.`,
   },
   '/preparation/private-pilot': {
     title: `Private Pilot Checkride Preparation | ${SITE_NAME}`,

@@ -1,6 +1,8 @@
 import { getGoogleAccessToken } from './google-auth.tsx';
 import { bookingRange, easternDate, easternTime, isDate, overlaps, type BusyRange } from './scheduling.ts';
 import { bookingPage } from './booking-storage.ts';
+import { addCivilDays, policyAllowsAppointment } from './availability-policy.ts';
+import { getAvailabilityPolicy } from './availability-storage.ts';
 
 export async function calendarBusy(start: Date, end: Date): Promise<BusyRange[]> {
   const calendar = Deno.env.get('GOOGLE_CALENDAR_ID');
@@ -13,22 +15,27 @@ export async function calendarBusy(start: Date, end: Date): Promise<BusyRange[]>
   url.searchParams.set('timeMax', end.toISOString());
   url.searchParams.set('singleEvents', 'true');
   const busy: BusyRange[] = [];
+  const pages = new Set<string>();
   const signal = AbortSignal.timeout(12000);
   do {
     const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal });
     if (!response.ok) throw new Error('Calendar availability could not be checked');
     const data = await response.json();
-    if (!Array.isArray(data.items) && data.items !== undefined) throw new Error('Invalid calendar response');
+    if (!data || (!Array.isArray(data.items) && !(data.items === undefined && data.kind === 'calendar#events'))) throw new Error('Invalid calendar response');
     for (const event of data.items ?? []) {
       if (event.status === 'cancelled' || event.transparency === 'transparent') continue;
       const start = event.start?.dateTime ?? event.start?.date;
       const end = event.end?.dateTime ?? event.end?.date;
-      if (!start || !end || !Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end))) {
+      const instant = (value: unknown) => typeof value !== 'string' ? NaN : isDate(value) ? easternTime(value) :
+        /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? Date.parse(value) : NaN;
+      if (!(instant(start) < instant(end))) {
         throw new Error('Invalid busy interval');
       }
       busy.push({ start, end, id: event.id });
     }
     if (!data.nextPageToken) break;
+    if (typeof data.nextPageToken !== 'string' || pages.has(data.nextPageToken)) throw new Error('Invalid calendar pagination');
+    pages.add(data.nextPageToken);
     url.searchParams.set('pageToken', data.nextPageToken);
   } while (true);
   return busy;
@@ -85,11 +92,14 @@ export async function adminCalendarBlocks(start: Date, end: Date) {
   });
 }
 
-export async function confirmationProblem(booking: any, ownEvent?: string) {
+export async function confirmationProblem(booking: any, ownEvent?: string, existingCalendarSync = false) {
   const range = bookingRange(booking.selectedDate, booking.selectedTime);
   if (!range) return { error: 'Enter an explicit appointment start and end time before confirming.', status: 400 as const };
   if (Date.parse(range.start) <= Date.now()) return { error: 'Choose an appointment time in the future.', status: 400 as const };
   try {
+    if (!existingCalendarSync && !policyAllowsAppointment(await getAvailabilityPolicy(), booking.selectedDate, range)) {
+      return { error: 'That time is outside configured availability or overlaps an examiner block.', status: 409 as const };
+    }
     const busy = await combinedBusy(new Date(range.start), new Date(range.end), booking.bookingId, ownEvent);
     if (busy.some(interval => overlaps(range, interval))) {
       return { error: 'That appointment overlaps a confirmed booking or a busy calendar event.', status: 409 as const };
@@ -97,4 +107,8 @@ export async function confirmationProblem(booking: any, ownEvent?: string) {
   } catch {
     return { error: 'Live calendar verification is unavailable. Please try again before confirming.', status: 503 as const };
   }
+}
+
+export function busyForDay(day: string, bookingId?: string, calendarEventId?: string) {
+  return combinedBusy(new Date(easternTime(day)), new Date(easternTime(addCivilDays(day, 1))), bookingId, calendarEventId);
 }

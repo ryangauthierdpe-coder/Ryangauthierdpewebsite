@@ -1,7 +1,9 @@
 import { Hono } from "npm:hono";
 import { cors } from "npm:hono/cors";
 import { adminCalendarBlocks, combinedBusy } from "./live-availability.ts";
-import { easternTime, isDate } from "./scheduling.ts";
+import { easternDate, easternTime, getService, isDate } from "./scheduling.ts";
+import { addCivilDays, dayPolicy, publishedDays, uniqueEasternTime } from './availability-policy.ts';
+import { getAvailabilityPolicy } from './availability-storage.ts';
 import { registerBookingOperations, safeBooking } from "./booking-operations.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { bookingPage } from "./booking-storage.ts";
@@ -53,7 +55,7 @@ app.use('*', async (c, next) => {
   const bookings = `${API}/bookings`;
   const protectedRoute = ((path === bookings || path.startsWith(`${bookings}/`)) &&
     !(path === bookings && c.req.method === 'POST')) ||
-    path === `${API}/create-admin` || path === `${API}/operations-settings`;
+    path === `${API}/create-admin` || path === `${API}/operations-settings` || path === `${API}/availability-settings`;
   if (!protectedRoute) return next();
 
   c.header('Cache-Control', 'private, no-store');
@@ -196,13 +198,37 @@ app.get("/make-server-e4d9f7d7/bookings/deleted/all", async (c) => {
 app.get("/make-server-e4d9f7d7/calendar/busy-times", async (c) => {
   c.header('Cache-Control', 'no-store');
   try {
+    const serviceId = c.req.query('service');
+    const service = getService(serviceId);
+    if (serviceId !== undefined && !service) return c.json({ error: 'Choose a valid service.' }, 400);
     const settings = await getOperationsSettings();
     const now = new Date();
     const responseNotice = activeNotice(settings);
-    const busyTimes = await combinedBusy(now, new Date(now.getTime() + (settings.bookingWindowDays + 2) * 86400000)).catch(() => null);
+    const end = addCivilDays(easternDate(now), settings.bookingWindowDays + 1);
+    const snapshot = await Promise.all([getAvailabilityPolicy(), combinedBusy(now, new Date(easternTime(end)))]).catch(() => null);
     const nextNoticeUpdate = settings.noticeEnabled ? [settings.startsAt, settings.endsAt].map(t => Date.parse(t))
       .filter(t => t > Date.now()).sort((a, b) => a - b)[0] : undefined;
-    if (!busyTimes) return c.json({ error: 'Live availability is temporarily unavailable.', responseNotice, nextNoticeUpdate }, 503);
+    if (!snapshot) return c.json({ error: 'Live availability is temporarily unavailable.', responseNotice, nextNoticeUpdate }, 503);
+    const [policy, busy] = snapshot;
+    if (service) return c.json({ days: publishedDays(policy, service.hours, busy, now, settings.bookingWindowDays), responseNotice, nextNoticeUpdate });
+    // Older clients can only display legacy hours. Give them anonymous busy
+    // intervals for any configured closures, without publishing rule metadata.
+    const busyTimes = [...busy];
+    for (let day = easternDate(now); day < end; day = addCivilDays(day, 1)) {
+      const { blocks, hours, constrained } = dayPolicy(policy, day);
+      busyTimes.push(...blocks);
+      if (constrained) {
+        const start = hours ? uniqueEasternTime(day, hours.start) : NaN;
+        const finish = hours ? uniqueEasternTime(day, hours.end) : NaN;
+        const midnight = new Date(easternTime(day)).toISOString();
+        const next = new Date(easternTime(addCivilDays(day, 1))).toISOString();
+        if (!(start < finish) || !hours?.start.endsWith(':00')) busyTimes.push({ start: midnight, end: next });
+        else {
+          if (Date.parse(midnight) < start) busyTimes.push({ start: midnight, end: new Date(start).toISOString() });
+          busyTimes.push({ start: new Date(finish).toISOString(), end: next });
+        }
+      }
+    }
     return c.json({ busyTimes: busyTimes.map(({ start, end }) => ({ start, end, summary: 'Busy' })), responseNotice, nextNoticeUpdate, bookingWindowDays: settings.bookingWindowDays });
   } catch {
     return c.json({ error: 'Live availability is temporarily unavailable.' }, 503);

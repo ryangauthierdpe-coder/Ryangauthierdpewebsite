@@ -8,7 +8,7 @@ import airportMap from '../../../assets/dpe-wst-parking.webp';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 import { INITIAL_PRIVATE_DURATION, PRACTICAL_TEST_FLIGHT_PLANNING, PREPARATION_INTAKE, PREPARATION_PRIVACY } from './preparation-shared';
-import { ADMIN_LOCATION_POLICY, TRAVEL_POLICY } from '../appointment-policy';
+import { ADMIN_LOCATION_POLICY } from '../appointment-policy';
 
 const prepRatings = [
   { key: 'private-pilot', title: 'Private Pilot', description: 'Comprehensive eligibility, aeronautical experience, endorsements, aircraft airworthiness, flight planning, and practical test preparation.' },
@@ -85,7 +85,7 @@ export function PreparationCenter() {
       </div>
       <section id="meeting-location" className="scroll-mt-24 rounded-lg border border-stone-300 bg-white p-5 sm:p-6">
         <h2 className="flex items-center gap-2 font-display text-3xl text-slate-950"><MapPin size={23} aria-hidden="true" className="shrink-0 text-emerald-800" /> Where to Meet on Test Day</h2>
-        <p className="mt-2 text-sm">{TRAVEL_POLICY} Follow the location in your written confirmation.</p>
+        <p className="mt-2 text-sm">{EXAMINER_LOCATION} Follow the meeting instructions in your written confirmation.</p>
         <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
           <div className="space-y-3 text-sm leading-relaxed">
             <p><strong>Practical Test Meeting Location at WST:</strong><br />{EXAMINER.testTerminal}, {EXAMINER.base}<br />{EXAMINER.testAddress}</p>

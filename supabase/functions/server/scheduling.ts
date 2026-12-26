@@ -67,6 +67,17 @@ export function easternTime(day: string, minutes = 0) {
   return result;
 }
 
+export function unambiguousEasternTime(day: string, minute: number) {
+  if (minute >= 180) return easternTime(day, minute);
+  const wall = Date.parse(`${day}T00:00:00Z`) + minute * 60000;
+  if (!Number.isFinite(wall)) return NaN;
+  const matches = [4, 5].map(offset => wall + offset * 3600000).filter(candidate => {
+    const parts = easternParts(new Date(candidate));
+    return `${parts.year}-${parts.month}-${parts.day}` === day && Number(parts.hour) * 60 + Number(parts.minute) === minute;
+  });
+  return matches.length === 1 ? matches[0] : NaN;
+}
+
 export function isDate(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
@@ -90,8 +101,8 @@ export function bookingRange(date: string, label: string) {
   const match = /^([1-9]|1[0-2]):([0-5]\d) (AM|PM) - ([1-9]|1[0-2]):([0-5]\d) (AM|PM)$/.exec(label);
   if (!match) return undefined;
   const toMinutes = (h: string, m: string, period: string) => ((Number(h) % 12) + (period === 'PM' ? 12 : 0)) * 60 + Number(m);
-  const start = easternTime(date, toMinutes(match[1], match[2], match[3]));
-  const end = easternTime(date, toMinutes(match[4], match[5], match[6]));
+  const start = unambiguousEasternTime(date, toMinutes(match[1], match[2], match[3]));
+  const end = unambiguousEasternTime(date, toMinutes(match[4], match[5], match[6]));
   return start < end ? { start: new Date(start).toISOString(), end: new Date(end).toISOString() } : undefined;
 }
 
@@ -109,10 +120,9 @@ export function availableSlots(date: string, hours: number, busy: BusyRange[], n
   return hours === 6 && slots[0]?.label.startsWith('9:00 AM') ? slots.slice(0, 1) : slots;
 }
 
-export function hasOpenTime(date: string, busy: BusyRange[], now = new Date()) {
+export function hasOpenTime(date: string, busy: BusyRange[], now = new Date(), start = easternTime(date, 9 * 60), endOfDay = easternTime(date, 17 * 60)) {
   const parse = (value: string) => isDate(value) ? easternTime(value) : Date.parse(value);
-  const endOfDay = easternTime(date, 17 * 60);
-  let cursor = Math.max(easternTime(date, 9 * 60), now.getTime());
+  let cursor = Math.max(start, now.getTime());
   if (cursor >= endOfDay) return false;
   for (const interval of busy.map(({ start, end }) => [parse(start), parse(end)]).sort((a, b) => a[0] - b[0])) {
     if (interval[1] <= cursor) continue;

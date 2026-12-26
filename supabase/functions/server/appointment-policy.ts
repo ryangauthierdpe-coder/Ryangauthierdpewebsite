@@ -19,11 +19,13 @@ export function parseEasternDeadline(value: unknown) {
   // Reject nonexistent and ambiguous wall-clock times during DST transitions.
   return easternDateTimeInput(instant) === value && ![-3600000, 3600000].some(offset => easternDateTimeInput(instant + offset) === value) ? instant : NaN;
 }
-export const easternTimestamp = (at: string) => new Date(at).toLocaleString('en-US', { timeZone: ZONE, dateStyle: 'medium', timeStyle: 'short' }) + ' Eastern Time';
+export const easternTimestamp = (at: string) => new Date(at).toLocaleString('en-US', { timeZone: ZONE, weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' Eastern Time';
 export const ALTERNATE_NOTICE = 'Published appointment availability is based on testing at Westerly. Requests to test elsewhere are considered individually, significantly limit scheduling availability, and may require a different appointment date and additional travel fees.';
 export const TRAVEL_POLICY = 'Practical tests are normally conducted at Westerly State Airport (WST), and applicants should plan accordingly. Due to scheduling constraints, practical tests at other airports are accommodated only in exceptional circumstances. Requesting an alternate location will significantly limit appointment availability and may incur additional travel fees.';
 export const ADMIN_LOCATION_POLICY = `In-person administrative appointments are held at ${ADMIN_OFFICE}. Eligible Remote Technology appointments are conducted via Zoom; joining details are sent separately.`;
 export const POLICY_PATH = '/faq#booking-policies';
+export const PRACTICAL_TEST_PAYMENT = 'Cash is preferred; a certified cashier’s check is accepted. Personal checks and credit cards are not accepted for practical tests.';
+export const FOLLOW_UP_EMAIL = 'If you have not received a response within two business days, please feel free to contact me.';
 export const requestedWithoutTravelFee = (airport: string) => /\b(?:[KP]?(?:WST|GON)|westerly state airport|groton(?:[– -]+new london)? airport)\b/i.test(airport);
 
 export type ApprovedLocation = { kind: 'WST' | 'GON' | 'other'; airport: string; address: string; instructions: string };

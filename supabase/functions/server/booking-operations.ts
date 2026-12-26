@@ -4,16 +4,20 @@ import * as kv from './kv_store.tsx';
 import { inspectLinkedEvent, stableCalendarId, synchronizeCalendar } from './appointment-calendar.ts';
 import { calendarIssue, calendarReviewSignature } from './calendar-review.ts';
 import { ADMIN_OFFICE, boundedText, GON_NAME, locationReady, parseEasternDeadline, PROPOSAL_VALIDITY_MS, serviceFeeCents, serviceLabel, usesAdministrativeLocation as adminService, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type ProposalTerms, type ProposalView } from './appointment-policy.ts';
-import { fallbackEnvelope, mailbox, renderAppointmentMail, renderWebsiteMessage, sendEnvelope } from './appointment-mail.ts';
-import { combinedBusy, confirmationProblem } from './live-availability.ts';
-import { availableSlots, bookingDays, bookingRange, easternDate, FOLLOW_UP_TIME, getService, hasOpenTime, isAdministrative, isDate, MAX_BOOKING_WINDOW } from './scheduling.ts';
+import { fallbackEnvelope, mailbox, mailTerms, renderAppointmentMail, renderWebsiteMessage, requestPreference, sendEnvelope } from './appointment-mail.ts';
+import { resolvePracticalRating } from './applicant-resources.ts';
+import { busyForDay, confirmationProblem } from './live-availability.ts';
+import { bookingRange, easternDate, FOLLOW_UP_TIME, getService, isAdministrative, isDate, MAX_BOOKING_WINDOW, overlaps } from './scheduling.ts';
 import { activeNotice, getOperationsSettings, SETTINGS_KEY } from './operations-settings.ts';
-import { moveBooking } from './booking-storage.ts';
+import { bookingPage, moveBooking } from './booking-storage.ts';
+import { dayPolicy, manualDateHasCapacity, policyAllowsAppointment, publicDateInWindow, publicDay, validatePolicy, type AvailabilityPolicy, type PublishedDay } from './availability-policy.ts';
+import { getAvailabilityPolicy, saveAvailabilityPolicy } from './availability-storage.ts';
 
 const timestamp = () => new Date().toISOString();
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const validId = /^booking_[a-zA-Z0-9_-]{4,100}$/;
 const tokenPattern = /^[a-f0-9]{64}$/;
+const availabilityLease = 'booking_availability_policy';
 const trim = boundedText;
 const legacyLocation = (b: any) => !b.approvedLocation && !b.requestedLocationChoice && !b.requestedAppointmentMode;
 const publicOrigin = () => {
@@ -42,10 +46,10 @@ function guarded(run: (c: Context) => Promise<Response>) {
     }
   };
 }
-async function body(c: Context, optional = false) {
+async function body(c: Context, optional = false, maxLength = 16000) {
   const raw = await c.req.text();
   if (optional && !raw) return {};
-  if (raw.length > 16000) throw new Problem('Request is too long.');
+  if (raw.length > maxLength) throw new Problem('Request is too long.');
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
@@ -113,7 +117,9 @@ async function dispatch(b: any, storageKey: string, type: MessageType, key: stri
   const id = `${b.bookingId}/${type}/${key}`;
   const existing = entries.find(entry => entry.id === id);
   if (existing) return existing;
-  const mail = renderAppointmentMail(type, b, options);
+  const linkedOriginal = b.originalBookingId && validId.test(b.originalBookingId) && !resolvePracticalRating(b.retestCertificationType, b.retestCertType)
+    ? await kv.get(b.originalBookingId).catch(() => undefined) : undefined;
+  const mail = renderAppointmentMail(type, { ...b, linkedOriginalService: linkedOriginal?.serviceType }, options);
   const hold = ['confirmation', 'reschedule', 'reminder', 'zoom'].includes(type) && !locationReady(b);
   const entry: Communication = { id, type, recipient: mail.to[0], at: timestamp(), status: enabled && !hold ? 'unverified' : 'not-sent' };
   if (hold) entry.reason = 'Verify the saved meeting location or format before notifying the applicant.';
@@ -134,7 +140,7 @@ async function dispatch(b: any, storageKey: string, type: MessageType, key: stri
     entry.status = result.uncertain ? 'unverified' : 'failed';
     entry.reason = result.reason;
     if (result.domainRejected) {
-      const fallback = fallbackEnvelope(mail, type);
+      const fallback = fallbackEnvelope(mail, type, b.bookingId);
       if (fallback) {
         const attempt = await sendEnvelope(fallback, `${id}/fallback`);
         if (attempt.ok) {
@@ -149,7 +155,8 @@ async function dispatch(b: any, storageKey: string, type: MessageType, key: stri
 }
 function warning(entry?: Communication) {
   if (!entry || entry.status === 'accepted') return undefined;
-  return entry.fallbackToRyan ? 'The applicant was not notified. A fallback copy was sent to Ryan.' : entry.reason || 'The applicant notification could not be verified.';
+  if (entry.status === 'not-sent' && entry.reason === 'Email was not requested.') return undefined;
+  return entry.fallbackToRyan ? 'The applicant email was rejected. The provider accepted a Ryan-only fallback notice.' : entry.reason || 'The applicant notification could not be verified.';
 }
 function result(c: Context, b: any, entry?: Communication) {
   return c.json({ success: true, booking: safeBooking(b), notification: entry, warning: warning(entry),
@@ -180,6 +187,8 @@ function approvedLocation(input: any): ApprovedLocation {
 }
 const approvedLabel = (location: ApprovedLocation) => location.kind === 'WST' ? WST_TERMINAL : [location.airport, location.address].filter(Boolean).join(', ');
 const isFuture = (b: any) => Date.parse(bookingRange(b.selectedDate, b.selectedTime)?.start ?? '') > Date.now();
+const canNotifyClosure = (b: any) => b.status === 'pending' ? isDate(b.selectedDate) && b.selectedDate >= easternDate() :
+  b.status === 'confirmed' && isFuture(b);
 function requireUpcoming(b: any) {
   if (b.status !== 'confirmed' || !isFuture(b) || b.deletedAt) throw new Problem('This action is only available for confirmed, upcoming appointments.', 409);
 }
@@ -313,10 +322,6 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
     if (confirm && !locationReady(next)) throw new Problem('Verify the meeting location or format before confirming.');
     if ((confirm || requiresProposal(next)) && serviceFeeCents(next.examFee) === undefined) throw new Problem('Set the booking-specific service fee before confirming.');
     if (requiresProposal(next) && !matchingProposal(next, next.proposal)) throw new Problem('An accepted proposal matching this location, date, time, and fees is required.', 409);
-    if (confirm || slotChanged) {
-      const problem = await confirmationProblem(next, b.calendarEventId);
-      if (problem) throw new Problem(problem.error, problem.status);
-    }
   }
   if (next.proposal && (cancel || contactChanged || (changed && !matchingProposal(next, next.proposal)))) {
     if (contactChanged || status !== 'confirmed' || !requiresProposal(next)) archiveProposal(next, cancel ? 'withdrawn' : 'superseded');
@@ -334,15 +339,29 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   if (status === 'cancelled' && cancel) next.closeType = b.status === 'confirmed' || b.status === 'completed' ? 'cancellation' : 'decline';
   else if (status !== 'cancelled') delete next.closeType;
   next.updatedAt = timestamp();
-  const type: MessageType | undefined = confirm ? 'confirmation' : cancel ? next.closeType :
+  const notifyClosure = cancel && canNotifyClosure(b);
+  if (notifyClosure) next.applicantCloseExplanation = trim(input.applicantCloseExplanation, 1200);
+  else if (status !== 'cancelled') delete next.applicantCloseExplanation;
+  const type: MessageType | undefined = confirm ? 'confirmation' : cancel ? (notifyClosure ? next.closeType : undefined) :
     changed && status === 'confirmed' && isFuture(next) ? 'reschedule' : changed && status === 'pending' && !statusChanged ? 'pending-update' : undefined;
   // Record a Not Sent state before external calls so a timeout does not hide pending work.
   const version = String(next.revision ?? 0);
   if (type) next.latestNotificationType = type;
-  await persist(id, next);
+  if (type === 'reschedule' || type === 'pending-update') {
+    if (b.email === next.email) next.notificationChange = { type, revision: next.revision, previous: mailTerms(b) };
+    else delete next.notificationChange;
+  }
+  if (status === 'confirmed' && (confirm || slotChanged)) {
+    await lease(availabilityLease, async () => {
+      const problem = await confirmationProblem(next, b.calendarEventId);
+      if (problem) throw new Problem(problem.error, problem.status);
+      await persist(id, next);
+    });
+  } else await persist(id, next);
   if (status === 'confirmed' && (confirm || (changed && isFuture(next)))) await sync(next, id, false);
   else if ((cancel || (b.status === 'confirmed' && status === 'pending')) && (next.calendarEventId || next.calendarSync)) await sync(next, id, true);
-  const entry = type ? await dispatch(next, id, type, version, input.sendEmail !== false) : undefined;
+  const entry = type ? await dispatch(next, id, type, version, input.sendEmail !== false,
+    { previous: next.notificationChange?.revision === next.revision ? next.notificationChange?.previous : undefined }) : undefined;
   return result(c, next, entry);
 }
 
@@ -354,9 +373,60 @@ function proposalPublic(p: StoredProposal) {
   };
 }
 
+async function availabilityImpact(before: AvailabilityPolicy, after: AvailabilityPolicy) {
+  const now = new Date(), today = easternDate(now);
+  const scan = async (status: 'confirmed' | 'pending') => {
+    const affected: { id: string; day: string; time: string }[] = [];
+    let cursor = '';
+    do {
+      const page = await bookingPage(false, cursor, { from: today, to: '9999-12-31', status });
+      for (const row of page.values) {
+        const day = row.selectedDate, time = row.selectedTime;
+        if (!isDate(day)) continue;
+        const range = bookingRange(day, time);
+        if (range && Date.parse(range.end) <= +now) continue;
+        const previous = dayPolicy(before, day), next = dayPolicy(after, day);
+        const addedBlocks = next.blocks.filter(block => !previous.blocks.some(old => old.start === block.start && old.end === block.end));
+        const noRecordedTime = !range && (addedBlocks.length > 0 ||
+          (next.constrained && JSON.stringify(next.hours) !== JSON.stringify(previous.hours)));
+        const closesSlot = range && (addedBlocks.some(block => overlaps(range, block)) ||
+          (policyAllowsAppointment(before, day, range) && !policyAllowsAppointment(after, day, range)));
+        const service = status === 'pending' && !row.manuallyCreated ? getService(row.serviceType) : undefined;
+        const stopsPublishing = service && (() => {
+          const was = publicDay(before, day, service.hours, [], now), will = publicDay(after, day, service.hours, [], now);
+          return range ? was.slots.some(slot => slot.label === time) && !will.slots.some(slot => slot.label === time) : was.hasAvailability && !will.hasAvailability;
+        })();
+        if (noRecordedTime || closesSlot || stopsPublishing) affected.push({ id: row.bookingId, day, time: range ? time : 'Time to be arranged or not recorded' });
+      }
+      cursor = page.next ?? '';
+    } while (cursor);
+    return affected.sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id));
+  };
+  const [confirmed, pending] = await Promise.all([scan('confirmed'), scan('pending')]);
+  return { confirmed, pending };
+}
+
 export function registerBookingOperations(app: Hono, api: string) {
   const root = `${api}/bookings`;
   const settingsRoute = `${api}/operations-settings`;
+  const availabilityRoute = `${api}/availability-settings`;
+  app.get(availabilityRoute, guarded(async c => c.json({ policy: await getAvailabilityPolicy() })));
+  app.put(availabilityRoute, guarded(async c => {
+    const input = await body(c, false, 420000);
+    let changes;
+    try { changes = validatePolicy(input); }
+    catch (error) { throw new Problem(error instanceof Error ? error.message : 'Check the availability rules.'); }
+    return lease(availabilityLease, async () => {
+      const current = await getAvailabilityPolicy();
+      if (input.version !== current.version) throw new Problem('Availability changed. Reload before saving again.', 409);
+      const policy = { ...changes, version: crypto.randomUUID() };
+      const impact = await availabilityImpact(current, policy);
+      const review = impact.confirmed.length || impact.pending.length ? await digest(JSON.stringify(impact)) : '';
+      if (review && input.review !== review) return c.json({ saved: false, impact, review });
+      await saveAvailabilityPolicy(policy);
+      return c.json({ saved: true, policy, impact });
+    });
+  }));
   app.get(settingsRoute, guarded(async c => c.json({ settings: await getOperationsSettings() })));
   app.put(settingsRoute, guarded(async c => {
     const input = await body(c);
@@ -422,15 +492,17 @@ export function registerBookingOperations(app: Hono, api: string) {
     return await lease(id, async () => {
       if (supplied && (await kv.get(id) || await kv.get(`deleted_${id}`))) return c.json({ success: true, bookingId: id });
       const settings = await getOperationsSettings();
-      if (!bookingDays(new Date(), settings.bookingWindowDays).includes(selectedDate)) throw new Problem('Choose a date within the displayed booking window.');
       const now = new Date();
-      let busy;
-      try { busy = await combinedBusy(now, new Date(now.getTime() + (settings.bookingWindowDays + 2) * 86400000)); }
+      if (!publicDateInWindow(selectedDate, now, settings.bookingWindowDays)) throw new Problem('Choose a date within the displayed booking window.');
+      let published: PublishedDay;
+      try {
+        const [policy, busy] = await Promise.all([getAvailabilityPolicy(), busyForDay(selectedDate)]);
+        published = publicDay(policy, selectedDate, service.hours, busy, now);
+      }
       catch { throw new Problem('Live availability could not be verified. Please try again.', 503); }
-      const open = service.hours === undefined ? hasOpenTime(selectedDate, busy, now) :
-        availableSlots(selectedDate, service.hours, busy, now).some(slot => slot.label === draft.selectedTime);
+      const open = service.hours === undefined ? published.hasAvailability : published.slots.some(slot => slot.label === draft.selectedTime);
       if (!open) throw new Problem('That appointment is no longer available. Refresh availability and choose again.', 409);
-      const booking = { ...draft, bookingId: id, createdAt: timestamp(), status: 'pending', revision: 0, history: [], communications: [] };
+      const booking = { ...draft, originalRequest: requestPreference(draft), bookingId: id, createdAt: timestamp(), status: 'pending', revision: 0, history: [], communications: [] };
       await persist(id, booking);
       await dispatch(booking, id, 'request-alert', 'intake');
       await dispatch(booking, id, 'receipt', 'intake', true, { notice: activeNotice(settings) ?? undefined });
@@ -466,7 +538,13 @@ export function registerBookingOperations(app: Hono, api: string) {
       if (selectedTime !== FOLLOW_UP_TIME) {
         const problem = await confirmationProblem(booking);
         if (problem) throw new Problem(problem.error, problem.status);
-      } else if (booking.selectedDate < easternDate()) throw new Problem('Choose a future request date.');
+      } else {
+        if (booking.selectedDate < easternDate()) throw new Problem('Choose a future request date.');
+        const [policy, busy] = await Promise.all([getAvailabilityPolicy(), busyForDay(booking.selectedDate)]);
+        if (!manualDateHasCapacity(policy, booking.selectedDate, busy, new Date())) {
+          throw new Problem('No availability could be verified for that date. Choose another date.', 409);
+        }
+      }
       logHistory(booking, 'Manual Request Created', 'Examiner entered a pending request without reserving a slot or sending mail.');
       await persist(bookingId, booking);
       return c.json({ success: true, bookingId, booking: safeBooking(booking) });
@@ -548,10 +626,11 @@ export function registerBookingOperations(app: Hono, api: string) {
     if (before !== 'cancelled' && before !== 'completed') {
       b.status = 'cancelled'; b.revision = (b.revision ?? 0) + 1;
       b.closeType = before === 'confirmed' ? 'cancellation' : 'decline';
-      b.latestNotificationType = b.closeType;
+      const canNotify = canNotifyClosure({ ...b, status: before });
+      if (canNotify) b.latestNotificationType = b.closeType;
       archiveProposal(b, 'withdrawn');
       await persist(id, b);
-      entry = await dispatch(b, id, b.closeType, String(b.revision), c.req.query('sendEmail') !== 'false');
+      if (canNotify) entry = await dispatch(b, id, b.closeType, String(b.revision), c.req.query('sendEmail') === 'true');
     }
     if (b.calendarEventId || b.calendarSync?.status === 'failed') await sync(b, id, true);
     b.deletedAt = timestamp();
@@ -629,7 +708,7 @@ export function registerBookingOperations(app: Hono, api: string) {
         await persist(key, b);
       }
     } else if (b.status === 'confirmed' && calendarIssue(b, Date.now()) === 'active') {
-      const problem = await confirmationProblem(b, b.calendarEventId);
+      const problem = await confirmationProblem(b, b.calendarEventId, true);
       if (problem) throw new Problem(problem.error, problem.status);
       await sync(b, key, false);
     } else throw new Problem('Only current appointment synchronization failures can be retried.', 409);
@@ -670,6 +749,9 @@ export function registerBookingOperations(app: Hono, api: string) {
       termsSignature(previousOffer) === termsSignature(draft) && remarks === previousOffer.remarks &&
       (customDeadline ? Date.parse(previousOffer.expiresAt) === deadline : !previousOffer.customDeadline)) {
       const prior = lastMessage(b, previousOffer.version > 1 ? 'revised-proposal' : 'proposal');
+      if (prior?.status === 'unverified' && !b.reviewedCommunications?.includes(prior.id)) {
+        throw new Problem('Review the unverified proposal send before requesting another copy.', 409);
+      }
       if (prior?.status === 'accepted' || (prior && Date.now() - Date.parse(prior.at) < 30000)) return result(c, b, prior);
     }
     const problem = await confirmationProblem(draft, b.calendarEventId);
@@ -687,6 +769,7 @@ export function registerBookingOperations(app: Hono, api: string) {
     await persist(id, b);
     const entry = await dispatch(b, id, version > 1 ? 'revised-proposal' : 'proposal', String(version), true, {
       proposal: b.proposal, reviewUrl: `${origin}/appointment-proposal#${id}.${version}.${token}`,
+      previous: previousOffer?.recipient === b.email && previousOffer?.serviceType === b.serviceType ? mailTerms(previousOffer, true) : undefined,
     });
     return result(c, b, entry);
   }));
@@ -756,7 +839,8 @@ export function registerBookingOperations(app: Hono, api: string) {
     const { type, actionId, expectedVersion } = await body(c);
     checkVersion(b, expectedVersion);
     if (!uuid.test(actionId ?? '')) throw new Problem('A resend action ID is required.');
-    const eligible: MessageType[] = key !== id || b.status === 'cancelled' ? [b.closeType ?? 'cancellation'] :
+    const eligible: MessageType[] = key !== id || b.status === 'cancelled' ?
+      (b.closeType && b.latestNotificationType === b.closeType && (b.closeType === 'decline' || isFuture(b)) ? [b.closeType] : []) :
       b.status === 'pending' ? ['receipt', 'pending-update', 'request-alert'] : b.status === 'confirmed' && isFuture(b) ?
         ['confirmation', 'reschedule', 'reminder', ...(b.appointmentMode === 'remote' && b.zoomLink ? ['zoom' as const] : [])] : [];
     if (!eligible.includes(type)) throw new Problem('That message is not applicable to the current booking.', 409);
@@ -764,7 +848,8 @@ export function registerBookingOperations(app: Hono, api: string) {
     if (latest?.status === 'unverified' && !b.reviewedCommunications?.includes(latest.id)) throw new Problem('Review the unverified send before intentionally resending.', 409);
     const recentlyResent = latest?.id.includes('/resend-') && Date.now() - Date.parse(latest.at) < 30000;
     const entry = recentlyResent ? latest : await dispatch(b, key, type, `${b.revision ?? 0}/resend-${actionId}`, true,
-      { notice: type === 'receipt' ? activeNotice(await getOperationsSettings()) ?? undefined : undefined });
+      { notice: type === 'receipt' ? activeNotice(await getOperationsSettings()) ?? undefined : undefined,
+        previous: b.notificationChange?.type === type && b.notificationChange?.revision === b.revision ? b.notificationChange?.previous : undefined });
     if (type === 'zoom' && entry?.status === 'accepted' && b.zoomSentRevision !== (b.revision ?? 0)) { b.zoomSentRevision = b.revision ?? 0; await persist(key, b); }
     return result(c, b, entry);
   }));

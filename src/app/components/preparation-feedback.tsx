@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { sendWebsiteMessage } from '../utils/send-website-message';
+import { GENERAL_INQUIRY_PRIVACY } from '../booking-copy';
 import { primaryLink, secondaryLink } from './site-ui';
 import { guideTitleCase } from './preparation-editorial';
 
@@ -58,7 +59,7 @@ export function PreparationFeedback({ guideTitle, revision, pathway }: FeedbackC
       onClick={() => setOpen(value => !value)}>{open ? 'Hide Feedback Form' : 'Share Feedback'}</button>
     <div id={`${id}-form`} hidden={!open}>
       <form className="max-w-xl space-y-3 border-t border-stone-200 pt-4" onSubmit={submit} aria-describedby={`${id}-privacy`}>
-        <p id={`${id}-privacy`}>The guide title, revision, and selected pathway are included automatically. Your checklist, worksheet values, and private notes are not sent. Please don’t include sensitive information in your comments.</p>
+        <p id={`${id}-privacy`}>The guide title, revision, and selected pathway are included automatically. Your checklist, worksheet values, and private notes are not sent. {GENERAL_INQUIRY_PRIVACY}</p>
         <fieldset disabled={status === 'sending'} className="space-y-3">
           <label className="block font-semibold">Feedback Category
             <select ref={categoryInput} name="category" required defaultValue="" className={inputClass}>

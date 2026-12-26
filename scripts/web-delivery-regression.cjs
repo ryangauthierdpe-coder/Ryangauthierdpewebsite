@@ -51,6 +51,10 @@ for (const route of publicPaths) {
   assert.equal(description, page.description);
   assert.ok(html.includes(`rel="canonical" href="${page.url}"`));
   assert.ok(html.includes(`property="og:url" content="${page.url}"`));
+  if (['/', '/about', '/schedule', '/preparation'].includes(route)) {
+    assert.match(description, /Westerly State Airport \(WST\)/);
+    assert.equal(normalize(html.match(/<meta property="og:description" content="([^"]*)"/)[1]), description);
+  }
   assert.ok(html.includes('name="referrer" content="strict-origin"'));
   assert.equal((html.match(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?/g) ?? []).length, 1);
   assert.ok(sitemap.includes(`<loc>${page.url}</loc>`));
@@ -59,6 +63,10 @@ for (const route of publicPaths) {
   const main = html.match(/<main\b[\s\S]*?<\/main>/)[0];
   assert.equal((main.match(/<h1\b/g) ?? []).length, 1, `${route} must have one H1`);
   assert.ok(normalize(main).includes(routeContent[route]), `${route} missing public content`);
+  if (['/', '/about', '/schedule', '/preparation'].includes(route)) {
+    assert.match(main, /Westerly State Airport \(WST\)/);
+    assert.doesNotMatch(main, /Other airports are accommodated|alternate testing locations/i);
+  }
   assert.ok(!/admin_session|calendar\/busy-times/.test(main), `${route} exposed private data`);
   for (const [field] of main.matchAll(/<input\b[^>]*\bname="(?:name|email|applicantName)"[^>]*>/g)) {
     assert.ok(!/\bvalue="[^"]+"/.test(field), `${route} prefilled a personal field`);

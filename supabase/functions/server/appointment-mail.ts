@@ -1,6 +1,6 @@
-import { applicantPreparationEmail } from './applicant-resources.ts';
-import { ALTERNATE_NOTICE, applicantCalendarUrl, appointmentDate, easternTimestamp, locationReady, money, POLICY_PATH, serviceFeeCents, serviceLabel, TRAVEL_POLICY, WST_NAME, ZOOM_CONFIRMATION, ZOOM_LOCATION, type MessageType, type ProposalView } from './appointment-policy.ts';
-import { isAdministrative } from './scheduling.ts';
+import { applicantPreparationEmail, resolvePracticalRating } from './applicant-resources.ts';
+import { ADMIN_OFFICE, applicantCalendarUrl, appointmentDate, easternTimestamp, FOLLOW_UP_EMAIL, locationReady, money, POLICY_PATH, PRACTICAL_TEST_PAYMENT, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, ZOOM_LOCATION, type MessageType, type ProposalView } from './appointment-policy.ts';
+import { bookingRange, FOLLOW_UP_TIME, getService, isDate } from './scheduling.ts';
 
 export const RYAN = 'RyanGauthierDPE@gmail.com';
 export const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -12,84 +12,142 @@ export function mailbox(value: unknown) {
   return /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email) ? email : undefined;
 }
 const cleanSubject = (value: string) => value.replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 220);
+function applicantGreeting(name: unknown) {
+  if (typeof name !== 'string' || name.includes(',')) return 'Hello,';
+  const [first, last] = name.trim().split(/\s+/);
+  // The booking form stores a full name. Avoid guessing from initials, titles,
+  // surname-first entries, or a single name with no given-name field.
+  return last && /^\p{L}[\p{L}\p{M}'’-]*$/u.test(first) && [...first].length > 1 &&
+    !/^(?:mr|mrs|ms|miss|mx|dr|capt|captain|prof)$/i.test(first)
+    ? `Hi ${escapeHtml(first)},` : 'Hello,';
+}
 const row = (label: string, value: unknown) => value === undefined || value === '' ? '' : `<strong>${label}:</strong> ${plainLines(value)}<br>`;
 export const link = (label: string, href: string) => `<a style="color:#065f46;font-weight:600" href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
-const contact = `<p>Questions? Contact Ryan at ${link(RYAN, `mailto:${RYAN}`)} or 860-912-3283.</p>`;
+const signature = `<p>Best,<br>Ryan Gauthier<br>Designated Pilot Examiner<br>${link(RYAN, `mailto:${RYAN}`)}<br>860-912-3283</p>`;
 const policies = `<p>${link('Payment and Cancellation Policies', `https://dperyan.com${POLICY_PATH}`)}</p>`;
-const wrap = (heading: string, body: string) => `<div style="max-width:640px;margin:auto;padding:20px;font:16px/1.55 Arial,sans-serif;color:#172d30"><p style="color:#065f46;font-weight:700">RYAN GAUTHIER · DESIGNATED PILOT EXAMINER</p><h1 style="font-size:24px;line-height:1.25">${escapeHtml(heading)}</h1>${body}</div>`;
+const wrap = (heading: string, body: string) => `<div style="max-width:640px;margin:auto;padding:20px;font:16px/1.55 Arial,sans-serif;color:#172d30"><p style="color:#065f46;font-weight:700">Ryan Gauthier · Designated Pilot Examiner</p><h1 style="font-size:24px;line-height:1.25">${escapeHtml(heading)}</h1>${body}</div>`;
 export type Envelope = { from: string; to: string[]; cc?: string[]; reply_to?: string; subject: string; html: string };
-type BookingMailOptions = { proposal?: ProposalView; reviewUrl?: string; notice?: string };
+type BookingMailOptions = { proposal?: ProposalView; reviewUrl?: string; notice?: string; previous?: MailTerms };
+const adminUrl = (id: string) => `https://dperyan.com/admin#appointment=${encodeURIComponent(id)}`;
+const dateLabel = (value: unknown) => isDate(value) ? appointmentDate(value) : '';
+const timeLabel = (day: string, time: string) => time === FOLLOW_UP_TIME ? time : bookingRange(day, time) ? `${time} Eastern Time` : '';
+const timeAndDate = (day: string, time: string) => [dateLabel(day), timeLabel(day, time)].filter(Boolean).join(' · ');
+const requestLocation = (b: any) => (b.requestedAppointmentMode ?? b.appointmentMode) === 'remote' ? `${ZOOM_LOCATION} (pending eligibility review)` :
+  usesAdministrativeLocation(b.serviceType) ? ADMIN_OFFICE : b.requestedAirport || (b.requestedLocationChoice === 'wst' ? WST_NAME : '');
+export const requestPreference = (b: any) => ({ selectedDate: b.selectedDate, selectedTime: b.selectedTime, location: requestLocation(b) });
+type MailTerms = {
+  selectedDate: string; selectedTime: string; location: string; instructions?: string; format?: string;
+  service?: string; serviceFee?: number; travelFee?: number;
+};
+export function mailTerms(b: any, proposed = false): MailTerms {
+  return {
+    selectedDate: b.selectedDate, selectedTime: b.selectedTime,
+    location: proposed ? [b.approvedLocation?.airport, b.approvedLocation?.address].filter(Boolean).join(', ') : locationReady(b) ? b.location : '',
+    instructions: b.approvedLocation?.instructions,
+    format: b.appointmentMode === 'remote' ? 'Remote Technology' : b.appointmentMode === 'in-person' ? 'In Person' : undefined,
+    service: b.serviceType ? serviceLabel(b.serviceType) : undefined,
+    serviceFee: serviceFeeCents(b.examFee), travelFee: b.travelFeeCents ?? (locationReady(b) ? 0 : undefined),
+  };
+}
+function changes(previous: MailTerms | undefined, next: MailTerms, feeLabel: string) {
+  if (!previous) return '';
+  const whenChanged = previous.selectedDate !== next.selectedDate || previous.selectedTime !== next.selectedTime;
+  const before = timeAndDate(previous.selectedDate, previous.selectedTime), after = timeAndDate(next.selectedDate, next.selectedTime);
+  const fee = (amount?: number) => amount === undefined ? '' : money(amount);
+  const rows = [
+    ...(whenChanged ? [row('Previous Appointment Date and Time', before), row('Updated Appointment Date and Time', after)] : []),
+    ...([
+      ['Service', previous.service, next.service], ['Location', previous.location, next.location], ['Format', previous.format, next.format],
+      [feeLabel, fee(previous.serviceFee), fee(next.serviceFee)], ['Travel Fee', fee(previous.travelFee), fee(next.travelFee)],
+    ] as const).filter(([, old, value]) => old !== value && value).map(([label, old, value]) => row(label, old ? `${old} → ${value}` : value)),
+    ...(previous.instructions !== next.instructions ? [row('Meeting Instructions', 'Updated; see the revised details below.')] : []),
+  ].join('');
+  return rows ? `<h2 style="font-size:18px">What Changed</h2><p>${rows}</p>` : '';
+}
+const practicalLocationNotice = 'Published practical test availability is based on appointments at Westerly State Airport (WST). Applicants should plan to test at Westerly. Alternate testing locations are accommodated only in exceptional circumstances, significantly limit scheduling availability, and may require a different appointment date and additional travel fees.';
 
 export function renderAppointmentMail(type: MessageType, b: any, options: BookingMailOptions = {}): Envelope {
   const internal = ['request-alert', 'proposal-accepted', 'proposal-declined'].includes(type);
-  const admin = isAdministrative(b.serviceType) || b.serviceType === 'atp';
+  const admin = usesAdministrativeLocation(b.serviceType);
+  const feeLabel = admin ? 'Administrative Service Fee' : 'Practical Test Fee';
   const pending = ['receipt', 'request-alert', 'pending-update', 'decline'].includes(type);
   const currentProposal = options.proposal;
   const data = currentProposal ?? b;
-  const approved = data.approvedLocation;
-  const date = appointmentDate(data.selectedDate);
-  const time = data.selectedTime === 'Time to be arranged' ? data.selectedTime : `${data.selectedTime} Eastern Time`;
-  const requestedMode = ['receipt', 'request-alert'].includes(type) ? b.requestedAppointmentMode ?? b.appointmentMode : b.appointmentMode;
-  const requested = requestedMode === 'remote' ? `${ZOOM_LOCATION} (pending eligibility review)` :
-    admin ? (locationReady(b) ? b.location : '') : b.requestedAirport || (b.requestedLocationChoice === 'wst' ? WST_NAME : '');
-  const location = currentProposal ? [approved.airport, approved.address].filter(Boolean).join(', ') : locationReady(b) ? b.location : '';
-  const originalRating = b.retestCertificationType || b.retestCertType;
-  const preparation = applicantPreparationEmail({ serviceType: b.serviceType, retestCertificationType: originalRating });
-  const showLocation = pending ? requested : location;
-  const details = `<p>${row('Service', serviceLabel(b.serviceType))}${row(pending ? 'Requested date' : 'Date', date)}${row(pending ? 'Requested time' : 'Time', time)}${row(pending ? 'Requested location or format' : 'Location or format', showLocation)}${!pending && showLocation && type !== 'cancellation' ? row('Meeting instructions', approved?.instructions) : ''}${row('Original certificate or rating', originalRating && serviceLabel(originalRating))}${row('Original test date', b.originalTestDate)}${row('Portions remaining', b.portionsRemaining)}</p>`;
-  const fee = serviceFeeCents(data.examFee);
-  const travel = data.travelFeeCents ?? 0;
-  const fees = fee === undefined ? '' : `<p>${row(admin ? 'Processing fee' : 'Practical test fee', money(fee))}${travel ? row('Travel fee', money(travel)) + row('Total appointment fee', money(fee + travel)) : ''}</p>`;
+  const terms = mailTerms(data, Boolean(currentProposal));
+  const preference = b.originalRequest ?? requestPreference(b);
+  const detailsData = ['receipt', 'request-alert', 'decline'].includes(type) ? preference : terms;
+  const date = dateLabel(detailsData.selectedDate);
+  const originalRating = resolvePracticalRating(b.retestCertificationType, b.retestCertType, b.linkedOriginalService);
+  const service = serviceLabel(resolvePracticalRating(b.serviceType) ?? b.serviceType);
+  const preparation = applicantPreparationEmail({ serviceType: b.serviceType, retestCertificationType: originalRating }, type === 'reminder' || type === 'receipt');
+  const location = type === 'pending-update' ? terms.location || requestLocation({ ...b, requestedAppointmentMode: b.appointmentMode }) :
+    pending ? (internal && !admin && b.requestedLocationChoice === 'alternate' ? 'Alternate airport requested; see appointment record.' : preference.location) : terms.location;
+  const details = `<p>${row('Service', service)}${row(type === 'pending-update' ? 'Date Under Consideration' : pending ? 'Requested Date' : 'Appointment Date', date)}${row(type === 'pending-update' ? 'Time Under Consideration' : pending ? 'Requested Time' : 'Appointment Time', timeLabel(detailsData.selectedDate, detailsData.selectedTime))}${row(type === 'pending-update' ? 'Location or Format Under Consideration' : pending ? 'Requested Location or Format' : currentProposal ? 'Proposed Location' : 'Confirmed Location or Format', location)}${!pending && !internal && location && type !== 'cancellation' ? row('Meeting Instructions', terms.instructions) : ''}${!internal && !['reminder', 'cancellation'].includes(type) ? row('Original Certificate or Rating', originalRating && serviceLabel(originalRating)) + row('Original Practical Test Date', dateLabel(b.originalTestDate)) : ''}</p>`;
+  const confirmed = type === 'confirmation' || type === 'reschedule';
+  const travel = terms.travelFee ?? 0;
+  const gon = data.approvedLocation?.kind === 'GON' && !travel;
+  const noFeeDue = confirmed && terms.serviceFee === 0 && terms.travelFee === 0;
+  const feeRows = noFeeDue ? '<strong>No fee due</strong>' : terms.serviceFee === undefined ? '' :
+    row(feeLabel, money(terms.serviceFee)) + (currentProposal || travel ?
+      row('Travel Fee', money(travel)) + row('Total Appointment Fee', money(terms.serviceFee + travel)) : '');
+  const fees = (feeRows ? `<p>${feeRows}</p>` : '') + (confirmed && gon ? '<p>No additional travel fee applies.</p>' : '');
+  const showPayment = !admin && terms.serviceFee !== undefined && terms.serviceFee + travel > 0;
+  const listedFee = getService(b.serviceType)?.fee;
+  const requestedAlternate = b.requestedLocationChoice === 'alternate' && typeof preference.location === 'string' &&
+    Boolean(preference.location.trim()) && !/^(?:k?wst|westerly state airport(?:\s*\((?:k?wst)\))?)$/i.test(preference.location.trim());
+  const followUp = /^(?:retest-|continuation$)/.test(b.serviceType);
   const calendar = applicantCalendarUrl(b);
   const calendarLink = calendar ? `<p>${link('Add to Google Calendar', calendar)}</p>` : '';
-  const greeting = `<p>Dear ${escapeHtml(b.name)},</p>`;
-  const wait = '<p>This is not a confirmed appointment. Please wait for Ryan’s written confirmation before making travel or other arrangements.</p>';
-  const exceptionNotice = !admin && b.requestedLocationChoice === 'alternate' ? `<p>${ALTERNATE_NOTICE}</p>` : '';
+  const greeting = `<p>${applicantGreeting(b.name)}</p>`;
+  const wait = '<p><strong>Your appointment is not confirmed until you receive written confirmation.</strong></p>';
+  const explanation = b.applicantCloseExplanation ? `<p>${plainLines(b.applicantCloseExplanation)}</p>` : '';
+  const recordLink = `<p>${link('Open Appointment Record', adminUrl(b.bookingId))}</p>`;
+  const priorRequest = b.originalRequest ?? options.previous;
   let heading: string;
   let body: string;
   switch (type) {
     case 'request-alert':
       heading = 'New Appointment Request';
-      body = `<p>A new request is pending review.</p>${details}<p>${row('Name', b.name)}${row('Email', b.email)}${row('Phone', b.phone)}${row('Aircraft', b.aircraftMakeModel)}${row('Notes', b.notes)}${row('Alternate location information', b.requestedLocationNotes)}</p><p>${link('Go to Admin Dashboard', 'https://dperyan.com/admin')}</p>`;
+      body = `<p>Review this pending request and confirm or propose changes as appropriate. Any applicant notes or alternate location details are in the authenticated record.</p>${details}<p>${row('Name', b.name)}${row('Email', b.email)}${row('Phone', b.phone)}</p>${recordLink}`;
       break;
     case 'receipt':
       heading = 'Appointment Request Received';
-      body = `${greeting}<p>Thank you. Ryan received your request and will review the requested date, time, location, and format.</p>${wait}${details}${fees}${!admin ? `<p>${TRAVEL_POLICY}</p>` : ''}${exceptionNotice}${preparation}<p>${options.notice ? plainLines(options.notice) : 'If you do not receive confirmation within 24 hours, contact Ryan to follow up.'}</p>${contact}`;
+      body = `${greeting}<p>Thank you for submitting your appointment request. I will review your requested appointment details and follow up with confirmation or any necessary changes.</p>${wait}${details}${listedFee === undefined ? '' : `<p>${row(`Listed ${feeLabel}`, money(listedFee * 100))}</p>`}${followUp ? '<p>I’ll confirm the applicable time and fee after reviewing your retest or continuation.</p>' : ''}${!admin ? `<p>${requestedAlternate ? practicalLocationNotice : `Practical tests are conducted at ${WST_NAME}.`}</p>` : ''}${preparation}<p>${options.notice ? plainLines(options.notice) : FOLLOW_UP_EMAIL}</p>`;
       break;
     case 'proposal':
     case 'revised-proposal':
       heading = type === 'proposal' ? 'Appointment Proposal' : 'Revised Appointment Proposal';
-      body = `${greeting}<p>Ryan has proposed the following appointment terms. ${b.status === 'confirmed' ? 'This proposal does not change your existing confirmed appointment.' : 'The appointment remains pending.'} Your acceptance and Ryan’s final confirmation are both required.</p>${details}${fees}${currentProposal?.remarks ? `<p>${row('Remarks', currentProposal.remarks)}</p>` : ''}${currentProposal && `<p>${row('Proposal expires', easternTimestamp(currentProposal.expiresAt))}</p>`}<p>${link('Review Appointment Proposal', options.reviewUrl ?? '')}</p><p>Opening the link does not accept the proposal. Choose Accept or Decline on the review page. No payment is collected.</p>${contact}`;
+      body = `${greeting}<p>I’m proposing the appointment terms below. Accepting the proposal does not confirm an appointment. ${b.status === 'confirmed' ? 'Your existing confirmed appointment stays in place unless I confirm a change in writing.' : 'I’ll review your response and confirm separately in writing if we can proceed.'}</p>${type === 'revised-proposal' ? `<p>The previous proposal link is no longer valid. Please use the new link below.</p>${changes(options.previous, terms, feeLabel)}` : ''}${details}${fees}${currentProposal?.remarks ? `<p>${row('Remarks', currentProposal.remarks)}</p>` : ''}${currentProposal ? `<p>${row('Proposal Deadline', easternTimestamp(currentProposal.expiresAt))}</p>` : ''}<p>${link('Review Appointment Proposal', options.reviewUrl ?? '')}</p><p>Choose Accept or Decline on the review page. No payment is collected through the proposal page. This proposal link is intended for you. Please do not forward it.</p>`;
       break;
     case 'proposal-accepted':
     case 'proposal-declined':
       heading = type === 'proposal-accepted' ? 'Appointment Proposal Accepted' : 'Appointment Proposal Declined';
-      body = `<p>${escapeHtml(b.name)} responded to proposal version ${currentProposal?.version}. No appointment status changed.</p>${details}${fees}<p>${link('Review Appointment in Admin Dashboard', 'https://dperyan.com/admin')}</p>`;
+      body = `<p>${escapeHtml(b.name)} ${type === 'proposal-accepted' ? 'accepted' : 'declined'} the proposal. No appointment status changed.</p><p>${type === 'proposal-accepted' ? 'Review current availability and apply the accepted terms in the appointment record if you can proceed. Send written confirmation or an update as appropriate.' : 'Review the response and decide whether to offer different terms or close the pending request. Any existing confirmed appointment stays in place.'}</p>${details}${fees}${recordLink}`;
       break;
     case 'confirmation':
     case 'reschedule':
       heading = type === 'confirmation' ? 'Appointment Confirmed' : 'Appointment Updated';
-      body = `${greeting}<p>${type === 'confirmation' ? 'Ryan has confirmed your appointment.' : 'Ryan has updated your confirmed appointment. Use the details below and replace or update any personal calendar entry for the previous appointment.'}</p>${details}${fees}${b.appointmentMode === 'remote' ? `<p>${type === 'confirmation' ? ZOOM_CONFIRMATION : 'Ryan will verify the Zoom joining details for the updated appointment and send any changes separately.'}</p>` : ''}${preparation}${calendarLink}${policies}${contact}`;
+      body = `${greeting}<p>${type === 'confirmation' ? 'I’ve confirmed your appointment. I look forward to meeting with you.' : 'I’ve updated your confirmed appointment. Please replace or update your previous personal calendar entry.'}</p>${type === 'reschedule' ? changes(options.previous, terms, feeLabel) : ''}${details}${fees}${showPayment ? `<p>${PRACTICAL_TEST_PAYMENT}</p>` : ''}${b.appointmentMode === 'remote' ? `<p>${type === 'confirmation' ? 'We’ll meet remotely via Zoom. I’ll send the meeting link and any joining instructions separately before your appointment.' : 'I’ll verify the Zoom joining details and send any changes separately before your appointment.'} The calendar link does not include Zoom joining credentials.</p>` : ''}${preparation}${calendarLink}${policies}`;
       break;
     case 'pending-update':
       heading = 'Pending Appointment Request Updated';
-      body = `${greeting}<p>Ryan updated the details under review.</p>${wait}${details}${exceptionNotice}${contact}`;
+      body = `${greeting}<p>I’m reviewing revised details for your request.</p>${wait}${priorRequest ? `<h2 style="font-size:18px">${b.originalRequest ? 'Original Applicant Preferences' : 'Previously Under Consideration'}</h2><p>${row('Date and Time', timeAndDate(priorRequest.selectedDate, priorRequest.selectedTime))}${row('Location or Format', priorRequest.location)}</p>` : ''}<h2 style="font-size:18px">Revised Details Under Consideration</h2>${details}`;
       break;
     case 'decline':
       heading = 'Appointment Request Declined';
-      body = `${greeting}<p>Ryan is unable to accommodate this request. The appointment was not confirmed.</p>${details}<p>${admin ? 'Please reach out if you would like to discuss another date.' : 'Please reach out if you would like to discuss another date at Westerly.'}</p>${contact}`;
+      body = `${greeting}<p>Thank you for your request. I’m unable to accommodate it, and the appointment was not confirmed.</p>${explanation}${details}<p>Please ${link('check published availability at DPERyan.com', 'https://dperyan.com/schedule')} if you’d like to request another date. ${admin ? 'Feel free to contact me with questions about your service or application.' : 'If you have questions about planning your practical test at Westerly, feel free to contact me.'}</p>`;
       break;
     case 'cancellation':
       heading = 'Appointment Cancelled';
-      body = `${greeting}<p>Ryan has cancelled the confirmed appointment below. Please remove any personal calendar entry you created. Contact Ryan if you would like to reschedule.</p>${details}${policies}${contact}`;
+      body = `${greeting}<p>I’ve cancelled the confirmed appointment below. Please remove any personal calendar entry you created. If you’d like to reschedule, please get in touch.</p>${explanation}${details}${policies}`;
       break;
     case 'reminder':
       heading = 'Appointment Reminder';
-      body = `${greeting}<p>This is a reminder of your upcoming confirmed appointment.</p>${details}${b.appointmentMode === 'remote' ? '<p>Use the Zoom details sent separately. Contact Ryan if you have not received them.</p>' : ''}${!admin ? '<p>Review weather and aircraft suitability before departure, and contact Ryan if conditions may prevent a safe practical test.</p>' : ''}${preparation}${contact}`;
+      body = `${greeting}<p>A quick reminder about your upcoming appointment.</p>${details}${b.appointmentMode === 'remote' ? '<p>Use the joining link and instructions in your separate Zoom email. Please contact me if you haven’t received them.</p>' : ''}${!admin ? '<p>Please review the weather and aircraft suitability before departure. Let me know if conditions may prevent a safe practical test.</p>' : ''}${preparation}`;
       break;
     case 'zoom':
       heading = 'Zoom Meeting Details';
-      body = `${greeting}<p>Use the link below to join your confirmed administrative appointment.</p>${details}<p>${link('Join Zoom Meeting', b.zoomLink)}</p>${b.zoomInstructions ? `<p>${row('Zoom instructions', b.zoomInstructions)}</p>` : ''}${preparation}${contact}`;
+      body = `${greeting}<p>Please use the link below to join your confirmed administrative appointment.</p>${details}<p>${link('Join Zoom Meeting', b.zoomLink)}</p>${b.zoomInstructions ? `<p>${row('Zoom Instructions', b.zoomInstructions)}</p>` : ''}${preparation}`;
       break;
   }
   return {
@@ -97,8 +155,8 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
     to: [internal ? RYAN : b.email],
     ...(!internal && !['reminder', 'proposal', 'revised-proposal', 'zoom'].includes(type) ? { cc: [RYAN] } : {}),
     reply_to: internal ? mailbox(b.email) : RYAN,
-    subject: cleanSubject(`${heading}${internal ? ` — ${b.name}` : ['confirmation', 'reschedule', 'reminder', 'cancellation'].includes(type) ? ` - ${date}` : ''}`),
-    html: wrap(heading, body),
+    subject: cleanSubject([heading, internal && typeof b.name === 'string' ? b.name.trim() : '', service, date].filter(Boolean).join(' — ')),
+    html: wrap(heading, body + (internal ? '' : signature)),
   };
 }
 
@@ -121,23 +179,31 @@ export async function sendEnvelope(mail: Envelope, idempotencyKey?: string) {
       body: JSON.stringify(mail),
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) return {
-      ok: false as const, reason: `Email provider rejected the request (HTTP ${response.status}).`,
-      domainRejected: response.status === 403 && /domain|verif/i.test(String(result.message ?? '')),
-      uncertain: response.status >= 500,
-    };
-    return { ok: true as const, id: typeof result.id === 'string' ? result.id : undefined };
+    if (!response.ok) {
+      const uncertain = response.status >= 500 || response.status === 408 || response.status === 409;
+      return {
+        ok: false as const,
+        reason: uncertain ? `Email outcome could not be verified (HTTP ${response.status}). Check provider activity before resending.` :
+          `Email provider rejected the request (HTTP ${response.status}).`,
+        domainRejected: response.status === 403 && /domain|verif/i.test(String(result?.message ?? '')),
+        uncertain,
+      };
+    }
+    if (typeof result?.id !== 'string' || !result.id.trim()) {
+      return { ok: false as const, reason: 'The provider did not return a message ID. Check provider activity before resending.', uncertain: true };
+    }
+    return { ok: true as const, id: result.id };
   } catch {
     return { ok: false as const, reason: 'No response from the email provider. Check the provider activity before resending.', uncertain: true };
   }
 }
 
-export function fallbackEnvelope(mail: Envelope, type: MessageType): Envelope | undefined {
+export function fallbackEnvelope(mail: Envelope, type: MessageType, bookingId: string): Envelope | undefined {
   if (type === 'request-alert') return { ...mail, from: 'DPE Booking System <noreply@resend.dev>' };
   if (['proposal', 'revised-proposal', 'zoom', 'proposal-accepted', 'proposal-declined'].includes(type)) return undefined;
   return {
     from: 'Ryan Gauthier DPE <noreply@resend.dev>', to: [RYAN], reply_to: mailbox(mail.to[0]),
-    subject: `[COPY FOR YOUR RECORDS] ${mail.subject}`,
-    html: `<p>The applicant notification was not accepted by the email provider. Intended recipient: ${escapeHtml(mail.to[0])}. Contact the applicant directly if needed.</p>${mail.html}`,
+    subject: `Applicant Notification Failed — ${mail.subject}`.slice(0, 220),
+    html: wrap('Applicant Notification Failed', `<p>The provider rejected the applicant email. This notice went only to Ryan; it does not include the original message.</p><p>${row('Intended Recipient', mail.to[0])}</p><p>${link('Review Communication in the Appointment Record', `${adminUrl(bookingId)}&section=communications`)}</p>`),
   };
 }

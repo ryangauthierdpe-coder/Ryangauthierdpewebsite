@@ -86,7 +86,7 @@ function ProposalLookup({ hash }: { hash: string }) {
             ].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-line break-words">{value}</dd></div>)}
           </dl>
           {offer.status === 'awaiting' ? <>
-            <p className="border-t border-stone-200 pt-4">No payment is collected here. Ryan will review availability after your response.</p>
+            <p className="border-t border-stone-200 pt-4">No payment is collected through the proposal page. This proposal link is intended for you. Please do not forward it.</p>
             <div className="flex flex-wrap gap-3">
               <button className={primaryLink} type="button" disabled={working} aria-pressed={choice === 'accept'} onClick={() => setChoice('accept')}>Accept Proposal</button>
               <button className={secondaryLink} type="button" disabled={working} aria-pressed={choice === 'decline'} onClick={() => setChoice('decline')}>Decline Proposal</button>
@@ -97,7 +97,7 @@ function ProposalLookup({ hash }: { hash: string }) {
             </div>}
           </> : <div className="rounded-lg bg-emerald-50 p-4 text-emerald-950">
             <h3 tabIndex={-1} ref={responseHeading} className="font-semibold focus-visible:outline-2">Proposal {offer.status === 'accepted' ? 'Accepted' : 'Declined'}</h3>
-            <p>Your response was recorded. No appointment status changed.</p>
+            <p>{offer.status === 'accepted' ? 'Your acceptance was recorded. Ryan will recheck availability and send written confirmation or an update if he can proceed.' : 'Your decline was recorded. You can contact Ryan if you’d like to discuss other options.'} Any existing confirmed appointment remains unchanged.</p>
           </div>}
         </>}
         <p><a className={textLink} href={examinerEmail()}>Contact Ryan About This Appointment</a></p>

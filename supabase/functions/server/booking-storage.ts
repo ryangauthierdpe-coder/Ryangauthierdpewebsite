@@ -7,11 +7,11 @@ export function bookingStorage() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-export async function bookingPage(deleted: boolean, after = '', availability?: { from: string; to: string }) {
+export async function bookingPage(deleted: boolean, after = '', availability?: { from: string; to: string; status?: 'pending' | 'confirmed' }) {
   const prefix = deleted ? 'deleted_booking_' : 'booking_';
   let query = bookingStorage().from('kv_store_e4d9f7d7').select('key,value').like('key', `${prefix.replaceAll('_', '\\_')}%`);
   if (after) query = query.gt('key', after);
-  if (availability) query = query.eq('value->>status', 'confirmed').gte('value->>selectedDate', availability.from).lte('value->>selectedDate', availability.to);
+  if (availability) query = query.eq('value->>status', availability.status ?? 'confirmed').gte('value->>selectedDate', availability.from).lte('value->>selectedDate', availability.to);
   const { data, error } = await query.order('key').limit(200);
   if (error || !data) throw new Error('Could not load bookings.');
   return { values: data.map(row => ({
