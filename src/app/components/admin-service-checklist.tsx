@@ -6,6 +6,7 @@ import { appointmentOptions, getService } from '../supabase/functions/server/sch
 import { ADMIN_OFFICE } from '../appointment-policy';
 import { adminChecklists, foreignBilateralChecklists, type AdminChecklist } from './admin-checklist-content';
 import { IACRA, USAS_PORTAL } from '../official-references';
+import { checklistReviews, formatReferenceDate } from '../reference-review';
 import { primaryLink, secondaryLink, textLink } from './site-ui';
 
 function EmphasizedText({ text }: { text: string }) {
@@ -49,6 +50,7 @@ export function AdminServiceChecklist({ checklist, fee, serviceId, shared }: { c
   const printFrame = useRef<HTMLIFrameElement | null>(null);
   const [printError, setPrintError] = useState(false);
   const regulation = checklist.regulation;
+  const review = checklistReviews[checklist.reviewKey ?? serviceId]?.requirementsReview;
   const regulationLink = (reference: { href: string; label: string }) =>
     <a className="underline underline-offset-4" href={reference.href}>{reference.label}</a>;
 
@@ -133,6 +135,7 @@ export function AdminServiceChecklist({ checklist, fee, serviceId, shared }: { c
       {checklist.closing?.map((part, index) => <ChecklistPart key={index} part={part} />)}
       <div className="border-t border-stone-200 pt-3">
         <h4 className="text-base font-semibold text-slate-950">FAA References</h4>
+        {review && <p className="mt-1">Requirements last verified: <time dateTime={review.verifiedOn}>{formatReferenceDate(review.verifiedOn)}</time></p>}
         <ul className="flex flex-wrap gap-x-4">{checklist.references.map(reference => <li key={reference.href}><a className={textLink} href={reference.href}>{reference.label}</a></li>)}</ul>
       </div>
     </div>

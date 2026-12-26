@@ -1,4 +1,4 @@
-import { CFR_SECTION, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, PART_61 } from '../official-references';
+import { CFR_APPENDIX, CFR_SECTION, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, ENDORSEMENTS_EDITION, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, PART_61, publicationTuple } from '../official-references';
 import { BOOKING_POLICIES } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
 import { digestTopic } from '../applicant-links';
@@ -21,19 +21,17 @@ const group = (title: string | undefined, ...blocks: Block[]): Group => ({ title
 const when = (only: Pathway, title: string | undefined, ...blocks: Block[]): Group => ({ title, only: [only], blocks });
 const details = (title: string, ...blocks: Block[]): Block => ({ kind: 'supplement', title, blocks });
 const rule = (n: string): Reference => [`§ ${n}`, CFR_SECTION(n)];
-const appendix = (letter: 'D' | 'I'): Reference => [`Part 141 Appendix ${letter}`, `https://www.ecfr.gov/current/title-14/chapter-I/subchapter-H/part-141/appendix-Appendix%20${letter}%20to%20Part%20141`];
+const appendix = (letter: 'D' | 'I'): Reference => [`Part 141 Appendix ${letter}`, CFR_APPENDIX('141', 'H', letter)];
 const contact: Reference = ['Contact Ryan', commercialContact];
 const policy: Reference = ['Published payment and appointment policies', BOOKING_POLICIES];
 const arrival: Reference = ['Practical test meeting location and arrival instructions', '/preparation#meeting-location'];
 const acs: Reference = [commercialAcsLabel, COMMERCIAL_ACS];
 const ac: Reference = ['Current FAA AC 61-65', ENDORSEMENTS_AC];
-const acPdf: Reference = ['AC 61-65K, Appendix A (PDF)', endorsementPdf];
+const acPdf: Reference = [`${ENDORSEMENTS_EDITION}, Appendix A (PDF)`, endorsementPdf];
 const instrumentInterpretations: Reference[] = [
-  ['FAA Hartzell interpretation — December 17, 2010', 'https://www.faa.gov/media/14131'],
-  ['FAA Oord interpretation — August 2, 2018', 'https://www.faa.gov/media/11141'],
-  ['FAA Jablecki interpretation — June 30, 2016', 'https://www.faa.gov/media/11531'],
+  publicationTuple('hartzell-2010'), publicationTuple('oord-2018'), publicationTuple('jablecki-2016'),
 ];
-const grannis: Reference = ['FAA Grannis interpretation (PDF)', 'https://www.faa.gov/sites/faa.gov/files/faa_migrate/interps/2016/Grannis_2016_Legal_Interpretation.pdf'];
+const grannis: Reference = publicationTuple('grannis-2016');
 const creditWindow = 'To receive credit for previously passed areas, pass the remainder within 60 days after discontinuance, present the original notice or letter, complete any required additional training and endorsements, and present a properly completed and signed application (§ 61.43(f)).';
 
 export const commercialInstrumentCreditSummary = 'An instrument rating or logged instrument time alone does not establish § 61.129 compliance. Verify the required content, airplane-class time and instructor qualifications in the training records.';
@@ -225,7 +223,7 @@ export const commercialSections: GuideSection[] = [
     group('Aircraft-Specific and Conditional Endorsements', checks(
       ['Aircraft or operating endorsements (if applicable)', 'Verify only endorsements required for the aircraft and privileges exercised. Examples: A.76 for solo PIC without the appropriate category or class rating; A.72 complex, A.73 high-performance, A.74 qualifying pressurized aircraft and A.75 tailwheel. These are not universal test prerequisites.', undefined, [...aircraftEndorsementSamples, links(rule('61.31'))]],
     ),
-    text('AC 61-65K samples are guidance, not prescribed wording. One legally sufficient entry may cover multiple requirements; verify its actual content rather than asking for duplicate endorsements.'), links(acPdf, rule('61.39'), rule('61.63'), rule('61.123'))),
+    text(`${ENDORSEMENTS_EDITION} samples are guidance, not prescribed wording. One legally sufficient entry may cover multiple requirements; verify its actual content rather than asking for duplicate endorsements.`), links(acPdf, rule('61.39'), rule('61.63'), rule('61.123'))),
   ] },
   { id: 'airworthiness', short: 'Airworthiness', title: 'Aircraft Airworthiness & Maintenance', groups: [
     group('Aircraft documents and records', checks(

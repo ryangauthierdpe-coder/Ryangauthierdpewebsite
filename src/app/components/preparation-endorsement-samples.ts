@@ -1,7 +1,8 @@
 import type { Block } from './preparation-guide-model';
+import { publications } from '../official-references';
 
 // FAA AC 61-65K, Appendix A. Sample text reproduced as published.
-export const endorsementPdf = 'https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_61-65K.pdf';
+export const endorsementPdf = publications['ac-61-65'].pdf;
 
 const samples = {
   'A.1': ['Prerequisites for Practical Test', '§ 61.39(a)(6)(i) and (ii)',

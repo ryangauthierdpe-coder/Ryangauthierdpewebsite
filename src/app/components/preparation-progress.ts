@@ -1,3 +1,5 @@
+import { preparationContentRevision } from '../reference-review';
+
 export const certificates = {
   asel: 'Initial Private Pilot — ASEL',
   amel: 'Initial Private Pilot — AMEL',
@@ -32,7 +34,7 @@ export type Progress = {
   collapsed: Record<string, boolean>;
 };
 export const VERSION = 1;
-export const REVISION = '2026-12-24';
+export const REVISION = preparationContentRevision;
 export const emptyProgress = (): Progress => ({ certificate: 'asel', airplaneClass: 'asel', qualifyingRating: 'unsure', foreignLicense: false, foreignAddress: false, training: 'part61', appointment: 'initial', date: '', statuses: {}, fields: {}, rows: {}, collapsed: {} });
 export const storageKey = (rating: Rating) => `dperyan.preparation.${rating}.v${VERSION}`;
 export const portable = (rating: Rating, progress: Progress) => ({ format: 'dperyan-preparation', rating, version: VERSION, progress });

@@ -1,4 +1,4 @@
-import { CFR_SECTION, ENDORSEMENTS_AC, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PART_61 } from '../official-references';
+import { CFR_APPENDIX, CFR_SECTION, ENDORSEMENTS_AC, ENDORSEMENTS_EDITION, FAA_AIM, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PART_61, PART_91, publicationTuple } from '../official-references';
 import { BOOKING_POLICIES } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
 import { digestTopic } from '../applicant-links';
@@ -20,10 +20,10 @@ const group = (title: string | undefined, ...blocks: Block[]): Group => ({ title
 const when = (only: Pathway, title: string | undefined, ...blocks: Block[]): Group => ({ title, only: [only], blocks });
 const details = (title: string, ...blocks: Block[]): Block => ({ kind: 'supplement', title, blocks });
 const rule = (n: string): Reference => [`§ ${n}`, CFR_SECTION(n)];
-const appendix: Reference = ['Part 141 Appendix C', 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-H/part-141/appendix-Appendix%20C%20to%20Part%20141'];
+const appendix: Reference = ['Part 141 Appendix C', CFR_APPENDIX('141', 'H', 'C')];
 const contact: Reference = ['Contact Ryan', instrumentContact];
 const ac: Reference = ['Current AC 61-65 (FAA publication page)', ENDORSEMENTS_AC];
-const acSamples: Reference = ['AC 61-65K sample endorsements (PDF)', endorsementPdf];
+const acSamples: Reference = [`${ENDORSEMENTS_EDITION} sample endorsements (PDF)`, endorsementPdf];
 const policy: Reference = ['Published payment and appointment policies', BOOKING_POLICIES];
 const arrival: Reference = ['Practical test meeting location and arrival instructions', '/preparation#meeting-location'];
 const acs: Reference = [instrumentAcsLabel, INSTRUMENT_ACS];
@@ -135,7 +135,7 @@ export const instrumentSections: GuideSection[] = [
     )),
     group('Aircraft-Specific and Conditional Endorsements', checks(
       ['Other applicant or aircraft endorsements (if applicable)', 'Verify only endorsements required for the actual operation or privileges exercised. The § 61.31 aircraft samples A.72–A.76 are not universal instrument test prerequisites.', undefined, aircraftEndorsementSamples],
-    ), text('The AC 61-65K samples are guidance. One legally sufficient endorsement may cover more than one requirement.'), links(ac, acSamples, rule('61.35'), rule('61.39'), rule('61.65'))),
+    ), text(`The ${ENDORSEMENTS_EDITION} samples are guidance. One legally sufficient endorsement may cover more than one requirement.`), links(ac, acSamples, rule('61.35'), rule('61.39'), rule('61.65'))),
     when('ir-knowledge', undefined,
       text('A.42 is the historical authorization to take the instrument knowledge test when required. It does not need to be issued again for the practical test.'), sample('A.42')),
   ] },
@@ -211,11 +211,9 @@ export const instrumentSections: GuideSection[] = [
   { id: 'references', short: 'FAA & Digest resources', title: 'FAA References & Debrief Digest', groups: [
     group(undefined, text('Use the ACS and instructor feedback to assess readiness. This checklist is not a list of ACS tasks or a practice examination.'),
       links(acs, ac, acSamples,
-        ['FAA Instrument Flying Handbook', 'https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/FAA-H-8083-15B.pdf'],
-        ['FAA Instrument Procedures Handbook', 'https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/instrument_procedures_handbook'],
-        ['FAA Aviation Weather Handbook', 'https://www.faa.gov/regulationspolicies/handbooksmanuals/aviation/faa-h-8083-28b-aviation-weather-handbook'],
-        ['FAA Aeronautical Information Manual', 'https://www.faa.gov/air_traffic/publications/'],
-        ['14 CFR Part 61', PART_61], appendix, ['14 CFR Part 91', 'https://www.ecfr.gov/current/title-14/part-91'],
+        publicationTuple('ifh'), publicationTuple('iph'), publicationTuple('awh'),
+        ['FAA Aeronautical Information Manual', FAA_AIM],
+        ['14 CFR Part 61', PART_61], appendix, ['14 CFR Part 91', PART_91],
         ['Debrief Digest — Instrument Rating', '/debrief-digest?rating=instrument'])),
   ] },
 ];

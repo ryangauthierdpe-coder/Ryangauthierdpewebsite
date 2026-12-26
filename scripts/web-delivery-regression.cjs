@@ -12,6 +12,8 @@ function load(file) {
   return mod.exports;
 }
 const { publicPaths, getPublicPage, SITE_URL } = load('src/app/site-metadata.ts');
+const { publications } = load('src/app/official-references.ts');
+const { formatReferenceDate, libraryReview, guideReviews, checklistReviews } = load('src/app/reference-review.ts');
 const { publicPageview } = load('src/app/analytics-privacy.ts');
 const { createSpeedInsightsSession } = load('src/app/speed-insights-privacy.ts');
 const host = JSON.parse(fs.readFileSync('vercel.json'));
@@ -42,6 +44,11 @@ const routeContent = {
   '/preparation/commercial': 'Commercial Pilot — Airplane Preparation Guide',
   '/references': 'Frequently Used References', '/faq': 'Frequently Asked Questions', '/debrief-digest': 'Why It Matters',
 };
+const guideStandards = {
+  '/preparation/private-pilot': publications['private-pilot-acs'],
+  '/preparation/instrument': publications['instrument-airplane-acs'],
+  '/preparation/commercial': publications['commercial-pilot-acs'],
+};
 for (const route of publicPaths) {
   const html = fs.readFileSync(`${buildDir}${route === '/' ? '/index' : route}.html`, 'utf8');
   const page = getPublicPage(route);
@@ -63,6 +70,35 @@ for (const route of publicPaths) {
   const main = html.match(/<main\b[\s\S]*?<\/main>/)[0];
   assert.equal((main.match(/<h1\b/g) ?? []).length, 1, `${route} must have one H1`);
   assert.ok(normalize(main).includes(routeContent[route]), `${route} missing public content`);
+  if (guideStandards[route]) {
+    for (const standard of Object.values(guideStandards)) {
+      assert.equal(main.includes(`href="${standard.href}"`), standard === guideStandards[route],
+        `${route} should link to its matching airplane ACS only`);
+    }
+    assert.ok(main.includes(`href="${publications['ac-61-65'].pdf}"`), `${route} should link to the cited endorsement edition`);
+    const review = guideReviews[route.split('/').at(-1)];
+    assert.ok(main.toLowerCase().includes(`guide revision: <time datetime="${review.revisedOn}">${review.revisedOn}</time>`));
+    if (review.requirementsReview) assert.ok(main.includes(formatReferenceDate(review.requirementsReview.verifiedOn)));
+    else assert.doesNotMatch(main, /Requirements last verified:/);
+  }
+  if (route === '/') {
+    const verified = Object.values(checklistReviews).filter(review => review.requirementsReview);
+    if (!verified.length) assert.doesNotMatch(main, /Requirements last verified:/);
+    for (const review of verified) assert.ok(main.includes(formatReferenceDate(review.requirementsReview.verifiedOn)));
+  }
+  if (route === '/references') {
+    const reviewPosition = main.indexOf('Last Comprehensive Reference Review:');
+    assert.ok(reviewPosition >= 0 && reviewPosition < main.indexOf('Frequently Used References'));
+    const comprehensive = libraryReview.comprehensiveReview;
+    if (comprehensive) assert.ok(main.includes(formatReferenceDate(comprehensive.reviewedOn)));
+    else {
+      assert.match(main.replaceAll('<!-- -->', ''), /Last Comprehensive Reference Review:<\/strong>\s*Not yet recorded/);
+      assert.ok(main.includes(formatReferenceDate(libraryReview.latestAudit.reviewedOn)));
+      assert.ok(main.includes(libraryReview.latestAudit.scope));
+    }
+    const standard = publications['private-pilot-acs'];
+    assert.ok(main.includes(standard.code) && main.toLowerCase().includes(`<time datetime="${standard.effectiveDate}">`));
+  }
   if (['/', '/about', '/schedule', '/preparation'].includes(route)) {
     assert.match(main, /Westerly State Airport \(WST\)/);
     assert.doesNotMatch(main, /Other airports are accommodated|alternate testing locations/i);

@@ -1,8 +1,9 @@
 import { afh, aim, aircraftDocs, airport, avionicsDocs, commercialAcs, emergency, enroute, handbook, instrumentAcs, iph, landing, multiengine, navigation, privateAcs, rule, site, standards, supplement, type NewEntry, type Reference, type Source } from './digest-editorial';
 import { general, privateAndCommercial, type TopicDetails } from './digest-topics';
+import { CFR_PART, publicationLink, publications } from '../official-references';
 
 const instructorHandbook = (chapter: number, title: string): Reference => ({
-  label: `Aviation Instructor’s Handbook ch. ${chapter} · ${title}`,
+  label: `${publications['instructor-handbook'].title} ch. ${chapter} · ${title}`,
   href: `${handbook}/aviation_instructors_handbook/${String(chapter + 2).padStart(2, '0')}_aih_chapter_${chapter}.pdf`,
 });
 const behavior = instructorHandbook(2, 'Human Behavior');
@@ -10,14 +11,14 @@ const learning = instructorHandbook(3, 'The Learning Process');
 const assessment = instructorHandbook(6, 'Assessment');
 const instruction = instructorHandbook(9, 'Techniques of Flight Instruction');
 const teachingRisk = instructorHandbook(10, 'Teaching Practical Risk Management during Flight Instruction');
-const risk = { label: 'Risk Management Handbook (FAA-H-8083-2A)', href: `${site}/regulationspolicies/handbooksmanuals/risk-management-handbook-faa-h-8083-2a` };
-const ifh = { label: 'Instrument Flying Handbook (FAA-H-8083-15B)', href: `${handbook}/FAA-H-8083-15B.pdf` };
-const aviationWeather = { label: 'Aviation Weather Handbook (FAA-H-8083-28B)', href: `${site}/regulationspolicies/handbooksmanuals/aviation/faa-h-8083-28b-aviation-weather-handbook` };
-const currency = { label: 'AC 61-98E · Currency Requirements and Guidance for the Flight Review and Instrument Proficiency Check', href: `${site}/documentLibrary/media/Advisory_Circular/AC_61-98E.pdf` };
-const flightDeck = { label: 'FAA From the Flight Deck', href: `${site}/airports/runway_safety/videos` };
+const risk = publicationLink('risk-management-handbook');
+const ifh = publicationLink('ifh');
+const aviationWeather = publicationLink('awh');
+const currency = publicationLink('ac-61-98', undefined, true);
+const flightDeck = { label: 'FAA From the Flight Deck', href: `${site}/flight_deck` };
 const safety = { label: 'FAA General Aviation Safety Challenges', href: `${site}/flight_deck/ga-safety-challenges` };
 const basicMed = { label: 'FAA BasicMed', href: `${site}/licenses_certificates/airmen_certification/basic_med` };
-const part68 = { label: '14 CFR Part 68 · Requirements for Operating Certain Small Aircraft Without a Medical Certificate', href: 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-D/part-68' };
+const part68 = { label: '14 CFR Part 68', href: CFR_PART('68', 'D') };
 const departure = afh(6, 'Takeoffs and Departure Climbs');
 const maneuvers = afh(10, 'Performance Maneuvers');
 const airplaneAcs = [privateAcs, commercialAcs];

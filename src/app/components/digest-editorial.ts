@@ -1,28 +1,22 @@
-import { ACS_DIRECTORY, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, INOPERATIVE_EQUIPMENT_GUIDANCE, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PRIVATE_ACS, PRIVATE_ACS_TITLE } from '../official-references';
+import { ACS_DIRECTORY, afhChapterUrl, aimSectionUrl, CFR_APPENDIX, CFR_SECTION, CFR_TITLE_14, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_EDITION, FAA as site, FAA_AIM, HANDBOOK_PDF as handbook, INOPERATIVE_EQUIPMENT_AC, INOPERATIVE_EQUIPMENT_GUIDANCE, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, phakChapterUrl, PRIVATE_ACS, PRIVATE_ACS_TITLE, publicationCode, publicationLink, publications } from '../official-references';
 import { general, privateAndCommercial, type TopicDetails } from './digest-topics';
 
 type Reference = { label: string; href: string };
 type Source = { name: string; href?: string };
 export type Notes = { observation: string; why?: string; focus: string; focusPoints?: readonly string[]; focusDetails?: readonly string[]; references: readonly Reference[]; sources: readonly Source[]; background?: readonly Source[] };
 
-const site = 'https://www.faa.gov';
-const handbook = `${site}/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation`;
-const aim = (chapter: number, section: number): Reference => ({ label: `AIM ${chapter}-${section}`, href: `${site}/air_traffic/publications/atpubs/aim_html/chap${chapter}_section_${section}.html` });
-const phak = (chapter: number, slug: string, title: string): Reference => ({ label: `PHAK ch. ${chapter} · ${title}`, href: `${site}/regulationspolicies/handbooksmanuals/aviation/phak/chapter-${chapter}-${slug}` });
-const afh = (chapter: number, title: string): Reference => ({ label: `Airplane Flying Handbook ch. ${chapter} · ${title}`, href: `${handbook}/airplane_handbook/${String(chapter + 1).padStart(2, '0')}_afh_ch${chapter}.pdf` });
-const iph = { label: 'Instrument Procedures Handbook ch. 4 · Approaches', href: `${handbook}/instrument_procedures_handbook/FAA-H-8083-16B_Chapter_4.pdf` };
-const enroute = { label: 'Instrument Procedures Handbook ch. 3 · En Route', href: `${handbook}/instrument_procedures_handbook/FAA-H-8083-16B_Chapter_3.pdf` };
-const rule = (section: string): Reference => {
-  const part = Number(section.split('.')[0]);
-  const subchapter = part === 14 ? 'B' : part === 43 ? 'C' : part === 61 ? 'D' : 'F';
-  return { label: `14 CFR § ${section}`, href: `https://www.ecfr.gov/current/title-14/chapter-I/subchapter-${subchapter}/part-${part}/section-${section}` };
-};
+const aim = (chapter: number, section: number): Reference => ({ label: `AIM ${chapter}-${section}`, href: aimSectionUrl(chapter, section) });
+const phak = (chapter: number, slug: string, title: string): Reference => ({ label: `PHAK ch. ${chapter} · ${title}`, href: phakChapterUrl(`${chapter}-${slug}`) });
+const afh = (chapter: number, title: string): Reference => ({ label: `${publications.afh.title} ch. ${chapter} · ${title}`, href: afhChapterUrl(chapter) });
+const iph = { label: `${publications.iph.title} ch. 4 · Approaches`, href: `${handbook}/instrument_procedures_handbook/${publications.iph.code}_Chapter_4.pdf` };
+const enroute = { label: `${publications.iph.title} ch. 3 · En Route`, href: `${handbook}/instrument_procedures_handbook/${publications.iph.code}_Chapter_3.pdf` };
+const rule = (section: string): Reference => ({ label: `14 CFR § ${section}`, href: CFR_SECTION(section) });
 const regulation = (...sections: string[]) => sections.map(rule);
 const privateAcs = { label: PRIVATE_ACS_TITLE, href: PRIVATE_ACS };
 const commercialAcs = { label: COMMERCIAL_ACS_TITLE, href: COMMERCIAL_ACS };
 const instrumentAcs = { label: INSTRUMENT_ACS_TITLE, href: INSTRUMENT_ACS };
 const standards = { label: 'FAA ACS Directory', href: ACS_DIRECTORY };
-const endorsements = { label: 'Current AC 61-65 · Certification: Pilots and Flight and Ground Instructors', href: ENDORSEMENTS_AC };
+const endorsements = publicationLink('ac-61-65');
 const adm = phak(2, 'aeronautical-decision-making', 'Aeronautical Decision-Making');
 const systems = phak(7, 'aircraft-systems', 'Aircraft Systems');
 const instruments = phak(8, 'flight-instruments', 'Flight Instruments');
@@ -65,13 +59,13 @@ function notes(observation: string, focus: string, references: Reference[], ...s
 export const revisions: Record<string, Notes> = {
   'qualifying-general-endorsements': { ...notes(
     'An endorsement can look current yet apply to a different make and model.',
-    'Trace the solo history with your instructor: match each flight’s date and aircraft make and model to the training records and authorization in effect on that date. For a transition such as a Cessna 172 to a PA-28-180, check the applicable pre-solo knowledge and flight-training records. AC 61-65K distinguishes pre-solo knowledge (A.3), pre-solo flight training (A.4), pre-solo night training when applicable (A.5), and initial and subsequent solo authorizations (A.6 and A.7). The additional 90-day endorsement does not replace the applicable pre-solo endorsements. Check the current guidance and resolve unclear entries before relying on them for eligibility.',
+    `Trace the solo history with your instructor: match each flight’s date and aircraft make and model to the training records and authorization in effect on that date. For a transition such as a Cessna 172 to a PA-28-180, check the applicable pre-solo knowledge and flight-training records. ${ENDORSEMENTS_EDITION} distinguishes pre-solo knowledge (A.3), pre-solo flight training (A.4), pre-solo night training when applicable (A.5), and initial and subsequent solo authorizations (A.6 and A.7). The additional 90-day endorsement does not replace the applicable pre-solo endorsements. Check the current guidance and resolve unclear entries before relying on them for eligibility.`,
     [...regulation('61.39', '61.87'), endorsements]),
     why: 'That matters when the solo flights are being used to establish eligibility, not just when deciding whether today’s solo is authorized.' },
   'qualifying-general-night-takeoffs-and-landings': notes(
     'A lesson that begins in daylight and ends after dark can include more qualifying night landings than night takeoffs. A logbook total can hide that difference.',
     'For Private ASEL under § 61.109(a)(2)(ii), verify the ten night takeoffs and ten full-stop night landings, each landing involving a flight in the traffic pattern. Check the individual entries and the applicable definition of night; do not assume night currency and training use the same time window.',
-    [...regulation('61.109', '61.57'), { label: '14 CFR § 1.1 · Definitions', href: 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-A/part-1/section-1.1' }]),
+    [...regulation('61.109', '61.57'), { ...rule('1.1'), label: '14 CFR § 1.1 · Definitions' }]),
   'qualifying-general-supplemental-type-certificate-stc': notes(
     'An installed modification can change operating limitations, performance or loading. Missing supplements or placards, a loose supplement of uncertain applicability, or weight-and-balance figures that predate the installation make it hard to establish what applies to the actual airplane.',
     'Identify relevant STCs in the records, then locate the applicable approved supplement, required placards and current equipment and weight-and-balance records. Show what the modification changes and confirm how the aircraft’s approved documents require that information to be carried or incorporated.',
@@ -93,7 +87,7 @@ export const revisions: Record<string, Notes> = {
       'Determining whether the inoperative equipment constitutes a hazard to the proposed operation.',
     ],
     focusDetails: [
-      'Pay particular attention to AC 91-67A, Paragraph 4.2.2. This FAA advisory guidance distinguishes deactivation from preventive maintenance and addresses appropriately authorized personnel and maintenance documentation. The advisory circular explains the requirements; the regulations govern.',
+      `Pay particular attention to ${publicationCode(INOPERATIVE_EQUIPMENT_AC)}, Paragraph 4.2.2. This FAA advisory guidance distinguishes deactivation from preventive maintenance and addresses appropriately authorized personnel and maintenance documentation. The advisory circular explains the requirements; the regulations govern.`,
       'Do not assume that possession of a pilot certificate alone authorizes an individual to deactivate an aircraft system for continued operation with inoperative equipment.',
       'Distinguish preflight airworthiness determinations from emergency or abnormal procedures conducted in accordance with the aircraft’s approved procedures during flight.',
     ],
@@ -102,9 +96,9 @@ export const revisions: Record<string, Notes> = {
       { ...rule('43.3'), label: '14 CFR § 43.3 — Persons authorized to perform maintenance, preventive maintenance, rebuilding, and alterations' },
       { ...rule('43.7'), label: '14 CFR § 43.7 — Persons authorized to approve aircraft, airframes, aircraft engines, propellers, appliances, or component parts for return to service' },
       { ...rule('43.9'), label: '14 CFR § 43.9 — Content, form, and disposition of maintenance, preventive maintenance, rebuilding, and alteration records' },
-      { label: '14 CFR Part 43, Appendix A', href: 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-C/part-43/appendix-Appendix%20A%20to%20Part%2043' },
+      { label: '14 CFR Part 43, Appendix A', href: CFR_APPENDIX('43', 'C', 'A') },
       { ...rule('91.405'), label: '14 CFR § 91.405 — Maintenance required' },
-      { label: 'AC 91-67A, Paragraphs 4.2.2 and 4.2.3 (FAA Advisory Guidance)', href: INOPERATIVE_EQUIPMENT_GUIDANCE[1] },
+      { label: `${publicationCode(INOPERATIVE_EQUIPMENT_AC)}, Paragraphs 4.2.2 and 4.2.3 (FAA Advisory Guidance)`, href: INOPERATIVE_EQUIPMENT_GUIDANCE[1] },
     ],
     sources: [],
   },
@@ -219,7 +213,7 @@ export const revisions: Record<string, Notes> = {
   'oral-and-ground-private-pilot-effective-use-of-reference-materials': notes(
     'A useful reference is one you can find and interpret in context. Searching for a memorized phrase may not answer a slightly different question.',
     'Say when you are uncertain instead of guessing. Practice using both the FAR/AIM table of contents and index to narrow the question. Check the current eCFR or FAA publication, rather than treating a summary, forum post, or outdated copy as authoritative. Distinguish regulatory text from advisory guidance, confirm the revision and applicability to the aircraft and operation, then explain how the source changes your decision. Finding a paragraph is only the first step.',
-    [standards, { label: 'Current 14 CFR', href: 'https://www.ecfr.gov/current/title-14' }, { label: 'Current AIM', href: `${site}/air_traffic/publications/` }]),
+    [standards, { label: 'Current 14 CFR', href: CFR_TITLE_14 }, { label: 'Current AIM', href: FAA_AIM }]),
   'oral-and-ground-private-pilot-weather-theory': notes(
     'Recognizing high and low pressure symbols does not by itself explain what the pilot can expect along a route. Circulation, rising or sinking air, and moisture help explain changing conditions.',
     'Use a surface chart and sample forecasts to explain circulation and vertical air motion around a high and a low. Relate them to cloud, visibility and precipitation possibilities, then compare your reasoning with observations rather than treating pressure alone as a forecast.',

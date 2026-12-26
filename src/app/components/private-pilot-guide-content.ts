@@ -1,7 +1,7 @@
-import { CFR_SECTION, FAA_AIM, FAA_HANDBOOKS, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, PRIVATE_ACS, PRIVATE_ACS_TITLE, USAS_FAQ } from '../official-references';
+import { CFR_SECTION, ENDORSEMENTS_EDITION, FAA_AIM, FAA_HANDBOOKS, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, PART_61, PART_91, PRIVATE_ACS, PRIVATE_ACS_TITLE, publicationTuple, USAS_FAQ } from '../official-references';
 import { EXAMINER_LOADING_DETAILS, FOREIGN_CHECKLIST, FOREIGN_DOCUMENTS, INITIAL_PRIVATE_DURATION, PREPARATION_INTAKE, PREPARATION_SCOPE, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND_DURATION, TRAINING_LOG_GUIDANCE, USAS_GUIDANCE, USAS_PORTAL } from './preparation-shared';
 import type { Aircraft, Block, ExperienceRow, Group, GuideSection, Item, MaintenanceRow, Pathway, Reference } from './preparation-guide-model';
-import { aircraftEndorsementSamples, endorsementPdf, endorsementSample as sample } from './preparation-endorsement-samples';
+import { aircraftEndorsementSamples, endorsementSample as sample } from './preparation-endorsement-samples';
 import { digestTopic } from '../applicant-links';
 
 export type { GuideSection } from './preparation-guide-model';
@@ -18,12 +18,12 @@ const refs = (...links: Reference[]): Block => ({ kind: 'links', links });
 const cfr = (section: string, label = `§ ${section}`): Reference => [label, CFR_SECTION(section)];
 const rules = (...sections: string[]): Reference[] => sections.map(section => cfr(section));
 const acs: Reference = [PRIVATE_ACS_TITLE, PRIVATE_ACS];
-const ac: Reference = ['FAA AC 61-65K — Certification: Pilots and Flight and Ground Instructors', endorsementPdf];
+const ac: Reference = publicationTuple('ac-61-65', undefined, true);
 const iacra: Reference = ['IACRA', IACRA];
 const usas: Reference = ['U.S. Agent for Service FAQ', USAS_FAQ];
 const aim: Reference = ['FAA Aeronautical Information Manual (AIM)', FAA_AIM];
 const handbooks: Reference = ['FAA Aviation Handbooks and Manuals', FAA_HANDBOOKS];
-const weather: Reference = ['FAA Aviation Weather Handbook', 'https://www.faa.gov/regulationspolicies/handbooksmanuals/aviation/faa-h-8083-28-aviation-weather-handbook'];
+const weather: Reference = publicationTuple('awh');
 const digest: Reference = ['Debrief Digest', '/debrief-digest'];
 
 export const privatePilotTitle = 'Private Pilot — Airplane Preparation Guide';
@@ -146,7 +146,7 @@ export const guideSections: GuideSection[] = [
     ), text('Use the ratings question in the dashboard to check the § 61.63(b)(4) knowledge test exception. If you are unsure, verify applicability with your instructor. Review the applicable ACS Additional Rating Task Table with your instructor.'), callout('An additional category rating does not qualify for the experience relief available to a class add-on under § 61.63(c).'), refs(...rules('61.63', '61.71', '61.107', '61.109'), acs)),
   ] },
   { id: 'endorsements', title: 'Required Endorsements', short: 'Endorsements', groups: [
-    group(undefined, text('Review AC 61-65K, Appendix A, with your instructor. Endorsements must be properly dated and signed and include the applicable instructor certificate details and recent experience end date or certificate expiration date. The samples are guidance, not endorsements issued by this checklist. One legally sufficient entry can cover multiple requirements; verify that it addresses each applicable provision.'), refs(ac)),
+    group(undefined, text(`Review ${ENDORSEMENTS_EDITION}, Appendix A, with your instructor. Endorsements must be properly dated and signed and include the applicable instructor certificate details and recent experience end date or certificate expiration date. The samples are guidance, not endorsements issued by this checklist. One legally sufficient entry can cover multiple requirements; verify that it addresses each applicable provision.`), refs(ac)),
     group('Practical Test Eligibility Endorsements — As applicable', endorsements(
       ['A.36 — Aeronautical knowledge test', '§§ 61.35(a)(1), 61.103(d) and 61.105. Review the historical authorization if required; it does not need to be reissued just because the practical test is next.', undefined, [sample('A.36')]],
       ['A.1 — Practical test prerequisites', '§ 61.39(a)(6)(i) and (ii). Verify the required preparation training was received and logged within the two calendar months preceding the month of application, and the applicant was found prepared. When § 61.109(a)(4) or (b)(4) applies, separately verify three hours of practical test preparation training in the applicable airplane class within the preceding two calendar months from the month of the test. Verify both windows after rescheduling.', undefined, [sample('A.1')]],
@@ -268,9 +268,9 @@ export const guideSections: GuideSection[] = [
     group(undefined, text('Resolve any unchecked items or outstanding questions with your recommending instructor or Ryan before test day. You do not need to submit the checklist.')),
   ] },
   { id: 'references', title: 'Official FAA References', short: 'Official references', groups: [
-    group(undefined, refs(acs, ac, ['14 CFR Part 61', 'https://www.ecfr.gov/current/title-14/part-61'],
+    group(undefined, refs(acs, ac, ['14 CFR Part 61', PART_61],
       cfr('61.109', '14 CFR § 61.109 — Aeronautical Experience'),
       cfr('61.63', '14 CFR § 61.63 — Additional Aircraft Ratings'),
-      ['14 CFR Part 91', 'https://www.ecfr.gov/current/title-14/part-91'], aim, handbooks, weather, iacra, usas)),
+      ['14 CFR Part 91', PART_91], aim, handbooks, weather, iacra, usas)),
   ] },
 ];

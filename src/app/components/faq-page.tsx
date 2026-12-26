@@ -1,7 +1,7 @@
 import { PageHeading, primaryLink, readingWidth, textLink } from './site-ui';
 import { isValidElement, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ENDORSEMENTS_AC } from '../official-references';
+import { ENDORSEMENTS_AC, ENDORSEMENTS_EDITION, publications } from '../official-references';
 import { RETEST_POLICY } from '../retest-policy';
 import { APPOINTMENT_LABELS, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, PRACTICAL_TEST_PAYMENT, WAIT_FOR_CONFIRMATION, WEATHER_RESCHEDULING } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
@@ -88,7 +88,7 @@ function EndorsementsReference() {
         {
           name: "Knowledge Test",
           items: [
-            { endorsement: "Home Study Review", code: "A.86", regulation: "§61.35(a)(1)", notes: "See AC 61-65K Section 10" },
+            { endorsement: "Home Study Review", code: "A.86", regulation: "§61.35(a)(1)", notes: `See ${ENDORSEMENTS_EDITION} Section 10` },
             { endorsement: "Knowledge Test Endorsement", code: "A.36", regulation: "§§61.35(a)(1), 61.103(d), 61.105" },
             { endorsement: "Retest After Failure", code: "A.77", regulation: "§61.49", notes: "Required if knowledge test failed" }
           ]
@@ -116,7 +116,7 @@ function EndorsementsReference() {
     },
     {
       title: "Flight Instructor (CFI)",
-      notes: "No endorsement required for FIA test, but FOI requires endorsement from authorized CFI. See: faa.gov/training_testing/testing/testing_matrix",
+      notes: `No endorsement required for FIA test, but FOI requires endorsement from authorized CFI. See: ${publications['knowledge-testing-matrix'].href}`,
       items: [
         { endorsement: "Spin Training", code: "A.49", regulation: "§61.183(i)(1)" },
         { endorsement: "FOI Knowledge Test", code: "A.45", regulation: "§61.183(d)", notes: "Must be endorsed by authorized (2-year) CFI" },
@@ -129,7 +129,7 @@ function EndorsementsReference() {
     },
     {
       title: "Added Category / Class",
-      notes: "Knowledge test usually not required if you hold an airplane, powered-lift, rotorcraft, PPC, weight-shift-control aircraft, or airship rating at or above the pilot certificate level sought (AC 61-65K 33.1). Added Category requires training and aeronautical experience per 14 CFR part 61 (AC 61-65K 33.1.1). Added Class requires competency in knowledge areas and proficiency in Areas of Operation (AC 61-65K 33.1.2).",
+      notes: `Knowledge test usually not required if you hold an airplane, powered-lift, rotorcraft, PPC, weight-shift-control aircraft, or airship rating at or above the pilot certificate level sought (${ENDORSEMENTS_EDITION} 33.1). Added Category requires training and aeronautical experience per 14 CFR part 61 (${ENDORSEMENTS_EDITION} 33.1.1). Added Class requires competency in knowledge areas and proficiency in Areas of Operation (${ENDORSEMENTS_EDITION} 33.1.2).`,
       items: [
         { endorsement: "Solo Without Category/Class Rating", code: "A.76", regulation: "§61.31(d)(2)", notes: "For solo operations" },
         { endorsement: "Practical Test Prerequisites", code: "A.1", regulation: "§61.39(a)(6)(i) and (ii)", notes: "Required before every checkride" },
@@ -165,7 +165,7 @@ function EndorsementsReference() {
           <div>
             <p className="font-bold text-amber-900 mb-1">IMPORTANT NOTE</p>
             <p className="text-sm text-amber-800 leading-relaxed">
-              This reference is based on <strong>AC 61-65K (or as revised)</strong>. Always reference the most current Advisory Circular for applicable endorsement information. Endorsements appear in approximately the order that they are required.
+              This reference is based on <strong>{ENDORSEMENTS_EDITION}</strong>. Always reference the most current Advisory Circular for applicable endorsement information. Endorsements appear in approximately the order that they are required.
             </p>
             <p className="text-xs text-amber-700 mt-2 italic">Updated: January 2026</p>
           </div>
@@ -488,7 +488,7 @@ export function FAQPage() {
                   </li>
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-2 font-bold">•</span>
-                    <span><strong>Logbook:</strong> Totaled and preferably tabbed, with all required endorsements (IAW <a className="underline" href={ENDORSEMENTS_AC}>AC 61-65K</a>)</span>
+                    <span><strong>Logbook:</strong> Totaled and preferably tabbed, with all required endorsements (see <a className="underline" href={ENDORSEMENTS_AC}>{ENDORSEMENTS_EDITION}</a>)</span>
                   </li>
                   <li className="flex items-start">
                     <span className="text-emerald-600 mr-2 font-bold">•</span>

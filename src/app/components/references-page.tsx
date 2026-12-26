@@ -3,6 +3,7 @@ import { BookOpen, ChevronDown, ExternalLink, Search, SlidersHorizontal } from '
 import { Link, useLocation, useNavigate } from 'react-router';
 import { referenceLibraryName } from '../applicant-links';
 import { audiences, legacyReferenceAnchors, libraryCategories, quickReferences, regulatoryGroups, searchReferenceLibrary, type CategoryId, type LibraryAudience, type ReferenceResource, type ResourceLink } from '../reference-library';
+import { formatReferenceDate, libraryReview } from '../reference-review';
 import { examinerEmail } from '../site-metadata';
 import { PageHeading, ResourceLinks, siteWidth, textLink } from './site-ui';
 
@@ -11,7 +12,7 @@ const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 const offset = 'scroll-mt-[8.5rem] lg:scroll-mt-24';
 const aliases = new Map<string, string>(Object.entries(legacyReferenceAnchors));
 const legacyFor = new Map([...aliases].map(([alias, id]) => [id, alias]));
-const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
+const statusText = { 'future-effective': 'Future edition', superseded: 'Superseded', withdrawn: 'Withdrawn' } as const;
 type Category = ReturnType<typeof searchReferenceLibrary>[number];
 type CategoryFilter = CategoryId | '';
 
@@ -26,14 +27,17 @@ function ResourceRow({ item, compact = false }: { item: ReferenceResource; compa
   const isAc = item.code?.startsWith('AC ') && item.category === 'advisory-circulars';
   const code = isAc && item.revision && /^[A-Z]$/.test(item.revision) ? `${item.code}${item.revision}` : item.code;
   const date = item.effectiveDate ?? item.issuedDate;
+  const status = item.verification?.status;
   const title = code && (isAc || compact) ? `${code} — ${item.title}` : item.title;
   return <li id={`resource-${item.id}`} className={`${offset} min-w-0 ${compact ? 'border-b border-stone-200' : 'px-4 pb-3 sm:px-5'}`}>
     <SourceLink label={title} href={item.href} />
     {!compact && <>
       <p className="text-sm text-slate-700">{[item.publisher, item.source, !isAc && code, (!isAc || item.revision?.length !== 1) && item.revision].filter(Boolean).join(' · ')}
-        {date && <> · {item.effectiveDate ? 'Effective ' : 'Issued '}<time dateTime={date}>{dateFormat.format(new Date(date))}</time></>}
+        {date && <> · {item.effectiveDate ? 'Effective ' : 'Issued '}<time dateTime={date}>{formatReferenceDate(date)}</time></>}
+        {status && status !== 'current' && <> · {statusText[status]}</>}
       </p>
       {item.description && <p className="mt-1 max-w-[75ch] text-sm leading-relaxed text-slate-800">{item.description}</p>}
+      {item.applicability && <p className="mt-1 max-w-[75ch] text-sm text-slate-700">{item.applicability}</p>}
       {!!item.links?.length && <ul className="mt-1 flex flex-wrap gap-x-4">
         {item.links.map(link => <li key={link.href} className="min-w-0"><SourceLink {...link} /></li>)}
       </ul>}
@@ -73,6 +77,7 @@ function ResourceCategory({ category }: { category: Category }) {
 }
 
 export function ReferencesPage() {
+  const { latestAudit, comprehensiveReview } = libraryReview;
   const { hash, search, key } = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -126,6 +131,14 @@ export function ReferencesPage() {
   return <div className="min-h-screen bg-[#faf9f5]">
     <PageHeading eyebrow="Pilot Resources" editorial={false} title={referenceLibraryName} description="Explore official FAA publications, certification standards, regulations, guidance, and aviation resources to support practical test preparation, flight instruction, and continued development as a pilot." />
     <div className={`${siteWidth} py-5`}>
+      <div className="mb-4 space-y-1 text-sm text-slate-700">
+        <p><strong className="text-slate-950">Last Comprehensive Reference Review:</strong>{' '}
+          {comprehensiveReview ? <time dateTime={comprehensiveReview.reviewedOn}>{formatReferenceDate(comprehensiveReview.reviewedOn)}</time> : 'Not yet recorded'}</p>
+        {(!comprehensiveReview || latestAudit.reviewedOn > comprehensiveReview.reviewedOn) && <p>
+          Latest reference audit: <time dateTime={latestAudit.reviewedOn}>{formatReferenceDate(latestAudit.reviewedOn)}</time>. {latestAudit.scope}
+        </p>}
+        <p>References are reviewed periodically. Always consult the official source for the applicable edition and effective date.</p>
+      </div>
       <section id="frequently-used-references" className={`${offset} relative rounded-xl border border-stone-200 bg-white px-4 py-3 sm:px-5`} aria-labelledby="quick-references-heading">
         <span id="faa-resources" aria-hidden="true" className={`${offset} absolute inset-x-0 top-0`} />
         <h2 id="quick-references-heading" tabIndex={-1} className={`text-base font-semibold text-slate-950 ${focus}`}>Frequently Used References</h2>
@@ -191,7 +204,6 @@ export function ReferencesPage() {
             <button type="button" onClick={clear} className={textLink}>Clear Filters</button>
           </div>}
         <footer className="mt-8 border-t border-stone-200 pt-4">
-          <p className="text-sm text-slate-700">Always confirm the applicable version and effective date at the source. This library is maintained manually.</p>
           <a className={textLink} href={examinerEmail('FAA Reference Library Feedback')}>Report a Broken Link or Discrepancy</a>
           <ResourceLinks />
         </footer>

@@ -1,5 +1,5 @@
 import { ADMINISTRATIVE_FEES } from '../supabase/functions/server/bae-services';
-import { IACRA, PART_61, USAS_FAQ, USAS_PORTAL } from '../official-references';
+import { CFR_SECTION, IACRA, publicationLink, USAS_FAQ, USAS_PORTAL } from '../official-references';
 
 type Reference = { label: string; href: string };
 type Part =
@@ -9,6 +9,7 @@ type Part =
   | { kind: 'link'; reference: Reference };
 
 export type AdminChecklist = {
+  reviewKey?: string;
   title: string;
   intro: string;
   regulation: Reference | Reference[];
@@ -19,41 +20,39 @@ export type AdminChecklist = {
 
 const rule = (section: string): Reference => ({
   label: `14 CFR § 61.${section}`,
-  href: `${PART_61}/section-61.${section}`,
+  href: CFR_SECTION(`61.${section}`),
 });
 const iacra = { label: 'IACRA', href: IACRA };
-const foreignVerification = {
-  label: 'FAA Foreign License Verification Instructions',
-  href: 'https://www.faa.gov/licenses_certificates/airmen_certification/foreign_license_verification',
-};
+const foreignVerification = publicationLink('foreign-license-verification', 'FAA Foreign License Verification Instructions');
 const usas = { label: 'FAA U.S. Agent for Service Portal', href: USAS_PORTAL };
 const usasFaq = { label: 'U.S. Agent for Service FAQ', href: USAS_FAQ };
-const mcn = { label: 'FAA Military Competence ACS and Knowledge Test Information', href: 'https://www.faa.gov/training_testing/testing/acs/mcn_acs.pdf' };
+const mcn = publicationLink('military-competency');
 const text = (value: string): Part => ({ kind: 'text', text: value });
 const callout = (value: string): Part => ({ kind: 'callout', text: value });
 const quote = (value: string): Part => ({ kind: 'quote', text: value });
 const link = (reference: Reference): Part => ({ kind: 'link', reference });
 const list = (items: string[], label?: string): Part => ({ kind: 'list', items, label });
 const processingFee = (id: keyof typeof ADMINISTRATIVE_FEES) => `**$${ADMINISTRATIVE_FEES[id].toLocaleString('en-US')} processing fee**`;
-const ipl = { label: 'AC 61-135A, Change 1 (FAA–TCCA)', href: 'https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_61-135A_CHG_1.pdf' };
-const tipl = { label: 'FAA–EASA TIP-L', href: 'https://www.faa.gov/sites/faa.gov/files/EU_TIP-L.pdf' };
-const order23 = { label: 'FAA Order 8900.1, Vol. 5, Ch. 2, Sec. 23', href: 'https://drs.faa.gov/browse/excelExternalWindow/DRSDOCID139147823120250903162730.0001' };
-const paper8710 = { label: 'FAA Form 8710-1', href: 'https://www.faa.gov/forms/index.cfm/go/document.information/documentID/1031493' };
-const testingMatrix = { label: 'FAA Airman Knowledge Testing Matrix', href: 'https://www.faa.gov/training_testing/testing/testing_matrix' };
+const ipl = publicationLink('ac-61-135', 'FAA–TCCA Conversion Guidance');
+const tipl = publicationLink('faa-easa-tipl');
+const order23 = publicationLink('order-8900-1-5-2-23');
+const paper8710 = publicationLink('8710-1', 'FAA Form 8710-1');
+const testingMatrix = publicationLink('knowledge-testing-matrix');
 const bilateralReferences = [rule('71'), order23, paper8710, foreignVerification, testingMatrix, iacra, usas];
 const regulations = (...sections: string[]): Reference[] => sections.map(section => ({
   label: `§ ${section}`,
-  href: `https://www.ecfr.gov/current/title-14/section-${section}`,
+  href: CFR_SECTION(section),
 }));
 const instructorRegulations = regulations('61.197', '61.199');
 const groundRegulations = regulations('61.213', '61.215', '61.217');
 const remotePilotRegulations = regulations('107.61', '107.63', '107.65');
 const [nightRegulation, nightTraining] = regulations('61.110', '61.109');
 const faaSafety = { label: 'FAASTeam', href: 'https://www.faasafety.gov/' };
-const droneGuide = { label: 'FAA Remote Pilot Certification Guide', href: 'https://www.faa.gov/uas/commercial_operators/become_a_drone_pilot' };
+const droneGuide = publicationLink('remote-pilot', 'FAA Remote Pilot Certification Guide');
 
 export const foreignBilateralChecklists: AdminChecklist[] = [
   {
+    reviewKey: 'foreign-canada',
     title: 'Canadian Pilot Certificate Conversion — §61.71(c), FAA–TCCA IPL',
     intro: 'The FAA–Transport Canada bilateral agreement lets eligible Canadian license holders obtain a standalone FAA Private, Commercial, or Airline Transport Pilot Certificate. Eligible airplane class ratings, instrument ratings, and certain type ratings may also be converted. See AC 61-135A, Change 1, and FAA Order 8900.1, Volume 5, Chapter 2, Section 23, paragraphs 5-2-23-21 through 5-2-23-29.',
     regulation: { ...rule('71'), label: '14 CFR § 61.71(c)' },
@@ -118,6 +117,7 @@ export const foreignBilateralChecklists: AdminChecklist[] = [
     references: [ipl, ...bilateralReferences, rule('56'), rule('57')],
   },
   {
+    reviewKey: 'foreign-easa',
     title: 'European Pilot Certificate Conversion — §61.71(c), FAA–EASA TIP-L',
     intro: 'This pathway is governed by the FAA–EASA Technical Implementation Procedures—Licensing, Annex 3, and FAA Order 8900.1, Volume 5, Chapter 2, Section 23, paragraphs 5-2-23-9 through 5-2-23-13.',
     regulation: { ...rule('71'), label: '14 CFR § 61.71(c)' },
@@ -455,7 +455,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         text('Following successful processing, verify and retain your updated FAA recent experience information. Ensure you continue to comply with all applicable instructor privilege requirements.'),
       ] },
     ],
-    references: [...instructorRegulations, { label: 'FAA AC 61-65K', href: 'https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_61-65K.pdf' }, iacra],
+    references: [...instructorRegulations, publicationLink('ac-61-65', undefined, true), iacra],
   },
   'ground-instructor': {
     title: 'Ground Instructor Certification',
@@ -517,7 +517,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
       ] },
     ],
     closing: [callout('Important: A ground instructor certificate does not expire, but § 61.217 requires qualifying instructional activity, completion of an approved FIRC, or an authorized instructor’s knowledge endorsement within the preceding 12 calendar months before exercising ground instructor privileges.')],
-    references: [...groundRegulations, { label: 'FAA Airman Knowledge Testing Matrix', href: 'https://www.faa.gov/training_testing/testing/testing_matrix' }, iacra],
+    references: [...groundRegulations, testingMatrix, iacra],
   },
   soe: {
     title: 'Supervised Operating Experience (SOE) Limitation Removal',

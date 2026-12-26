@@ -19,6 +19,7 @@ import { Callout, focusOutline, GuideDisclosure, guidePanel, GuideSubheading, re
 import { guideTitleCase, itemTitle, sectionTitle } from './preparation-editorial';
 import { ChatBox } from './chat-box';
 import { PREPARATION_PRIVACY, PREPARATION_SCOPE } from './preparation-shared';
+import { formatReferenceDate, guideReviews } from '../reference-review';
 
 export type Guide = { rating: Rating; title: string; short: string; acs: string; acsLabel: string; sections: GuideSection[] };
 const introDescription = 'Use this interactive guide to verify your eligibility, documentation, aircraft records, and planning materials before your practical test.';
@@ -138,6 +139,7 @@ function readSavedProgress(rating: Rating) {
 }
 
 export function PreparationWorkspace({ guide }: { guide: Guide }) {
+  const { revisedOn, requirementsReview } = guideReviews[guide.rating];
   const [data, setData] = useState(emptyProgress);
   const [restoredStorage, setRestoredStorage] = useState(false);
   const [save, setSave] = useState(defaultSaveMessage);
@@ -480,7 +482,10 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
           </div>
         </div>
         <div className={`${guidePanel} px-4 py-3 text-sm sm:px-5`}>
-          <p className="font-semibold text-slate-950">Guide revision: {REVISION}</p>
+          <p className="font-semibold text-slate-950">Guide revision: <time dateTime={revisedOn}>{revisedOn}</time></p>
+          {requirementsReview && <p className="mt-1 text-slate-700">
+            Requirements last verified: <time dateTime={requirementsReview.verifiedOn}>{formatReferenceDate(requirementsReview.verifiedOn)}</time>
+          </p>}
           <nav aria-label="Preparation resources" className="flex flex-wrap gap-x-5">
             <a href={`#${sectionAnchor(guide, 'references')}`} onClick={event => { event.preventDefault(); jump('references'); }} className={`${textLink} inline-flex min-h-11 items-center`}>FAA Resources</a>
             <Link to={isPrivate ? '/debrief-digest' : `/debrief-digest?rating=${guide.rating}`} className={`${textLink} inline-flex min-h-11 items-center`}>Debrief Digest</Link>
