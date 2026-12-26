@@ -1,4 +1,4 @@
-// Checks production artifacts and the analytics privacy boundary without network calls.
+// Checks production artifacts and Vercel telemetry privacy without network calls.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -13,6 +13,7 @@ function load(file) {
 }
 const { publicPaths, getPublicPage, SITE_URL } = load('src/app/site-metadata.ts');
 const { publicPageview } = load('src/app/analytics-privacy.ts');
+const { createSpeedInsightsSession } = load('src/app/speed-insights-privacy.ts');
 const host = JSON.parse(fs.readFileSync('vercel.json'));
 assert.equal(host.cleanUrls, true);
 assert.equal(host.trailingSlash, false);
@@ -63,6 +64,65 @@ for (const route of ['/admin', '/appointment-proposal#fixture-token', '/bookings
   const privateUrl = new URL(route, SITE_URL).href;
   assert.equal(publicPageview({ type: 'pageview', url: privateUrl }, privateUrl), null);
   assert.equal(publicPageview({ type: 'pageview', url: sample }, privateUrl), null);
+  assert.equal(createSpeedInsightsSession(privateUrl), null);
 }
 assert.equal(publicPageview({ type: 'pageview', url: sample }, 'https://staging.example.test/references'), null);
-console.log('Web delivery checks passed: 12 direct route artifacts, matching metadata, private headers and sitemap exclusions, canonical analytics payloads.');
+assert.equal(createSpeedInsightsSession('https://staging.example.test/references'), null);
+assert.equal(createSpeedInsightsSession(''), null);
+
+async function verifySpeedInsights() {
+  const { injectSpeedInsights } = await import('@vercel/speed-insights');
+  let currentUrl = sample;
+  const session = createSpeedInsightsSession(sample);
+  const vital = { type: 'vital', url: sample, route: '/references' };
+  const scripts = [];
+  // Exercise the real SDK's script configuration and callback registration
+  // without loading a remote script or transmitting any metrics.
+  global.window = {};
+  global.document = {
+    createElement: () => ({ dataset: {} }),
+    head: { querySelector: () => scripts[0], appendChild: script => scripts.push(script) },
+  };
+  try {
+    const options = session.options(() => currentUrl);
+    injectSpeedInsights({ framework: 'react', ...options });
+    injectSpeedInsights({ framework: 'react', ...options });
+    assert.equal(scripts.length, 1);
+    assert.equal(scripts[0].src, '/_vercel/speed-insights/script.js');
+    assert.equal(scripts[0].dataset.endpoint, '/_vercel/speed-insights/vitals');
+    assert.equal(scripts[0].dataset.route, '/references');
+    assert.equal(scripts[0].dataset.softNavs, 'false');
+    assert.equal(window.siq.length, 1);
+    const [action, beforeSend] = window.siq[0];
+    assert.equal(action, 'beforeSend');
+    const canonical = { type: 'vital', route: '/references', url: 'https://dperyan.com/references' };
+    assert.deepEqual(beforeSend({ ...vital, extra: fake }), canonical);
+    assert.equal(beforeSend({ ...vital, route: `/references?q=${fake}` }), null);
+    assert.equal(beforeSend({ ...vital, type: 'pageview' }), null);
+    assert.equal(beforeSend({ ...vital, url: 'https://example.test/references' }), null);
+    assert.equal(beforeSend({ ...vital, url: `${SITE_URL}appointment-proposal#fixture-token` }), null);
+    currentUrl = `${SITE_URL}references?q=another-test#anchor`;
+    assert.deepEqual(beforeSend(vital), canonical);
+    currentUrl = `${SITE_URL}appointment-proposal#fixture-token`;
+    assert.equal(beforeSend(vital), null);
+    currentUrl = sample;
+    assert.equal(beforeSend(vital), null, 'must not resume after leaving the entry route');
+
+    const adminOverlay = createSpeedInsightsSession(sample);
+    assert.equal(adminOverlay.canReport(sample, false), false);
+    assert.equal(adminOverlay.options(() => sample).beforeSend(vital), null);
+    const publicTransition = createSpeedInsightsSession(sample);
+    assert.equal(publicTransition.canReport(`${SITE_URL}schedule`), false);
+    assert.equal(publicTransition.options(() => sample).beforeSend(vital), null);
+  } finally {
+    delete global.window;
+    delete global.document;
+  }
+}
+
+verifySpeedInsights().then(() => {
+  console.log('Web delivery checks passed: 12 direct route artifacts, private headers, SEO metadata, and canonical Analytics and Speed Insights payloads.');
+}).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

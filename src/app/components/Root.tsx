@@ -4,6 +4,7 @@ import { ChatBox } from './chat-box';
 import { ArrowRight, CalendarCheck, ChevronDown, Menu, X } from 'lucide-react';
 import { PageLoading, primaryLink, siteWidth } from './site-ui';
 import { AnalyticsTracker } from './AnalyticsTracker';
+import { SpeedInsightsTracker } from './SpeedInsightsTracker';
 import { EXAMINER, examinerEmail, getPublicPage, privatePageTitles, SITE_NAME } from '../site-metadata';
 import { APPOINTMENT_LABELS } from '../booking-copy';
 import { resourceNavigation as resourceLinks } from '../applicant-links';
@@ -107,6 +108,7 @@ export function Root() {
   return (
     <div className="min-h-screen bg-white">
       <AnalyticsTracker enabled={!proposalRoute && !adminView} />
+      <SpeedInsightsTracker enabled={!proposalRoute && !adminView} />
       <a href="#main-content" className="sr-only z-[60] rounded bg-white px-4 py-3 text-slate-950 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to Content</a>
       <nav aria-label="Main navigation" className="sticky top-0 z-40 border-b border-white/10 bg-[#0f2034] text-white" onKeyDown={event => {
         if (event.key === 'Escape' && (resourcesOpen || isMenuOpen)) {
