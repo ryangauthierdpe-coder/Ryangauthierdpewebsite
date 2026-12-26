@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -98,7 +99,10 @@ export function publicPageHtml(): Plugin {
       async handler(output) {
         if (!output.dir) return;
         const directory = resolve(output.dir);
-        const html = await readFile(resolve(directory, 'index.html'), 'utf8');
+        const version = randomUUID();
+        const manifest = 'site-version.json';
+        const html = (await readFile(resolve(directory, 'index.html'), 'utf8')).replace('</head>',
+          `<meta name="dpe-build" content="${version}" data-manifest="${escapeHtml(config.base + manifest)}" />\n</head>`);
         const pages = await prerender(config);
         await Promise.all([...publicPaths, ...Object.keys(privatePageTitles)].map(async (path) => {
           const destination = resolve(directory, path === '/' ? 'index.html' : `${path.slice(1)}.html`);
@@ -112,6 +116,7 @@ export function publicPageHtml(): Plugin {
           await writeFile(destination, page);
         }));
         await writeFile(resolve(directory, 'sitemap.xml'), sitemap);
+        await writeFile(resolve(directory, manifest), JSON.stringify({ version }) + '\n');
       },
     },
   };

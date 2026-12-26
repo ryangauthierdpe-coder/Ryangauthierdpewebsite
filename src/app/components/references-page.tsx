@@ -78,6 +78,8 @@ function ResourceCategory({ category }: { category: Category }) {
 
 export function ReferencesPage() {
   const { latestAudit, comprehensiveReview } = libraryReview;
+  const reviewedOn = comprehensiveReview && comprehensiveReview.reviewedOn > latestAudit.reviewedOn
+    ? comprehensiveReview.reviewedOn : latestAudit.reviewedOn;
   const { hash, search, key } = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -132,13 +134,9 @@ export function ReferencesPage() {
     <PageHeading eyebrow="Pilot Resources" editorial={false} title={referenceLibraryName} description="Explore official FAA publications, certification standards, regulations, guidance, and aviation resources to support practical test preparation, flight instruction, and continued development as a pilot." />
     <div className={`${siteWidth} py-5`}>
       <div className="mb-4 space-y-1 text-sm text-slate-700">
-        {comprehensiveReview && <p><strong className="text-slate-950">Last Comprehensive Reference Review:</strong>{' '}
-          <time dateTime={comprehensiveReview.reviewedOn}>{formatReferenceDate(comprehensiveReview.reviewedOn)}</time></p>}
-        {(!comprehensiveReview || latestAudit.reviewedOn > comprehensiveReview.reviewedOn) && <p>
-          <strong className="text-slate-950">Latest Partial Reference Review:</strong>{' '}
-          <time dateTime={latestAudit.reviewedOn}>{formatReferenceDate(latestAudit.reviewedOn)}</time>. {latestAudit.scope}
-        </p>}
-        <p>References are reviewed periodically. Always consult the official source for the applicable edition and effective date.</p>
+        <p><strong className="text-slate-950">References Last Reviewed:</strong>{' '}
+          <time dateTime={reviewedOn}>{formatReferenceDate(reviewedOn)}</time></p>
+        <p>We review selected references as part of ongoing maintenance. Always consult the official source for the applicable edition and effective date.</p>
       </div>
       <section id="frequently-used-references" className={`${offset} relative rounded-xl border border-stone-200 bg-white px-4 py-3 sm:px-5`} aria-labelledby="quick-references-heading">
         <span id="faa-resources" aria-hidden="true" className={`${offset} absolute inset-x-0 top-0`} />

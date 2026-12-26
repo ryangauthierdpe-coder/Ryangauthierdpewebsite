@@ -23,6 +23,18 @@ assert.ok(!host.rewrites?.some(r => r.source === '/appointment-proposal'));
 const buildDir = process.env.WEB_DELIVERY_DIST ?? 'dist';
 const cachedAssets = host.headers.find(rule => rule.source === '/assets/:path*');
 assert.ok(cachedAssets.headers.some(header => header.key === 'Cache-Control' && header.value === 'public, max-age=31536000, immutable'));
+const cachePolicy = source => host.headers.find(rule => rule.source === source)?.headers.find(header => header.key === 'Cache-Control')?.value;
+assert.equal(cachePolicy('/site-version.json'), 'no-store');
+for (const source of ['/', '/:page(about|schedule|preparation|references|faq|debrief-digest)', '/preparation/:guide(private-pilot|instrument|commercial)']) {
+  assert.equal(cachePolicy(source), 'public, max-age=0, must-revalidate');
+}
+const { version } = JSON.parse(fs.readFileSync(`${buildDir}/site-version.json`, 'utf8'));
+assert.match(version, /^[a-f0-9-]{36}$/i);
+const hasBuildMarker = html => {
+  const marker = html.match(/<meta name="dpe-build" content="([^"]+)" data-manifest="([^"]+)"/);
+  assert.equal(marker?.[1], version);
+  assert.ok(marker?.[2].endsWith('/site-version.json'));
+};
 for (const asset of fs.readdirSync(`${buildDir}/assets`)) {
   assert.match(asset, /-[\w-]{8}\.[\w.]+$/, 'Only fingerprinted build files belong under the immutable assets path');
 }
@@ -51,6 +63,7 @@ const guideStandards = {
 };
 for (const route of publicPaths) {
   const html = fs.readFileSync(`${buildDir}${route === '/' ? '/index' : route}.html`, 'utf8');
+  hasBuildMarker(html);
   const page = getPublicPage(route);
   const title = normalize(html.match(/<title>(.*?)<\/title>/)[1]);
   const description = normalize(html.match(/<meta name="description" content="([^"]*)"/)[1]);
@@ -107,17 +120,24 @@ for (const route of publicPaths) {
     assert.match(main, /The same qualifying training may satisfy both rules/);
     assert.match(main, /within 2 calendar months preceding the date of the test and has satisfactory knowledge/);
   }
+  if (route === '/preparation') {
+    const milestones = ['After Confirmation', 'Approximately 10 Days Before', 'About a Week Before', 'Before Test Day'];
+    assert.deepEqual(milestones.map(label => main.indexOf(label)).sort((a, b) => a - b), milestones.map(label => main.indexOf(label)));
+    assert.ok(milestones.every(label => main.includes(label)));
+    assert.match(main, /send it as soon as practical/);
+    assert.match(main, /one week before your test/);
+    assert.match(main, /actual practical test flight/);
+    assert.doesNotMatch(main, /Save Draft|Send Scenario|Mark Sent Externally/);
+  }
   if (route === '/references') {
     const { comprehensiveReview, latestAudit } = libraryReview;
-    const heading = comprehensiveReview ? 'Last Comprehensive Reference Review:' : 'Latest Partial Reference Review:';
-    const reviewPosition = main.indexOf(heading);
-    assert.ok(reviewPosition >= 0 && reviewPosition < main.indexOf('Frequently Used References'));
-    if (comprehensiveReview) assert.ok(main.includes(formatReferenceDate(comprehensiveReview.reviewedOn)));
-    else assert.doesNotMatch(main, /Last Comprehensive Reference Review:|Not yet recorded/);
-    if (!comprehensiveReview || latestAudit.reviewedOn > comprehensiveReview.reviewedOn) {
-      assert.ok(main.includes(formatReferenceDate(latestAudit.reviewedOn)));
-      assert.ok(main.includes(latestAudit.scope));
-    }
+    const reviewedOn = comprehensiveReview && comprehensiveReview.reviewedOn > latestAudit.reviewedOn
+      ? comprehensiveReview.reviewedOn : latestAudit.reviewedOn;
+    const label = 'References Last Reviewed:';
+    assert.ok(main.includes(label) && main.indexOf(label) < main.indexOf('Frequently Used References'));
+    assert.ok(main.toLowerCase().includes(`<time datetime="${reviewedOn}">${formatReferenceDate(reviewedOn).toLowerCase()}</time>`));
+    assert.match(main, /review selected references/);
+    assert.doesNotMatch(main, /Partial Reference Review|Comprehensive Reference Review/);
     const standard = publications['private-pilot-acs'];
     assert.ok(main.includes(standard.code) && main.toLowerCase().includes(`<time datetime="${standard.effectiveDate}">`));
   }
@@ -150,6 +170,7 @@ assert.equal(titles.size, publicPaths.length);
 assert.equal(descriptions.size, publicPaths.length);
 for (const route of ['/admin', '/appointment-proposal']) {
   const html = fs.readFileSync(`${buildDir}${route}.html`, 'utf8');
+  hasBuildMarker(html);
   assert.match(html, /name="robots" content="noindex, nofollow"/);
   assert.match(html, /name="referrer" content="no-referrer"/);
   assert.doesNotMatch(html, /rel="canonical"|name="description"|property="og:|application\/ld\+json|data-prerendered-path/);

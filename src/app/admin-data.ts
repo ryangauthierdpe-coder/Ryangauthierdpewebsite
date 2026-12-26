@@ -2,6 +2,7 @@ import { appointmentDate, locationReady, serviceFeeCents, serviceLabel, usesAdmi
 import { bookingRange, easternDate, isDate } from './supabase/functions/server/scheduling';
 import type { AppointmentOperationsData } from './components/appointment-operations-panel';
 import { calendarIssue, slotStillRelevant } from '../../supabase/functions/server/calendar-review';
+import type { ScenarioRecord } from '../../supabase/functions/server/scenario-policy';
 export { calendarIssue } from '../../supabase/functions/server/calendar-review';
 
 export type Booking = AppointmentOperationsData & {
@@ -9,6 +10,7 @@ export type Booking = AppointmentOperationsData & {
   originalTestDate?: string; retestCertificationType?: string; portionsRemaining?: string; recordVersion?: string;
   originalBookingId?: string; originalOutsideSystem?: boolean; outcome?: string; isManualBooking?: boolean; manuallyCreated?: boolean;
   history?: { timestamp: string; action: string; details: string }[];
+  scenario?: ScenarioRecord;
 };
 export const outcomes = { satisfactory: 'Satisfactory', unsatisfactory: 'Unsatisfactory', discontinued: 'Discontinued', 'administrative-completed': 'Administrative Service Completed', '': 'Not Recorded' };
 export const outcomeLabel = (b: Booking) => outcomes[b.outcome as keyof typeof outcomes] ?? outcomes[''];
@@ -34,7 +36,7 @@ export const isHistorical = (b: Booking, now: number) => ['completed', 'cancelle
 export const canRecordOutcome = (b: Booking, now: number) =>
   b.status === 'completed' || (b.status === 'confirmed' && Date.parse(rangeOf(b)?.end ?? '') <= now);
 
-export type Section = 'location' | 'zoom' | 'communications' | 'calendar' | 'summary';
+export type Section = 'location' | 'zoom' | 'communications' | 'calendar' | 'summary' | 'scenario';
 export const issues = [
   ['accepted', 'Accepted Proposal', 'location'], ['calendar-linked', 'Check Linked Calendar Event', 'calendar'],
   ['notification', 'Communication Needs Review', 'communications'],
@@ -48,7 +50,7 @@ export const waiting = (b: Booking, now: number) => !b.deletedAt && ['pending', 
 export function communicationIssues(b: Booking) {
   const latest = new Map<string, Communication>();
   for (const entry of b.communications ?? []) latest.set(entry.type, entry);
-  return [...latest.values()].filter(entry => entry.status !== 'accepted' && !b.reviewedCommunications?.includes(entry.id) &&
+  return [...latest.values()].filter(entry => entry.status !== 'accepted' && entry.status !== 'external' && !b.reviewedCommunications?.includes(entry.id) &&
     (!['proposal', 'revised-proposal'].includes(entry.type) ||
       (b.proposal?.status === 'awaiting' && !b.proposal.applied && entry.id.endsWith(`/${b.proposal.version}`))));
 }

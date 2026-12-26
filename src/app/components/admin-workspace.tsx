@@ -12,6 +12,8 @@ import { calendarViews, type CalendarSeed, type CalendarView } from '../admin-ca
 import { easternDate } from '../supabase/functions/server/scheduling';
 import { Disclosure, Field, fieldClass, linkClass, Modal, panelClass, Select } from './admin-controls';
 import { EditBooking, ManualBooking } from './admin-booking-forms';
+import { ScenarioPanel, type RecentDestination } from './admin-scenario';
+import { scenarioMessages, scenarioTask } from '../../../supabase/functions/server/scenario-policy';
 import { primaryLink, secondaryLink } from './site-ui';
 
 const api = `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7`;
@@ -125,7 +127,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   }, []);
   useEffect(() => {
     if (!jump || !detail.current) return;
-    const target = [...detail.current.querySelectorAll<HTMLElement>(`[data-operation="${section}"] > summary`)].find(el => el.getClientRects().length) ?? detail.current;
+    const target = [...detail.current.querySelectorAll<HTMLElement>(`[data-operation="${section}"] > summary, [data-operation="${section}"] [data-operation-focus]`)].find(el => el.getClientRects().length) ?? detail.current;
     target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'nearest' });
   }, [jump, section]);
   const replace = (b: Booking) => {
@@ -171,7 +173,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
     if (!id || !/^booking_[a-zA-Z0-9_-]{4,100}$/.test(id)) return;
     const record = all.find(b => b.bookingId === id);
     const target = params.get('section');
-    if (record) focusBooking(record, target === 'communications' || target === 'location' ? target : 'summary');
+    if (record) focusBooking(record, target === 'communications' || target === 'location' || target === 'scenario' ? target : 'summary');
     else notify('This appointment record is no longer available.', true);
   }, [hash, loaded]);
   const scoped = agenda === 'Attention Matches' && filters.issue ? all : agenda === 'Trash' ? trash : bookings;
@@ -192,7 +194,21 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   slice.forEach(b => { const day = b.selectedDate || ''; groups.set(day, [...(groups.get(day) || []), b]); });
   const waitingList = bookings.filter(b => waiting(b, now)).sort((a, b) => Date.parse(a.proposal!.expiresAt) - Date.parse(b.proposal!.expiresAt));
   const taskGroups = attentionGroups(all, now);
-  const taskTotal = taskGroups.reduce((total, group) => total + group.list.length, 0);
+  const upcomingScenarioReview = bookings.flatMap(booking => {
+    const task = scenarioTask(booking, now);
+    return task?.outstanding ? [{ booking, task }] : [];
+  }).sort((a, b) => a.task.due.localeCompare(b.task.due) || compareAgenda(a.booking, b.booking));
+  const scenarioQueue = upcomingScenarioReview.filter(({ task }) => task.visible);
+  const recentDestinations: RecentDestination[] = [];
+  for (const entry of bookings.flatMap(scenarioMessages)
+    .filter(entry => entry.status === 'accepted' && entry.scenario?.draft?.destination)
+    .sort((a, b) => b.at.localeCompare(a.at))) {
+    const { destination, chooseAirport } = entry.scenario!.draft!;
+    if (!recentDestinations.some(r => r.destination === destination && r.chooseAirport === chooseAirport)) recentDestinations.push({ destination, chooseAirport });
+    if (recentDestinations.length === 12) break;
+  }
+  const [showAllScenarios, setShowAllScenarios] = useState(false);
+  const taskTotal = new Set([...taskGroups.flatMap(group => group.list.map(item => item.booking.bookingId)), ...scenarioQueue.map(item => item.booking.bookingId)]).size;
   const historicalIssues = all.filter(b => calendarIssue(b, now) === 'historical').sort((a, b) => compareAgenda(a, b, true));
   const setFilter = (key: keyof typeof filters, value: string) => { setFilters(f => ({ ...f, [key]: value })); setLimit(40); };
   const options = (map: (b: Booking) => string) => [...new Set(scoped.map(map).filter(Boolean))].sort();
@@ -262,6 +278,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
         {b.notes && <div className="sm:col-span-2"><Item label="Appointment Notes">{b.notes}</Item></div>}
       </dl>
       {follow && !b.deletedAt && <button className={secondaryLink} onClick={() => { setDialogError(''); setChoice(b.originalOutsideSystem ? 'external' : b.originalBookingId ?? ''); setOriginal(b); }}>Link Original Test</button>}
+      <ScenarioPanel key={`${b.bookingId}-scenario`} booking={b} now={now} reveal={section === 'scenario' ? jump : 0} call={withBooking(b)} request={request} recent={recentDestinations} />
       <AppointmentOperationsPanel key={b.bookingId} booking={b} call={withBooking(b)} reveal={section} revealKey={jump} />
       <Disclosure title="Activity History">{b.history?.length ? <ul className="space-y-2 text-sm">{[...b.history].reverse().map((h, i) => <li key={i}><strong>{h.action}</strong> · {easternTimestamp(h.timestamp)}<p className="[overflow-wrap:anywhere]">{h.details}</p></li>)}</ul> : <p className="text-sm">No recorded history for this appointment.</p>}</Disclosure>
       {!b.deletedAt && <Disclosure title="More Record Actions"><div className="flex flex-wrap gap-2">
@@ -301,7 +318,24 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
         </div>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.43fr)]">
           <div className={panelClass}><h3 className="border-b border-slate-200 px-4 py-3 font-bold">Action Queue</h3>
-            {!taskGroups.length && <p className="p-4 text-sm text-slate-700">You’re caught up.</p>}
+            <div className="space-y-1 border-b border-slate-200 p-3 sm:px-4">
+              <h4 className="flex items-center gap-2 text-sm font-bold">Practical Test Scenarios <span className={`${tag} bg-emerald-100 text-emerald-950`}>{scenarioQueue.length}</span></h4>
+              {!scenarioQueue.length && <p className="py-2 text-sm text-slate-700">No scenarios need attention.</p>}
+              {scenarioQueue.slice(0, showAllScenarios ? undefined : 3).map(({ booking, task }) =>
+                <QueueRecord key={booking.bookingId} booking={booking} onOpen={() => focusBooking(booking, 'scenario')}>
+                  <span className={`mt-1 block font-medium ${task.timing === 'Overdue' ? 'text-red-800' : 'text-slate-700'}`}>
+                    {[task.needsReview && 'Review Changed Details', task.timing, `Due ${dayLabel(task.due)}`].filter(Boolean).join(' · ')}
+                  </span>
+                </QueueRecord>)}
+              {scenarioQueue.length > 3 && <button type="button" className={linkClass} aria-expanded={showAllScenarios} onClick={() => setShowAllScenarios(v => !v)}>{showAllScenarios ? 'Show Fewer Scenarios' : 'View All Scenarios'}</button>}
+              <Disclosure title={`Review Upcoming Scenarios (${upcomingScenarioReview.length})`}>
+                <p className="text-sm text-slate-700">Includes confirmed tests before their reminder window. Open an appointment and select Mark Sent Externally to record a scenario you already issued. This does not send an email.</p>
+                {!upcomingScenarioReview.length && <p className="text-sm text-slate-700">No upcoming scenarios to reconcile.</p>}
+                {upcomingScenarioReview.map(({ booking, task }) => <QueueRecord key={booking.bookingId} booking={booking} onOpen={() => focusBooking(booking, 'scenario')}>
+                  <span className="mt-1 block text-slate-700">Test {dayLabel(booking.selectedDate)} · Due {dayLabel(task.due)}</span>
+                </QueueRecord>)}
+              </Disclosure>
+            </div>
             {taskGroups.map(({ issue: [id, label, target], list }) => <div key={id} className="space-y-1 border-b border-slate-200 p-3 last:border-0 sm:px-4">
               <div className="flex flex-wrap items-center justify-between gap-x-2"><h4 className="flex items-center gap-2 text-sm font-bold">{label}<span className={`${tag} bg-amber-100 text-amber-950`}>{list.length}</span></h4>
                 {list.length > 2 && <button className={linkClass} type="button" aria-label={`View All: ${label}`} onClick={() => viewAttention(`queue:${id}`)}>View All</button>}

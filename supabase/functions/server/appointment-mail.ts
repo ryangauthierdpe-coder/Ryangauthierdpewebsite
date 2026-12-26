@@ -1,4 +1,5 @@
-import { applicantPreparationEmail, resolvePracticalRating } from './applicant-resources.ts';
+import { applicantPreparationEmail, MEETING_LOCATION, resolvePracticalRating } from './applicant-resources.ts';
+import { scenarioGuide, scenarioRating, type ScenarioDraft } from './scenario-policy.ts';
 import { ADMIN_OFFICE, applicantCalendarUrl, appointmentDate, easternTimestamp, FOLLOW_UP_EMAIL, locationReady, money, POLICY_PATH, PRACTICAL_TEST_PAYMENT, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, ZOOM_LOCATION, type MessageType, type ProposalView } from './appointment-policy.ts';
 import { bookingRange, FOLLOW_UP_TIME, getService, isDate } from './scheduling.ts';
 
@@ -27,7 +28,7 @@ const signature = `<p>Best,<br>Ryan Gauthier<br>Designated Pilot Examiner<br>${l
 const policies = `<p>${link('Payment and Cancellation Policies', `https://dperyan.com${POLICY_PATH}`)}</p>`;
 const wrap = (heading: string, body: string) => `<div style="max-width:640px;margin:auto;padding:20px;font:16px/1.55 Arial,sans-serif;color:#172d30"><p style="color:#065f46;font-weight:700">Ryan Gauthier · Designated Pilot Examiner</p><h1 style="font-size:24px;line-height:1.25">${escapeHtml(heading)}</h1>${body}</div>`;
 export type Envelope = { from: string; to: string[]; cc?: string[]; reply_to?: string; subject: string; html: string };
-type BookingMailOptions = { proposal?: ProposalView; reviewUrl?: string; notice?: string; previous?: MailTerms };
+type BookingMailOptions = { proposal?: ProposalView; reviewUrl?: string; notice?: string; previous?: MailTerms; scenario?: ScenarioDraft };
 const adminUrl = (id: string) => `https://dperyan.com/admin#appointment=${encodeURIComponent(id)}`;
 const dateLabel = (value: unknown) => isDate(value) ? appointmentDate(value) : '';
 const timeLabel = (day: string, time: string) => time === FOLLOW_UP_TIME ? time : bookingRange(day, time) ? `${time} Eastern Time` : '';
@@ -106,6 +107,23 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
   let heading: string;
   let body: string;
   switch (type) {
+    case 'scenario': {
+      const s = options.scenario;
+      if (!s) throw new Error('A scenario is required.');
+      const guide = scenarioGuide(b);
+      const rating = scenarioRating(b);
+      const passengers = s.passengers.map(({ weight, baggage }, i) =>
+        row(`Passenger ${i + 1}`, `${weight} lb${s.baggageMode === 'individual' ? `; ${baggage} lb baggage` : ''}`)).join('');
+      const loading = row('Passenger Count', s.passengers.length) + passengers +
+        (s.baggageMode === 'combined' && s.passengers.length ? row('Combined Passenger Baggage', `${s.baggage} lb`) : '') +
+        row('Pilot Baggage', `${s.pilotBaggage} lb`);
+      const meetingLink = b.approvedLocation?.kind === 'WST' ? `<p>${link('Westerly Meeting Instructions', `https://dperyan.com${MEETING_LOCATION}`)}</p>` : '';
+      const scenarioFee = terms.serviceFee === 0 && !travel ? '<p>No fee due.</p>' : `${fees}<p>${PRACTICAL_TEST_PAYMENT}</p>`;
+      const body = `${greeting}<p>Here’s the cross-country planning scenario for your practical test.</p>${details}${b.aircraftMakeModel ? `<p>${row('Aircraft', b.aircraftMakeModel)}</p>` : ''}${meetingLink}<h2 style="font-size:18px">Your ${s.rules} Planning Scenario</h2><p>${plainLines(s.purpose)}</p><p>${row('Departure', s.departure)}${row(s.chooseAirport ? 'Venue or Area' : 'Destination Airport', s.destination)}${row('Arrival or Event Details', s.arrival)}</p>${s.chooseAirport ? '<p>Choose an appropriate destination airport for the location above and be ready to explain your choice.</p>' : ''}<p><strong>Hypothetical Loading</strong><br>${loading}</p><p>Prepare your navigation plan, weight and balance, and takeoff and landing performance for the assigned scenario.</p>${s.instructions ? `<p>${plainLines(s.instructions)}</p>` : ''}<p><strong>Actual Practical Test Flight:</strong> Plan separately using actual conditions and loading. I weigh 225 lb and bring only a headset.</p>${scenarioFee}<p>${link(guide.label, `https://dperyan.com${guide.href}`)} · ${link('Payment and Cancellation Policies', `https://dperyan.com${POLICY_PATH}`)}</p><p>You don’t need to submit your flight planning in advance. Please reply to confirm you received this scenario.</p>`;
+      return { from: 'Ryan Gauthier DPE <noreply@dperyan.com>', to: [b.email], reply_to: RYAN,
+        subject: cleanSubject(['Practical Test Scenario', service, date].filter(Boolean).join(' — ')),
+        html: wrap(rating ? `Practical Test Scenario — ${serviceLabel(rating)}` : 'Practical Test Scenario', body + signature) };
+    }
     case 'request-alert':
       heading = 'New Appointment Request';
       body = `<p>Review this pending request and confirm or propose changes as appropriate. Any applicant notes or alternate location details are in the authenticated record.</p>${details}<p>${row('Name', b.name)}${row('Email', b.email)}${row('Phone', b.phone)}</p>${recordLink}`;
@@ -200,10 +218,16 @@ export async function sendEnvelope(mail: Envelope, idempotencyKey?: string) {
 
 export function fallbackEnvelope(mail: Envelope, type: MessageType, bookingId: string): Envelope | undefined {
   if (type === 'request-alert') return { ...mail, from: 'DPE Booking System <noreply@resend.dev>' };
-  if (['proposal', 'revised-proposal', 'zoom', 'proposal-accepted', 'proposal-declined'].includes(type)) return undefined;
+  if (['proposal', 'revised-proposal', 'zoom', 'proposal-accepted', 'proposal-declined', 'scenario'].includes(type)) return undefined;
   return {
     from: 'Ryan Gauthier DPE <noreply@resend.dev>', to: [RYAN], reply_to: mailbox(mail.to[0]),
     subject: `Applicant Notification Failed — ${mail.subject}`.slice(0, 220),
     html: wrap('Applicant Notification Failed', `<p>The provider rejected the applicant email. This notice went only to Ryan; it does not include the original message.</p><p>${row('Intended Recipient', mail.to[0])}</p><p>${link('Review Communication in the Appointment Record', `${adminUrl(bookingId)}&section=communications`)}</p>`),
   };
+}
+
+export function renderScenarioDigest(day: string, due: number, overdue: number): Envelope {
+  const heading = 'Practical Test Scenarios — Daily Review';
+  return { from: 'DPE Booking System <noreply@dperyan.com>', to: [RYAN], subject: `${heading} — ${day}`,
+    html: wrap(heading, `<p>${due} due today · ${overdue} overdue.</p><p>${link('Review Practical Test Scenarios in Needs Attention', 'https://dperyan.com/admin')}</p><p>No applicant scenarios were sent by this reminder.</p>`) };
 }

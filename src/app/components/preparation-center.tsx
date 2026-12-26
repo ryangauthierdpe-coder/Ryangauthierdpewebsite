@@ -20,8 +20,9 @@ const guidePrefix = `${PREPARATION_CENTER}/`;
 const legacy: Record<string, string> = { 'private-pilot': 'private-pilot', 'instrument-rating': 'instrument', 'commercial-pilot': 'commercial' };
 
 const briefing = [
-  [APPOINTMENT_LABELS.confirmed, 'After you receive written confirmation, reserve your aircraft and verify the date, time, and meeting location. Review the assigned briefing when you receive it.'],
-  ['About 7 Days Before', 'Aim to complete the applicable IACRA application and have your recommending instructor review and sign it as required.'],
+  ['After Confirmation', 'After you receive written confirmation, reserve your aircraft and verify the date, time, and meeting location.'],
+  ['Approximately 10 Days Before', 'If your practical test requires a scenario, I’ll typically send it approximately 10 days before your appointment. For appointments scheduled on shorter notice, I’ll send it as soon as practical. If you haven’t received it by one week before your test, please contact me.'],
+  ['About a Week Before', 'Aim to complete the applicable IACRA application and have your recommending instructor review and sign it as required.'],
   ['Before Test Day', 'Review your applicable endorsements, the aircraft’s signed maintenance records, weather and aircraft availability. Update calculations for the actual conditions.'],
 ];
 

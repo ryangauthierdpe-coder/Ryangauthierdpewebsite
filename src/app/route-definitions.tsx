@@ -1,8 +1,10 @@
 import type { ComponentType } from 'react';
-import type { RouteObject } from 'react-router';
+import { useLoaderData, type RouteObject } from 'react-router';
 import { Root } from './components/Root';
 import { PageLoading } from './components/site-ui';
 import type { PublicPath } from './site-metadata';
+import { importPage, loadNavigationPage } from './deployment-recovery';
+import { RouteErrorBoundary } from './components/route-recovery';
 
 // These loaders are used by the browser and the build-time renderer.
 const publicLoaders = {
@@ -23,23 +25,37 @@ type ReadyPage = { path: PublicPath; Component: ComponentType };
 export async function loadPublicRoute(pathname: string): Promise<ReadyPage | undefined> {
   const path = (pathname.toLowerCase().replace(/\/$/, '') || '/') as PublicPath;
   if (!Object.prototype.hasOwnProperty.call(publicLoaders, path)) return;
-  return { path, Component: await publicLoaders[path]() };
+  return { path, Component: await importPage(publicLoaders[path]) };
+}
+
+function LoadedPage() {
+  const { Page } = useLoaderData<{ Page: ComponentType }>();
+  return <Page />;
+}
+
+function deferredPage(load: () => Promise<ComponentType>): Pick<RouteObject, 'loader' | 'Component' | 'ErrorBoundary'> {
+  return {
+    loader: async ({ request }) => ({ Page: await loadNavigationPage(load, request) }),
+    Component: LoadedPage,
+    ErrorBoundary: RouteErrorBoundary,
+  };
 }
 
 export function createRoutes(readyPage?: ReadyPage, publicOnly = false): RouteObject[] {
   const publicRoutes: RouteObject[] = Object.entries(publicLoaders).map(([path, load]) => {
     const component = readyPage?.path === path
       ? { Component: readyPage.Component }
-      : { lazy: async () => ({ Component: await load() }) };
+      : deferredPage(load);
     return path === '/' ? { index: true, ...component } : { path: path.slice(1), ...component };
   });
   return [{
     path: '/',
     Component: Root,
+    ErrorBoundary: RouteErrorBoundary,
     hydrateFallbackElement: <PageLoading />,
     children: publicOnly ? publicRoutes : [
       ...publicRoutes,
-      { path: 'appointment-proposal', lazy: async () => ({ Component: (await import('./components/appointment-proposal-page')).AppointmentProposalPage }) },
+      { path: 'appointment-proposal', ...deferredPage(() => import('./components/appointment-proposal-page').then(module => module.AppointmentProposalPage)) },
       { path: 'admin', element: null },
     ],
   }];

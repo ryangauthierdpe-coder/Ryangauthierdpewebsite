@@ -1,4 +1,5 @@
 import { bookingRange, easternTime, getService, isAdministrative, isDate, ZONE } from './scheduling.ts';
+import type { ScenarioSnapshot } from './scenario-policy.ts';
 
 export const WST_NAME = 'Westerly State Airport (WST)';
 export const GON_NAME = 'Groton–New London Airport (GON)';
@@ -32,13 +33,13 @@ export type ApprovedLocation = { kind: 'WST' | 'GON' | 'other'; airport: string;
 export type ProposalTerms = { selectedDate: string; selectedTime: string; approvedLocation: ApprovedLocation; examFee: string; travelFeeCents: number };
 export type ProposalStatus = 'awaiting' | 'accepted' | 'declined' | 'withdrawn' | 'superseded';
 export type ProposalView = ProposalTerms & { version: number; status: ProposalStatus; remarks: string; expiresAt: string; respondedAt?: string };
-export type MessageType = 'request-alert' | 'receipt' | 'proposal' | 'revised-proposal' | 'proposal-accepted' | 'proposal-declined' | 'confirmation' | 'pending-update' | 'reschedule' | 'decline' | 'cancellation' | 'reminder' | 'zoom';
-export type Communication = { id: string; type: MessageType; recipient: string; at: string; status: 'not-sent' | 'unverified' | 'accepted' | 'failed' | 'fallback'; reason?: string; fallbackToRyan?: boolean; providerId?: string };
+export type MessageType = 'request-alert' | 'receipt' | 'proposal' | 'revised-proposal' | 'proposal-accepted' | 'proposal-declined' | 'confirmation' | 'pending-update' | 'reschedule' | 'decline' | 'cancellation' | 'reminder' | 'zoom' | 'scenario';
+export type Communication = { id: string; type: MessageType; recipient: string; at: string; status: 'not-sent' | 'unverified' | 'accepted' | 'failed' | 'fallback' | 'external'; reason?: string; fallbackToRyan?: boolean; providerId?: string; scenario?: ScenarioSnapshot };
 export const messageLabels: Record<MessageType, string> = {
   'request-alert': 'Internal Request Alert', receipt: 'Request Acknowledgment', proposal: 'Appointment Proposal',
   'revised-proposal': 'Revised Appointment Proposal', 'proposal-accepted': 'Proposal Accepted', 'proposal-declined': 'Proposal Declined',
   confirmation: 'Appointment Confirmation', 'pending-update': 'Pending Request Update', reschedule: 'Appointment Update',
-  decline: 'Request Decline', cancellation: 'Cancellation', reminder: 'Appointment Reminder', zoom: 'Zoom Meeting Details',
+  decline: 'Request Decline', cancellation: 'Cancellation', reminder: 'Appointment Reminder', zoom: 'Zoom Meeting Details', scenario: 'Practical Test Scenario',
 };
 
 export const boundedText = (value: unknown, max = 180) => typeof value === 'string' ? value.trim().slice(0, max) : '';

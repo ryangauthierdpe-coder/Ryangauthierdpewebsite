@@ -20,7 +20,7 @@
 
 The December 26, 2026 audit was partial. It does not establish a comprehensive Library review or comprehensive verification of a guide or checklist. Builds, deploys, refreshes, and broken-link checks never change any of these records.
 
-See the [consolidated baseline audit](faa-baseline-audit.md) for source comparisons, limitations, and recommendations, and the [targeted correction record](faa-targeted-corrections.md) for changes applied afterward. When no comprehensive Library review is documented, the public Library displays only the latest partial review date.
+See the [consolidated baseline audit](faa-baseline-audit.md) for source comparisons, limitations, and recommendations, and the [targeted correction record](faa-targeted-corrections.md) for changes applied afterward. The public Library displays the latest recorded Library review date as “References Last Reviewed,” with a note that selected references are reviewed. The underlying audit and verification metadata still distinguish targeted checks, partial audits, and comprehensive reviews.
 
 ## Update Workflow
 

@@ -46,6 +46,7 @@ pg -q --single-transaction -f - < "$lease_migration"
 move_migration="$root/supabase/migrations/20261227000000_admin_booking_movement.sql"
 pg -q --single-transaction -f - < "$move_migration"
 pg -q --single-transaction -f - < "$move_migration"
+[ "$(pg -qAt -f - < "$root/supabase/operations/scenario-release-preflight.sql")" = 't|t|t|t|t|t' ]
 pg -q <<'SQL'
 DO $$
 BEGIN
@@ -74,6 +75,16 @@ DECLARE
   owner_one uuid := '00000000-0000-4000-8000-000000000001';
   owner_two uuid := '00000000-0000-4000-8000-000000000002';
 BEGIN
+  IF NOT public.dpe_booking_lease('booking_scenario_digest_2027-01-10', owner_one, false)
+    OR public.dpe_booking_lease('booking_scenario_digest_2027-01-10', owner_two, false) THEN
+    RAISE EXCEPTION 'Digest lease could not serialize parallel invocations';
+  END IF;
+  INSERT INTO public.kv_store_e4d9f7d7 VALUES ('scenario_digest_2027-01-10', '{"status":"unverified"}');
+  PERFORM public.dpe_booking_lease('booking_scenario_digest_2027-01-10', owner_one, true);
+  IF NOT public.dpe_booking_lease('booking_scenario_presets', owner_one, false) THEN
+    RAISE EXCEPTION 'Preset lease could not be acquired';
+  END IF;
+  PERFORM public.dpe_booking_lease('booking_scenario_presets', owner_one, true);
   IF NOT public.dpe_booking_lease('booking_legacy', owner_one, false) THEN
     RAISE EXCEPTION 'Lease could not be acquired';
   END IF;
@@ -166,4 +177,64 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.kv_store_e4d9f7d7 WHERE key='booking_move_test' AND value=payload) THEN RAISE EXCEPTION 'History not preserved'; END IF;
 END $$;
 SQL
-echo 'PostgreSQL migrations passed: backup/restore, unchanged legacy rows, RLS/grants, leases, simultaneous confirmations, conflicting reschedules, slot release, and atomic Trash/restore.'
+
+# Run the exact operator SQL against local doubles for Cron, Vault, and pg_net.
+# No network effects; the job body records a marker instead of making a request.
+pg -q <<'SQL'
+create schema cron;
+create schema vault;
+create schema net;
+create table cron.job (jobid bigint generated always as identity primary key, jobname text unique, schedule text, command text, active boolean);
+create table vault.secrets (name text primary key, fixture text);
+create view vault.decrypted_secrets as select name, fixture as decrypted_secret from vault.secrets;
+insert into vault.secrets values
+  ('dpe_scenario_project_url', 'https://abcdefghijklmnopqrst.supabase.co'),
+  ('dpe_scenario_service_role', 'test-only-vault-value');
+create function cron.schedule(text,text,text) returns bigint language sql as $$
+  insert into cron.job(jobname,schedule,command,active) values ($1,$2,$3,true)
+    on conflict (jobname) do update set schedule=excluded.schedule,command=excluded.command
+    returning jobid;
+$$;
+create function cron.alter_job(bigint, active boolean) returns void language sql as $$
+  update cron.job set active=$2 where jobid=$1;
+$$;
+create table net.captures (id bigint generated always as identity);
+create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds integer) returns bigint language plpgsql as $$
+declare captured bigint;
+begin
+  if url <> 'https://abcdefghijklmnopqrst.supabase.co/functions/v1/make-server-e4d9f7d7/internal/scenario-digest'
+    or headers->>'Authorization' <> 'Bearer test-only-vault-value' then
+    raise exception 'Unexpected scenario digest destination or authentication';
+  end if;
+  insert into net.captures default values returning id into captured;
+  return captured;
+end $$;
+SQL
+pg -q -f - < "$root/supabase/operations/install-scenario-digest.sql"
+pg -q -f - < "$root/supabase/operations/install-scenario-digest.sql"
+pg -q <<'SQL'
+DO $$
+declare
+  job cron.job;
+  fixture record;
+  n bigint;
+begin
+  select * into strict job from cron.job;
+  if job.jobname <> 'dpe-practical-test-scenario-digest' or job.schedule <> '0 11,12 * * *' or job.active then
+    raise exception 'Install must leave one disabled schedule';
+  end if;
+  for fixture in select * from (values
+    ('2027-01-10 11:00+00',0), ('2027-01-10 12:00+00',1),
+    ('2027-07-10 11:00+00',1), ('2027-07-10 12:00+00',0),
+    ('2027-03-14 11:00+00',1), ('2027-03-14 12:00+00',0),
+    ('2027-11-07 11:00+00',0), ('2027-11-07 12:00+00',1)
+  ) as fixtures(tick, expected)
+  loop
+    truncate net.captures;
+    execute replace(job.command, 'statement_timestamp()', quote_literal(fixture.tick) || '::timestamptz');
+    select count(*) into n from net.captures;
+    if n <> fixture.expected then raise exception 'DST gate failed on %', fixture.tick; end if;
+  end loop;
+end $$;
+SQL
+echo 'PostgreSQL migrations and digest setup passed: legacy records, RLS/grants, leases, overlap and Trash/restore, repeatable disabled job, and both Eastern DST transitions.'

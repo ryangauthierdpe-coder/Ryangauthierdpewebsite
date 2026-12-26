@@ -4,14 +4,15 @@ import * as kv from './kv_store.tsx';
 import { inspectLinkedEvent, stableCalendarId, synchronizeCalendar } from './appointment-calendar.ts';
 import { calendarIssue, calendarReviewSignature } from './calendar-review.ts';
 import { ADMIN_OFFICE, boundedText, GON_NAME, locationReady, parseEasternDeadline, PROPOSAL_VALIDITY_MS, serviceFeeCents, serviceLabel, usesAdministrativeLocation as adminService, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type ProposalTerms, type ProposalView } from './appointment-policy.ts';
-import { fallbackEnvelope, mailbox, mailTerms, renderAppointmentMail, renderWebsiteMessage, requestPreference, sendEnvelope } from './appointment-mail.ts';
+import { fallbackEnvelope, mailbox, mailTerms, renderAppointmentMail, renderScenarioDigest, renderWebsiteMessage, requestPreference, sendEnvelope } from './appointment-mail.ts';
 import { resolvePracticalRating } from './applicant-resources.ts';
 import { busyForDay, confirmationProblem } from './live-availability.ts';
 import { bookingRange, easternDate, FOLLOW_UP_TIME, getService, isAdministrative, isDate, MAX_BOOKING_WINDOW, overlaps } from './scheduling.ts';
 import { activeNotice, getOperationsSettings, SETTINGS_KEY } from './operations-settings.ts';
 import { bookingPage, moveBooking } from './booking-storage.ts';
-import { dayPolicy, manualDateHasCapacity, policyAllowsAppointment, publicDateInWindow, publicDay, validatePolicy, type AvailabilityPolicy, type PublishedDay } from './availability-policy.ts';
+import { addCivilDays, dayPolicy, manualDateHasCapacity, policyAllowsAppointment, publicDateInWindow, publicDay, validatePolicy, type AvailabilityPolicy, type PublishedDay } from './availability-policy.ts';
 import { getAvailabilityPolicy, saveAvailabilityPolicy } from './availability-storage.ts';
+import { parseScenario, scenarioBasis, scenarioMessages, scenarioTask, type ScenarioDraft, type ScenarioPresets } from './scenario-policy.ts';
 
 const timestamp = () => new Date().toISOString();
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -32,6 +33,10 @@ const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), by
 
 class Problem extends Error {
   constructor(message: string, readonly status: 400 | 404 | 409 | 410 | 503 = 400) { super(message); }
+}
+function scenarioInput(value: unknown, complete = false): ScenarioDraft {
+  try { return parseScenario(value, complete); }
+  catch (error) { throw new Problem(error instanceof Error ? error.message : 'Check the scenario details.'); }
 }
 function guarded(run: (c: Context) => Promise<Response>) {
   return async (c: Context) => {
@@ -122,6 +127,11 @@ async function dispatch(b: any, storageKey: string, type: MessageType, key: stri
   const mail = renderAppointmentMail(type, { ...b, linkedOriginalService: linkedOriginal?.serviceType }, options);
   const hold = ['confirmation', 'reschedule', 'reminder', 'zoom'].includes(type) && !locationReady(b);
   const entry: Communication = { id, type, recipient: mail.to[0], at: timestamp(), status: enabled && !hold ? 'unverified' : 'not-sent' };
+  if (type === 'scenario' && options.scenario) {
+    entry.reason = 'Send claimed; provider outcome has not been verified.';
+    entry.scenario = { basis: scenarioBasis(b), draft: options.scenario, subject: mail.subject, html: mail.html,
+      from: mail.from, cc: mail.cc, replyTo: mail.reply_to };
+  }
   if (hold) entry.reason = 'Verify the saved meeting location or format before notifying the applicant.';
   else if (!enabled) entry.reason = 'Email was not requested.';
   entries.push(entry);
@@ -134,6 +144,7 @@ async function dispatch(b: any, storageKey: string, type: MessageType, key: stri
     : { ok: false as const, reason: 'The recipient address is not valid.', uncertain: false, domainRejected: false };
   if (result.ok) {
     entry.status = 'accepted';
+    if (type === 'scenario') delete entry.reason;
     entry.providerId = result.id;
     if (type === 'receipt') logHistory(b, 'Auto-Reply Email Sent', 'Request acknowledgment accepted by email provider.');
   } else {
@@ -154,7 +165,7 @@ async function dispatch(b: any, storageKey: string, type: MessageType, key: stri
   return entry;
 }
 function warning(entry?: Communication) {
-  if (!entry || entry.status === 'accepted') return undefined;
+  if (!entry || entry.status === 'accepted' || entry.status === 'external') return undefined;
   if (entry.status === 'not-sent' && entry.reason === 'Email was not requested.') return undefined;
   return entry.fallbackToRyan ? 'The applicant email was rejected. The provider accepted a Ryan-only fallback notice.' : entry.reason || 'The applicant notification could not be verified.';
 }
@@ -410,6 +421,53 @@ export function registerBookingOperations(app: Hono, api: string) {
   const root = `${api}/bookings`;
   const settingsRoute = `${api}/operations-settings`;
   const availabilityRoute = `${api}/availability-settings`;
+  const presetsKey = 'scenario_presets';
+  const loadPresets = async (): Promise<ScenarioPresets> => await kv.get(presetsKey) ?? { version: '', items: [] };
+  app.get(`${root}/scenario-presets`, guarded(async c => c.json(await loadPresets())));
+  app.put(`${root}/scenario-presets`, guarded(async c => {
+    const input = await body(c);
+    return lease('booking_scenario_presets', async () => {
+      const current = await loadPresets();
+      if (input.version !== current.version) throw new Problem('Presets changed. Reopen the composer before saving again.', 409);
+      const label = trim(input.label, 100), id = trim(input.id, 100);
+      const fixed = ['private-pilot', 'instrument', 'commercial'].map(kind => `default:${kind}`);
+      if (!label || (id && !fixed.includes(id) && !current.items.some(item => item.id === id))) throw new Problem('Choose a valid preset and name.');
+      if (!id && current.items.length >= 100) throw new Problem('Update or remove an existing preset before adding another.');
+      const items = current.items.filter(item => item.id !== id);
+      if (input.remove !== true) items.push({ id: id || crypto.randomUUID(), label, draft: scenarioInput(input.draft) });
+      const next = { version: crypto.randomUUID(), items };
+      await kv.set(presetsKey, next);
+      return c.json(next);
+    });
+  }));
+
+  // Supabase Cron invokes this endpoint with the existing service-role credential.
+  // An admin/browser JWT or anon key cannot run the scheduler.
+  app.post(`${api}/internal/scenario-digest`, guarded(async c => {
+    const role = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!role || c.req.header('Authorization') !== `Bearer ${role}`) return c.json({ error: 'Not authorized.' }, 401);
+    const now = Date.now(), day = easternDate(new Date(now));
+    const key = `scenario_digest_${day}`;
+    return lease(`booking_scenario_digest_${day}`, async () => {
+      if (await kv.get(key)) return c.json({ status: 'already-claimed' });
+      let after = '', due = 0, overdue = 0;
+      do {
+        const page = await bookingPage(false, after, { from: day, to: addCivilDays(day, 10) });
+        for (const b of page.values) {
+          const task = scenarioTask(b, now);
+          if (task?.notify) task.timing === 'Overdue' ? overdue++ : due++;
+        }
+        after = page.next ?? '';
+      } while (after);
+      if (!due && !overdue) return c.json({ status: 'nothing-due' });
+      const claim = { day, due, overdue, status: 'unverified', at: timestamp() };
+      await kv.set(key, claim);
+      const sent = await sendEnvelope(renderScenarioDigest(day, due, overdue), key);
+      const status = sent.ok ? 'accepted' : sent.uncertain ? 'unverified' : 'failed';
+      await kv.set(key, { ...claim, status, ...(sent.ok ? { providerId: sent.id } : { reason: sent.reason }) });
+      return c.json({ status, due, overdue });
+    });
+  }));
   app.get(availabilityRoute, guarded(async c => c.json({ policy: await getAvailabilityPolicy() })));
   app.put(availabilityRoute, guarded(async c => {
     const input = await body(c, false, 420000);
@@ -611,7 +669,7 @@ export function registerBookingOperations(app: Hono, api: string) {
         status: 'not-sent', reason: 'No attempt was recorded for this version. Examiner reviewed the outstanding issue.' };
       (b.communications ??= []).push(entry);
     }
-    if (!entry || entry.status === 'accepted') throw new Problem('That communication does not require review.');
+    if (!entry || entry.status === 'accepted' || entry.status === 'external') throw new Problem('That communication does not require review.');
     b.reviewedCommunications = [...new Set([...(b.reviewedCommunications ?? []), entry.id])];
     logHistory(b, 'Communication Reviewed', 'Examiner reviewed the provider outcome; no message was sent.');
     await persist(key, b);
@@ -719,6 +777,62 @@ export function registerBookingOperations(app: Hono, api: string) {
     checkVersion(b, (await body(c, true)).expectedVersion);
     requireUpcoming(b);
     return result(c, b, await dispatch(b, id, 'reminder', String(b.revision ?? 0)));
+  }));
+  app.post(`${root}/:id/scenario`, mutate(async (c, id) => {
+    const { booking: b } = await getBooking(id);
+    const input = await body(c);
+    const action = input.action;
+    if (typeof input.expectedVersion !== 'string') throw new Problem('Refresh the appointment before continuing.', 409);
+    const actionId = typeof input.actionId === 'string' && uuid.test(input.actionId) ? input.actionId : '';
+    if ((action === 'send' || action === 'external') && actionId) {
+      const existing = scenarioMessages(b).find(entry => entry.id === `${id}/scenario/${actionId}`);
+      if (existing) return result(c, b, existing);
+    }
+    checkVersion(b, input.expectedVersion);
+    if (!scenarioTask(b)) throw new Problem('Scenarios are available only for applicable, confirmed upcoming practical tests.', 409);
+    const basis = scenarioBasis(b);
+    if (action === 'not-required' || action === 'required') {
+      b.scenario = { ...b.scenario, notRequired: action === 'not-required' };
+      logHistory(b, action === 'not-required' ? 'Scenario Marked Not Required' : 'Scenario Requirement Restored', 'No email was sent.');
+      await persist(id, b);
+      return result(c, b);
+    }
+    if (action === 'external' && actionId) {
+      const externalDate = trim(input.externalDate, 10);
+      if (!isDate(externalDate) || externalDate > easternDate()) throw new Problem('Enter the actual external send date, no later than today.');
+      const recipient = input.recipient === undefined || input.recipient === '' ? mailbox(b.email) : mailbox(input.recipient);
+      if (!recipient) throw new Problem('Enter the email address used for the external send.');
+      const entry: Communication = {
+        id: `${id}/scenario/${actionId}`, type: 'scenario', recipient, at: timestamp(), status: 'external',
+        scenario: { basis, externalDate, externalText: trim(input.externalText, 10000) || undefined },
+      };
+      (b.communications ??= []).push(entry);
+      b.scenario = { ...b.scenario, notRequired: false };
+      logHistory(b, 'Scenario Marked Sent Externally', `Examiner reported sending on ${externalDate}. No email was sent by this action.`);
+      await persist(id, b);
+      return result(c, b, entry);
+    }
+    if (!['draft', 'preview', 'send'].includes(action)) throw new Problem('Choose a valid scenario action.');
+    const draft = scenarioInput(input.draft, action !== 'draft');
+    if (action === 'draft') {
+      b.scenario = { ...b.scenario, draft, basis };
+      await persist(id, b);
+      return result(c, b);
+    }
+    if (b.scenario?.notRequired) throw new Problem('Restore the scenario requirement before sending.');
+    if (!locationReady(b) || serviceFeeCents(b.examFee) === undefined || !mailbox(b.email)) {
+      throw new Problem('Verify the meeting location, recorded practical test fee, and applicant email before preparing a send.', 409);
+    }
+    const mail = renderAppointmentMail('scenario', b, { scenario: draft });
+    const preview = await digest(JSON.stringify([versionOf(b), draft, mail]));
+    if (action === 'preview') return c.json({ preview, mail });
+    if (!actionId || input.preview !== preview) throw new Problem('Review a current email preview before sending.', 409);
+    const entries = scenarioMessages(b), last = entries[entries.length - 1];
+    if (last?.status === 'unverified' && !b.reviewedCommunications?.includes(last.id)) {
+      throw new Problem('Check provider activity and mark the unverified attempt reviewed in Applicant Communications before sending another copy.', 409);
+    }
+    b.scenario = { draft, basis };
+    return result(c, b, await dispatch(b, id, 'scenario', actionId, true, { scenario: draft }));
   }));
   app.post(`${root}/:id/proposal`, mutate(async (c, id) => {
     const { booking: b } = await getBooking(id);

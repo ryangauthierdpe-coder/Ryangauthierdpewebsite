@@ -2,16 +2,18 @@ import { lazy, Suspense, useState, useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate, useNavigation } from 'react-router';
 import { ChatBox } from './chat-box';
 import { ArrowRight, CalendarCheck, ChevronDown, Menu, X } from 'lucide-react';
-import { PageLoading, primaryLink, siteWidth } from './site-ui';
+import { primaryLink, siteWidth } from './site-ui';
 import { AnalyticsTracker } from './AnalyticsTracker';
 import { SpeedInsightsTracker } from './SpeedInsightsTracker';
 import { EXAMINER, examinerEmail, getPublicPage, privatePageTitles, publicStructuredData, SITE_NAME } from '../site-metadata';
 import { APPOINTMENT_LABELS } from '../booking-copy';
 import { resourceNavigation as resourceLinks } from '../applicant-links';
+import { importPage, stalledNavigationEvent, type StalledNavigation } from '../deployment-recovery';
+import { RouteRecovery } from './route-recovery';
 
 const navLink = 'flex min-h-11 items-center gap-1 rounded-md px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-emerald-300';
-const AdminPage = lazy(async () => ({ default: (await import('./admin-workspace')).AdminPage }));
-const AdminLogin = lazy(async () => ({ default: (await import('./admin-login')).AdminLogin }));
+const AdminPage = lazy(async () => ({ default: await importPage(() => import('./admin-workspace').then(module => module.AdminPage)) }));
+const AdminLogin = lazy(async () => ({ default: await importPage(() => import('./admin-login').then(module => module.AdminLogin)) }));
 
 function readAdminToken() {
   try {
@@ -25,18 +27,25 @@ export function Root() {
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [showAdminPage, setShowAdminPage] = useState(false);
   const [adminToken, setAdminToken] = useState(readAdminToken);
+  const [stalled, setStalled] = useState<StalledNavigation>();
   const location = useLocation();
   const navigation = useNavigation();
   const navigate = useNavigate();
   const adminRoute = /^\/admin\/?$/i.test(location.pathname);
   const proposalRoute = /^\/appointment-proposal\/?$/i.test(location.pathname);
   const adminView = adminRoute || showAdminPage;
-  const currentPage = getPublicPage(location.pathname);
-  const nextPage = navigation.state === 'loading' && navigation.location ? getPublicPage(navigation.location.pathname) : undefined;
-  const editorialTransition = Boolean(
-    nextPage && currentPage && currentPage.url !== nextPage.url &&
-    new URL(currentPage.url).pathname !== '/schedule' && new URL(nextPage.url).pathname !== '/schedule',
-  );
+  useEffect(() => {
+    const pending = (event: Event) => {
+      const { detail } = event as CustomEvent<StalledNavigation>;
+      event.preventDefault();
+      setStalled(detail);
+      detail.signal.addEventListener('abort', () => setStalled(current => current === detail ? undefined : current), { once: true });
+    };
+    window.addEventListener(stalledNavigationEvent, pending);
+    return () => window.removeEventListener(stalledNavigationEvent, pending);
+  }, []);
+
+  useEffect(() => { setShowAdminPage(false); }, [location.pathname]);
 
   useEffect(() => {
     const privatePath = adminView ? '/admin' : proposalRoute ? '/appointment-proposal' : undefined;
@@ -105,7 +114,6 @@ export function Root() {
   const handleNavigation = () => {
     setIsMenuOpen(false);
     setResourcesOpen(false);
-    setShowAdminPage(false);
     window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   };
 
@@ -153,21 +161,25 @@ export function Root() {
         {isMenuOpen && <div id="mobile-navigation" className={`${siteWidth} max-h-[calc(100dvh-4rem)] space-y-1 overflow-y-auto border-t border-white/15 py-3 lg:hidden`}>
           {[['Services','/#services-section'], ['Preparation','/preparation'], ...resourceLinks, ['About','/about'], [APPOINTMENT_LABELS.availability,'/schedule']].map(([label,path]) => <Link to={path} key={path} onClick={handleNavigation} className={`${navLink} w-full`}>{label}</Link>)}
         </div>}
-        {!adminView && editorialTransition && <div role="status" className="pointer-events-none absolute inset-x-0 top-full h-0.5 bg-emerald-500">
+        {!stalled && !adminView && navigation.state === 'loading' && <div role="status" className="pointer-events-none absolute inset-x-0 top-full h-0.5 bg-emerald-500">
           <span className="sr-only">Loading page…</span>
         </div>}
       </nav>
 
       <main id="main-content" tabIndex={-1} className="scroll-mt-16">
+        {stalled && <RouteRecovery moduleFailure
+          destination={stalled.url + (navigation.location?.hash ?? '')}
+          onStay={() => {
+            setStalled(undefined);
+            void navigate(location.pathname + location.search + location.hash, { replace: true, state: location.state, preventScrollReset: true });
+          }} />}
         {adminView ? <Suspense fallback={<p className={`${siteWidth} py-10`} role="status">Loading admin access…</p>}>
           {adminToken ? <AdminPage accessToken={adminToken} onSessionExpired={clearAdminSession} onLogout={() => {
             clearAdminSession();
             setShowAdminPage(false);
             if (adminRoute) void navigate('/');
           }} /> : <AdminLogin onLoginSuccess={() => setAdminToken(readAdminToken())} />}
-        </Suspense> : (
-          nextPage && !editorialTransition ? <PageLoading /> : <Outlet />
-        )}
+        </Suspense> : <Outlet />}
       </main>
 
       {!proposalRoute && !adminView && !/^\/preparation\/(?:private-pilot|instrument|commercial)\/?$/.test(location.pathname) && <ChatBox />}

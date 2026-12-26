@@ -26,7 +26,7 @@ const inputStyle = 'min-h-11 w-full rounded-lg border border-stone-300 bg-white 
 const textAction = 'min-h-11 rounded px-1 text-sm font-semibold text-emerald-900 underline underline-offset-4 focus-visible:outline-2';
 const statusLabels: Record<Communication['status'], string> = {
   'not-sent': 'Not Sent', unverified: 'Outcome Unverified', accepted: 'Provider Accepted',
-  failed: 'Failed', fallback: 'Ryan-Only Fallback Notification',
+  failed: 'Failed', fallback: 'Ryan-Only Fallback Notification', external: 'Sent Externally',
 };
 const proposalLabels = {
   awaiting: 'Awaiting Applicant Acceptance', accepted: 'Proposal Accepted', declined: 'Proposal Declined',
@@ -245,8 +245,15 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
           <p><strong>{messageLabels[entry.type]}</strong> · <span className={['failed', 'unverified', 'fallback'].includes(entry.status) ? 'font-semibold text-amber-900' : ''}>{entry.status === 'not-sent' ? entry.reason === 'Email was not requested.' ? 'Deliberately Skipped' : 'Not Sent' : statusLabels[entry.status]}</span></p>
           <p className="break-words text-sm">{entry.recipient} · {easternTimestamp(entry.at)}</p>
           {entry.reason && <p className="text-sm">{entry.reason}</p>}
+          {entry.scenario && <details className="text-sm">
+            <summary className="min-h-11 cursor-pointer py-2.5 font-semibold focus-visible:outline-2">View Recorded Scenario</summary>
+            {entry.scenario.externalDate && <p>Examiner reported sending on {entry.scenario.externalDate}. No provider outcome is recorded.</p>}
+            {entry.scenario.externalDate && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{entry.scenario.externalText || 'No original message was provided.'}</p>}
+            {entry.scenario.subject && <p><strong>Subject:</strong> {entry.scenario.subject}</p>}
+            {entry.scenario.html && <iframe className="mt-2 h-72 w-full rounded border border-slate-300 bg-white" title="Recorded Scenario Email Body" sandbox="" srcDoc={entry.scenario.html} />}
+          </details>}
           {entry.fallbackToRyan && <p className="text-sm">The provider accepted a Ryan-only fallback notification.</p>}
-          {b.reviewedCommunications?.includes(entry.id) ? <p className="text-sm font-semibold text-slate-700">Reviewed by Examiner</p> : entry.status !== 'accepted' && <>
+          {b.reviewedCommunications?.includes(entry.id) ? <p className="text-sm font-semibold text-slate-700">Reviewed by Examiner</p> : entry.status !== 'accepted' && entry.status !== 'external' && <>
             {entry.status === 'unverified' && <p className="text-sm">Check the provider activity first. This may already have been sent.</p>}
             <button type="button" className={textAction} disabled={!!pending} onClick={() => {
               if (entry.status !== 'unverified' || window.confirm('Have you reviewed the provider activity? Marking this reviewed does not send an email.')) void run('Issue reviewed. No message was sent.', '/review-communication', { messageId: entry.id });
