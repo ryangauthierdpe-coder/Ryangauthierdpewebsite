@@ -15,13 +15,13 @@ export const libraryReview: {
 } = {
   latestAudit: {
     reviewedOn: '2026-12-26',
-    evidence: 'docs/faa-reference-maintenance.md',
-    scope: 'Selected publications were verified; some regulatory and procedural sources still need review.',
+    evidence: 'docs/faa-baseline-audit.md',
+    scope: 'Selected publications and requirements were checked against official sources.',
   },
   comprehensiveReview: null,
 };
 
-export const preparationContentRevision = '2026-12-24';
+export const preparationContentRevision = '2026-12-26'; // Targeted editorial corrections; not a comprehensive review.
 export const guideReviews: Readonly<Record<'private-pilot' | 'instrument' | 'commercial', ContentReview>> = {
   'private-pilot': { revisedOn: preparationContentRevision },
   instrument: { revisedOn: preparationContentRevision },

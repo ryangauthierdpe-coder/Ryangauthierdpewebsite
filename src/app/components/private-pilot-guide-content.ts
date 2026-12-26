@@ -3,6 +3,7 @@ import { EXAMINER_LOADING_DETAILS, FOREIGN_CHECKLIST, FOREIGN_DOCUMENTS, INITIAL
 import type { Aircraft, Block, ExperienceRow, Group, GuideSection, Item, MaintenanceRow, Pathway, Reference } from './preparation-guide-model';
 import { aircraftEndorsementSamples, endorsementSample as sample } from './preparation-endorsement-samples';
 import { digestTopic } from '../applicant-links';
+import { PRACTICAL_TEST_CREDIT, PRACTICAL_TEST_INCREMENTS } from '../retest-policy';
 
 export type { GuideSection } from './preparation-guide-model';
 
@@ -149,7 +150,7 @@ export const guideSections: GuideSection[] = [
     group(undefined, text(`Review ${ENDORSEMENTS_EDITION}, Appendix A, with your instructor. Endorsements must be properly dated and signed and include the applicable instructor certificate details and recent experience end date or certificate expiration date. The samples are guidance, not endorsements issued by this checklist. One legally sufficient entry can cover multiple requirements; verify that it addresses each applicable provision.`), refs(ac)),
     group('Practical Test Eligibility Endorsements — As applicable', endorsements(
       ['A.36 — Aeronautical knowledge test', '§§ 61.35(a)(1), 61.103(d) and 61.105. Review the historical authorization if required; it does not need to be reissued just because the practical test is next.', undefined, [sample('A.36')]],
-      ['A.1 — Practical test prerequisites', '§ 61.39(a)(6)(i) and (ii). Verify the required preparation training was received and logged within the two calendar months preceding the month of application, and the applicant was found prepared. When § 61.109(a)(4) or (b)(4) applies, separately verify three hours of practical test preparation training in the applicable airplane class within the preceding two calendar months from the month of the test. Verify both windows after rescheduling.', undefined, [sample('A.1')]],
+      ['A.1 — Practical test prerequisites', 'Under § 61.39(a)(6)(i) and (ii), verify applicable preparation was received and logged within the two calendar months preceding the month of application, and that the instructor found you prepared. Under § 61.109(a)(4) or (b)(4), when applicable, verify three hours of preparation in the appropriate airplane class within the preceding two calendar months from the month of the test. The same training can satisfy both if it meets both rules. Recheck each window when dates change.', undefined, [sample('A.1')]],
       ['A.2 — Knowledge test deficiencies', '§ 61.39(a)(6)(iii), as applicable. Confirm you reviewed the deficient knowledge areas with your instructor and obtained the appropriate endorsement.', undefined, [sample('A.2')]],
     ), { kind: 'reminders', topic: 'training' }, { kind: 'knowledge' },
     refs(['Debrief Digest: Turn Knowledge-Test Deficiencies into Scenarios', digestTopic('knowledge-test-deficiencies')])),
@@ -260,8 +261,8 @@ export const guideSections: GuideSection[] = [
       text('Use the notice to identify outstanding tasks. Complete required training and the § 61.49 endorsement, and submit the applicable IACRA application with a fresh instructor recommendation. Recheck eligibility before the new appointment.'), refs(cfr('61.49'))),
     conditional(['continuation'], 'Continuations — Following a Letter of Discontinuance',
       text('Use the letter to identify what remains and coordinate completion. Keep the application in order and recheck applicable knowledge test, medical and endorsement dates before the new appointment.')),
-    conditional(['retest', 'continuation'], 'Credit for previously satisfactory areas', callout('Under § 61.43(f), pass the remainder within 60 days after the date the practical test was discontinued; present the original Notice of Disapproval or Letter of Discontinuance as appropriate and a properly completed and signed application. Complete any additional training needed and obtain applicable instructor endorsements.'),
-    { kind: 'reminders', topic: 'credit' }, refs(cfr('61.43'))),
+    conditional(['retest', 'continuation'], 'Credit for previously satisfactory areas', callout(PRACTICAL_TEST_CREDIT),
+    text(PRACTICAL_TEST_INCREMENTS), { kind: 'reminders', topic: 'credit' }, refs(cfr('61.43'), cfr('61.39'))),
     group(undefined, refs(['Published practical test fee, retest and discontinuance policies', '/faq#booking-policies'], ['Current practical test fees', '/#services-section'])),
   ] },
   { id: 'final-review', title: 'Final Applicant and Instructor Review', short: 'Final review', groups: [

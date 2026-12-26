@@ -82,19 +82,41 @@ for (const route of publicPaths) {
     else assert.doesNotMatch(main, /Requirements last verified:/);
   }
   if (route === '/') {
+    assert.match(main, /href="\/faq#practical-test-credit"/);
+    assert.match(main, /A booking does not preserve credit/);
     const verified = Object.values(checklistReviews).filter(review => review.requirementsReview);
     if (!verified.length) assert.doesNotMatch(main, /Requirements last verified:/);
     for (const review of verified) assert.ok(main.includes(formatReferenceDate(review.requirementsReview.verifiedOn)));
   }
+  if (route === '/faq') {
+    assert.match(main, /id="practical-test-credit"/);
+    assert.match(main, /pass the remaining portion within 60 days/);
+    assert.match(main, /two calendar months after the month the test began/);
+    assert.match(main, /graduation certificate from an FAA-certificated pilot school/);
+    assert.match(main, /within 60 days of hiring/);
+    assert.match(main, /refresher training at least every two years/);
+    assert.match(main, /at least one year after employment ends/);
+    assert.match(main, /at least five years after expiration or discontinuance of use/);
+    assert.match(main, /not as a separate FAA eligibility or document-submission requirement/);
+    assert.match(main, /confirms or manages through its FTSP Portal account/);
+    assert.doesNotMatch(main, /resumed within 60 days in accordance|Must be endorsed by authorized/);
+  }
+  if (route === '/preparation/instrument') {
+    assert.match(main, /preceding the month of application/);
+    assert.match(main, /within two calendar months before the practical test date/);
+    assert.match(main, /The same qualifying training may satisfy both rules/);
+    assert.match(main, /within 2 calendar months preceding the date of the test and has satisfactory knowledge/);
+  }
   if (route === '/references') {
-    const reviewPosition = main.indexOf('Last Comprehensive Reference Review:');
+    const { comprehensiveReview, latestAudit } = libraryReview;
+    const heading = comprehensiveReview ? 'Last Comprehensive Reference Review:' : 'Latest Partial Reference Review:';
+    const reviewPosition = main.indexOf(heading);
     assert.ok(reviewPosition >= 0 && reviewPosition < main.indexOf('Frequently Used References'));
-    const comprehensive = libraryReview.comprehensiveReview;
-    if (comprehensive) assert.ok(main.includes(formatReferenceDate(comprehensive.reviewedOn)));
-    else {
-      assert.match(main.replaceAll('<!-- -->', ''), /Last Comprehensive Reference Review:<\/strong>\s*Not yet recorded/);
-      assert.ok(main.includes(formatReferenceDate(libraryReview.latestAudit.reviewedOn)));
-      assert.ok(main.includes(libraryReview.latestAudit.scope));
+    if (comprehensiveReview) assert.ok(main.includes(formatReferenceDate(comprehensiveReview.reviewedOn)));
+    else assert.doesNotMatch(main, /Last Comprehensive Reference Review:|Not yet recorded/);
+    if (!comprehensiveReview || latestAudit.reviewedOn > comprehensiveReview.reviewedOn) {
+      assert.ok(main.includes(formatReferenceDate(latestAudit.reviewedOn)));
+      assert.ok(main.includes(latestAudit.scope));
     }
     const standard = publications['private-pilot-acs'];
     assert.ok(main.includes(standard.code) && main.toLowerCase().includes(`<time datetime="${standard.effectiveDate}">`));

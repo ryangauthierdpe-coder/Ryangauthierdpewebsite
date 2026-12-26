@@ -204,6 +204,7 @@ export function DateWorksheet({ topic }: { topic: 'eligibility' | 'training' | '
   return <div className={`pp-entry ${card}`}>
     <p className="font-semibold text-slate-950">Optional date check</p>
     <p>Preparation aid only. Verify the dates, applicability, and official records independently.</p>
+    {topic === 'credit' && <p>Compare the discontinuance date with the date you expect to pass the remaining portion, not just the date you plan to resume. Check any separate § 61.39(g) and (h) deadline as well.</p>}
     <div className={`my-2 ${worksheetGrid}`}>
       <Field id={ids[topic]} label={labels[topic]} type="date" />
       {training && <Field id="application-date" label="Practical test application date" type="date" />}

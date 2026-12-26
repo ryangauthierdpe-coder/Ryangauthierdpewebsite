@@ -70,6 +70,12 @@ for (const [id, publication] of Object.entries(catalog.publications)) {
   addLink(entry, publication.pdf);
   addLink(entry, publication.verification?.source);
 }
+for (const { id, title, href, ...review } of catalog.targetedReferenceChecks) {
+  const entry = record(id, { title, href });
+  entry.targetedChecks = [...(entry.targetedChecks ?? []), { href, ...review }];
+  addLink(entry, href);
+  addLink(entry, review.source);
+}
 for (const item of referenceResources) for (const link of item.links ?? []) {
   if (official(link.href)) for (const id of linkOwners.get(canonical(link.href)) ?? []) {
     addUse(inventory.get(id), { location: `/references#resource-${item.id}`, section: item.title, basis: 'library link' });
@@ -84,7 +90,7 @@ function cfr(number) {
 function fromLink(href, use) {
   const owners = new Set(linkOwners.get(canonical(href)));
   const url = new URL(href);
-  if (url.hostname.endsWith('ecfr.gov')) {
+  if (url.hostname.endsWith('ecfr.gov') && url.pathname.includes('/title-14/')) {
     const section = /\/section-(\d+\.\d+)/.exec(url.pathname)?.[1];
     const part = /\/part-(\d+)/.exec(url.pathname)?.[1] ?? section?.split('.')[0];
     if (section) owners.add(cfr(section).id);
@@ -163,6 +169,11 @@ for (const [location, file] of [
 // Prose or process dependencies without a linked document. Review and extend this
 // mapping when changing an assertion, not merely when adding another hyperlink.
 for (const [id, location, section] of [
+  ['section-61-43', '/', 'Retest fees and link to FAA practical test credit'],
+  ['section-61-43', '/schedule', 'Retest and continuation service information'],
+  ['section-61-39', '/faq', 'Separate practical test increments'],
+  ['knowledge-testing-matrix', '/faq', 'Initial FOI and FIA testing and retests'],
+  ...['3', '7', '13', '15'].map(section => [`title49-section-1552-${section}`, '/faq', 'TSA Flight Training Security Program']),
   ['ac-61-65', '/faq', 'Endorsements Reference and logbook preparation'],
   ['knowledge-testing-matrix', '/faq', 'Flight Instructor Knowledge Tests'],
   ['ac-61-65', '/preparation', 'Shared Appendix A sample quotations in all three guides'],
@@ -208,6 +219,11 @@ function checkMetadata() {
     }
   }
   for (const item of inventory.values()) {
+    for (const check of item.targetedChecks ?? []) {
+      reviewDate(check.date, `${item.id}: invalid targeted review date`);
+      reviewEvidence(check.evidence, `${item.id}: targeted review must cite a repository audit`);
+      assert.ok(official(check.href) && official(check.source) && check.scope.trim(), `${item.id}: incomplete targeted review evidence`);
+    }
     const { id, href, issuedDate, effectiveDate, verification } = item;
     for (const date of [issuedDate, effectiveDate, verification?.date]) {
       if (date !== undefined) assert.ok(validDate(date), `${id}: invalid date ${date}`);
@@ -244,6 +260,9 @@ function report() {
     console.log(item.verification
       ? `  Source checked ${item.verification.date}${item.verification.status ? ` · ${item.verification.status} at review` : ' · status not established'}: ${item.verification.source}`
       : '  No source verification recorded.');
+    for (const check of item.targetedChecks ?? []) {
+      console.log(`  Targeted check ${check.date}: ${check.scope}\n    Current reference: ${check.href}\n    Evidence consulted: ${check.source} · ${check.evidence}`);
+    }
     for (const { location, section, basis } of item.uses.values()) console.log(`  ${location} — ${section} [${basis}]`);
   }
 }

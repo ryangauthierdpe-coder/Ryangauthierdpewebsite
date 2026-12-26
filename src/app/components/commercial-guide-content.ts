@@ -1,5 +1,6 @@
 import { CFR_APPENDIX, CFR_SECTION, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, ENDORSEMENTS_EDITION, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, PART_61, publicationTuple } from '../official-references';
 import { BOOKING_POLICIES } from '../booking-copy';
+import { PRACTICAL_TEST_CREDIT, PRACTICAL_TEST_INCREMENTS } from '../retest-policy';
 import { examinerEmail } from '../site-metadata';
 import { digestTopic } from '../applicant-links';
 import { WST_TERMINAL } from '../appointment-policy';
@@ -32,7 +33,6 @@ const instrumentInterpretations: Reference[] = [
   publicationTuple('hartzell-2010'), publicationTuple('oord-2018'), publicationTuple('jablecki-2016'),
 ];
 const grannis: Reference = publicationTuple('grannis-2016');
-const creditWindow = 'To receive credit for previously passed areas, pass the remainder within 60 days after discontinuance, present the original notice or letter, complete any required additional training and endorsements, and present a properly completed and signed application (§ 61.43(f)).';
 
 export const commercialInstrumentCreditSummary = 'An instrument rating or logged instrument time alone does not establish § 61.129 compliance. Verify the required content, airplane-class time and instructor qualifications in the training records.';
 export const commercialSoloGuidance = 'Important: Under § 61.129(a)(4) or (b)(4), all ten qualifying hours must be completed using one of the two permitted alternatives: solo flight or performing the duties of pilot in command with an authorized instructor. The qualifying long cross-country and night experience must be accomplished under the same alternative.';
@@ -250,12 +250,12 @@ export const commercialSections: GuideSection[] = [
   { id: 'retest', short: 'Retest', title: 'Retest Following Disapproval', only: ['retest'], groups: [
     group(undefined, checks(
       withSample(commercialEndorsementItems.retest, sample('A.77')),
-      ['Remaining requirements, application and credit window', `Review remaining areas against the Notice of Disapproval, verify current eligibility and complete the updated IACRA application as required. ${creditWindow}`],
-    ), links(rule('61.43'), rule('61.49'), policy)),
+      ['Remaining requirements, application and credit window', PRACTICAL_TEST_CREDIT],
+    ), text(PRACTICAL_TEST_INCREMENTS), links(rule('61.43'), rule('61.39'), rule('61.49'), policy)),
   ] },
   { id: 'continuation', short: 'Continuation', title: 'Continuation Following Discontinuance', only: ['continuation'], groups: [
-    group(undefined, checks(['Remaining requirements and continuation credit', `Review the Letter of Discontinuance and confirm current eligibility, signatures and applicable documents. ${creditWindow}`]),
-      links(rule('61.43'), policy)),
+    group(undefined, checks(['Remaining requirements and continuation credit', PRACTICAL_TEST_CREDIT]),
+      text(PRACTICAL_TEST_INCREMENTS), links(rule('61.43'), rule('61.39'), policy)),
   ] },
   { id: 'packing', short: 'Day-of-test packing', title: 'Day-of-Test Packing Checklist', groups: [
     group(undefined, checks(

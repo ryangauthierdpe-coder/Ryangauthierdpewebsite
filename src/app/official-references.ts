@@ -9,6 +9,7 @@ export const CFR_TITLE_14 = 'https://www.ecfr.gov/current/title-14';
 export const CFR_PART = (part: string, subchapter: string) => `${CFR_TITLE_14}/chapter-I/subchapter-${subchapter}/part-${part}`;
 export const CFR_SECTION = (section: string) => `${CFR_TITLE_14}/section-${section}`;
 export const CFR_APPENDIX = (part: string, subchapter: string, letter: string) => `${CFR_PART(part, subchapter)}/appendix-Appendix%20${letter}%20to%20Part%20${part}`;
+export const FTSP_REGULATIONS = 'https://www.ecfr.gov/current/title-49/subtitle-B/chapter-XII/subchapter-C/part-1552';
 export const AC_DIRECTORY_ENTRY = (number: string) => `${FAA}/regulations_policies/advisory_circulars/index.cfm/go/document.current/documentNumber/${number}`;
 export const phakChapterUrl = (slug: string) => `${FAA}/regulationspolicies/handbooksmanuals/aviation/phak/chapter-${slug}`;
 export const afhChapterUrl = (chapter: number) => `${HANDBOOK_PDF}/airplane_handbook/${String(chapter + 1).padStart(2, '0')}_afh_ch${chapter}.pdf`;
@@ -106,3 +107,31 @@ export const IACRA = 'https://iacra.faa.gov/';
 export const USAS_PORTAL = 'https://usas.faa.gov/';
 export const USAS_FAQ = `${USAS_PORTAL}faq`;
 export const FAA_DESIGNEE_LOCATOR = 'https://designee.faa.gov/designeeLocator';
+
+// A provision-level record preserves the scope and evidence without changing
+// publication currency, guide verification, or the Library's review status.
+const targetedEvidence = 'docs/faa-targeted-corrections.md';
+const targetedDate = '2026-12-26';
+const part61Evidence = 'https://www.govinfo.gov/content/pkg/CFR-2026-title14-vol2/xml/CFR-2026-title14-vol2-part61.xml';
+const ftspEvidence = 'https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol9/xml/CFR-2025-title49-vol9-part1552.xml';
+const scopedCheck = (id: string, title: string, href: string, scope: string, source = href) =>
+  ({ id, title, href, scope, source, date: targetedDate, evidence: targetedEvidence });
+export const targetedReferenceChecks = [
+  scopedCheck('section-61-39', '14 CFR § 61.39', `${PART_61}/subpart-A/section-61.39`, '(a)(6)(i): application-month preparation; (g) and (h): separate test increments', part61Evidence),
+  scopedCheck('section-61-43', '14 CFR § 61.43', `${PART_61}/subpart-A/section-61.43`, '(f)(1)–(4): retention of previously passed areas of operation', part61Evidence),
+  scopedCheck('section-61-49', '14 CFR § 61.49', CFR_SECTION('61.49'), '(a): training and endorsement after failure', part61Evidence),
+  scopedCheck('section-61-65', '14 CFR § 61.65', `${PART_61}/subpart-B/section-61.65`, '(d)(2)(i): recent instrument flight training before the test date', part61Evidence),
+  scopedCheck('section-61-109', '14 CFR § 61.109', CFR_SECTION('61.109'), '(a)(4) and (b)(4): private airplane preparation measured from the test month', part61Evidence),
+  scopedCheck('section-61-129', '14 CFR § 61.129', CFR_SECTION('61.129'), '(a)(3)(v) and (b)(3)(v): commercial airplane preparation measured from the test month', part61Evidence),
+  scopedCheck('section-61-183', '14 CFR § 61.183', CFR_SECTION('61.183'), '(d)–(f): instructor knowledge requirements and FOI exceptions', part61Evidence),
+  scopedCheck('section-61-213', '14 CFR § 61.213', CFR_SECTION('61.213'), '(a)(3) and (b): ground instructor FOI requirement and exceptions', part61Evidence),
+  scopedCheck('ac-61-65', publications['ac-61-65'].title, publications['ac-61-65'].pdf, 'Appendix A: A.44 wording and sample status'),
+  scopedCheck('knowledge-testing-matrix', publications['knowledge-testing-matrix'].title, publications['knowledge-testing-matrix'].href, 'Page 10: initial FOI and FIA authorization; retesting after failure'),
+  ...[
+    ['3', 'Covered flight training, providers, candidates and provider employees'],
+    ['7', 'Verification of eligibility before covered training'],
+    ['13', 'Initial and refresher security awareness training'],
+    ['15', 'Employee and other record retention, verification methods, and Portal exceptions'],
+  ].map(([section, scope]) => scopedCheck(`title49-section-1552-${section}`, `49 CFR § 1552.${section}`,
+    `${FTSP_REGULATIONS}/subpart-A/section-1552.${section}`, scope, ftspEvidence)),
+];

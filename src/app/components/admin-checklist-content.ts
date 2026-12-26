@@ -1,5 +1,6 @@
 import { ADMINISTRATIVE_FEES } from '../supabase/functions/server/bae-services';
 import { CFR_SECTION, IACRA, publicationLink, USAS_FAQ, USAS_PORTAL } from '../official-references';
+import { INITIAL_FOI_AUTHORIZATION, KNOWLEDGE_RETEST_AFTER_FAILURE } from '../instructor-testing';
 
 type Reference = { label: string; href: string };
 type Part =
@@ -480,6 +481,8 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
         ]),
         text('The FOI requirement does not apply to applicants who already hold an FAA ground instructor or flight instructor certificate, hold an eligible teaching certificate authorizing instruction at seventh-grade level or above, or are employed as a teacher at an accredited college or university.'),
         text('If you qualify for an FOI exemption, provide supporting documentation.'),
+        text(INITIAL_FOI_AUTHORIZATION),
+        text(KNOWLEDGE_RETEST_AFTER_FAILURE),
         text('If you intend to obtain both AGI and IGI ratings, consider completing both knowledge tests before initiating certification. The two ratings can generally be processed together on one IACRA application.'),
       ] },
       { title: 'Complete Your IACRA Application', parts: [

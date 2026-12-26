@@ -132,10 +132,11 @@ export function ReferencesPage() {
     <PageHeading eyebrow="Pilot Resources" editorial={false} title={referenceLibraryName} description="Explore official FAA publications, certification standards, regulations, guidance, and aviation resources to support practical test preparation, flight instruction, and continued development as a pilot." />
     <div className={`${siteWidth} py-5`}>
       <div className="mb-4 space-y-1 text-sm text-slate-700">
-        <p><strong className="text-slate-950">Last Comprehensive Reference Review:</strong>{' '}
-          {comprehensiveReview ? <time dateTime={comprehensiveReview.reviewedOn}>{formatReferenceDate(comprehensiveReview.reviewedOn)}</time> : 'Not yet recorded'}</p>
+        {comprehensiveReview && <p><strong className="text-slate-950">Last Comprehensive Reference Review:</strong>{' '}
+          <time dateTime={comprehensiveReview.reviewedOn}>{formatReferenceDate(comprehensiveReview.reviewedOn)}</time></p>}
         {(!comprehensiveReview || latestAudit.reviewedOn > comprehensiveReview.reviewedOn) && <p>
-          Latest reference audit: <time dateTime={latestAudit.reviewedOn}>{formatReferenceDate(latestAudit.reviewedOn)}</time>. {latestAudit.scope}
+          <strong className="text-slate-950">Latest Partial Reference Review:</strong>{' '}
+          <time dateTime={latestAudit.reviewedOn}>{formatReferenceDate(latestAudit.reviewedOn)}</time>. {latestAudit.scope}
         </p>}
         <p>References are reviewed periodically. Always consult the official source for the applicable edition and effective date.</p>
       </div>

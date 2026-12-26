@@ -1,8 +1,9 @@
 import { PageHeading, primaryLink, readingWidth, textLink } from './site-ui';
 import { isValidElement, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
-import { ENDORSEMENTS_AC, ENDORSEMENTS_EDITION, publications } from '../official-references';
-import { RETEST_POLICY } from '../retest-policy';
+import { Link, useLocation } from 'react-router';
+import { CFR_SECTION, ENDORSEMENTS_AC, ENDORSEMENTS_EDITION, FTSP_REGULATIONS, publications } from '../official-references';
+import { PRACTICAL_TEST_CREDIT, PRACTICAL_TEST_INCREMENTS, RETEST_FEE_DISTINCTION, RETEST_POLICY } from '../retest-policy';
+import { INITIAL_FOI_AUTHORIZATION, KNOWLEDGE_RETEST_AFTER_FAILURE } from '../instructor-testing';
 import { APPOINTMENT_LABELS, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, PRACTICAL_TEST_PAYMENT, WAIT_FOR_CONFIRMATION, WEATHER_RESCHEDULING } from '../booking-copy';
 import { examinerEmail } from '../site-metadata';
 import { RT_DESCRIPTION } from '../supabase/functions/server/scheduling';
@@ -12,6 +13,7 @@ import { PRACTICAL_TEST_FLIGHT_PLANNING, PRIVATE_FLIGHT_DURATION, PRIVATE_GROUND
 import { HelpCircle, ChevronDown, BookOpen, ChevronRight, AlertCircle } from 'lucide-react';
 
 interface FAQItem {
+  anchor?: string;
   question: string;
   answer: string | string[];
   customContent?: React.ReactNode;
@@ -51,10 +53,10 @@ function EndorsementsReference() {
           name: "Before Training",
           items: [
             { 
-              endorsement: "TSA Citizenship Verification", 
+              endorsement: "TSA Citizenship or Nationality Verification",
               code: "A.14", 
               regulation: "49 CFR §1552.15(c)", 
-              notes: "Only for initial FAA pilot certificate, recreational, sport pilot, or private pilot certificate; instrument rating; or multiengine rating. Show: valid passport, original/official birth certificate, naturalization/citizenship cert. Keep a copy 5 years or endorse student and own logbook."
+              notes: "For covered flight training, the provider verifies U.S. citizenship or nationality or confirms another applicable eligibility basis before providing training. A.14 illustrates the logbook option; the TSA rule also provides other recordkeeping options."
             }
           ]
         },
@@ -116,12 +118,12 @@ function EndorsementsReference() {
     },
     {
       title: "Flight Instructor (CFI)",
-      notes: `No endorsement required for FIA test, but FOI requires endorsement from authorized CFI. See: ${publications['knowledge-testing-matrix'].href}`,
+      notes: `Check the FOI exemptions in § 61.183(e). Initial FIA testing does not require written authorization. ${KNOWLEDGE_RETEST_AFTER_FAILURE}`,
       items: [
         { endorsement: "Spin Training", code: "A.49", regulation: "§61.183(i)(1)" },
-        { endorsement: "FOI Knowledge Test", code: "A.45", regulation: "§61.183(d)", notes: "Must be endorsed by authorized (2-year) CFI" },
-        { endorsement: "FIA Knowledge Test", code: "A.46", regulation: "§61.183(f)", notes: "No endorsement required prior to test" },
-        { endorsement: "Practical Test Prerequisites", code: "A.1", regulation: "§61.39(a)(6)(i) and (ii)", notes: "Required before every checkride" },
+        { endorsement: "FOI Knowledge Test", code: "A.45", regulation: "§§ 61.183(d) and (e)", notes: INITIAL_FOI_AUTHORIZATION },
+        { endorsement: "FIA Knowledge Test", code: "A.46", regulation: "§61.183(f)", notes: "A.46 is an FAA sample, not a written authorization requirement for the initial FIA test." },
+        { endorsement: "Practical Test Prerequisites", code: "A.1", regulation: "§61.39(a)(6)(i) and (ii)", notes: "Apply the prerequisites for the certification pathway sought." },
         { endorsement: "Review of Deficiencies", code: "A.2", regulation: "§61.39(a)(6)(iii)", notes: "As required if deficiencies identified" },
         { endorsement: "Ground & Flight Proficiency", code: "A.47", regulation: "§61.183(g)" },
         { endorsement: "Retest After Failure", code: "A.77", regulation: "§61.49", notes: "Required if practical test failed" }
@@ -167,7 +169,6 @@ function EndorsementsReference() {
             <p className="text-sm text-amber-800 leading-relaxed">
               This reference is based on <strong>{ENDORSEMENTS_EDITION}</strong>. Always reference the most current Advisory Circular for applicable endorsement information. Endorsements appear in approximately the order that they are required.
             </p>
-            <p className="text-xs text-amber-700 mt-2 italic">Updated: January 2026</p>
           </div>
         </div>
       </div>
@@ -305,6 +306,7 @@ function EndorsementsReference() {
 }
 
 export function FAQPage() {
+  const { hash } = useLocation();
   const [openItems, setOpenItems] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
 
@@ -324,7 +326,7 @@ export function FAQPage() {
       items: [
         {
           question: "What is the retest fee?",
-          answer: [...RETEST_POLICY]
+          answer: [RETEST_FEE_DISTINCTION, ...RETEST_POLICY]
         },
         {
           question: "What is the test cancellation fee?",
@@ -572,8 +574,28 @@ export function FAQPage() {
         },
         {
           question: "What endorsements are required?",
-          answer: "Your instructor is responsible for verifying eligibility prior to the test. See the comprehensive endorsements reference below:",
+          answer: "Your instructor is responsible for verifying readiness and providing applicable endorsements. The examples below are not required for every test.",
           customContent: <><EndorsementsReference /><a className={`${textLink} mt-2`} href={ENDORSEMENTS_AC}>Current FAA Advisory Circular on Endorsements</a></>
+        },
+        {
+          question: "Do I need authorization for the FOI or another instructor knowledge test?",
+          answer: [
+            'FOI is not required if you qualify for an exemption under § 61.183(e) for flight instructors or § 61.213(b) for ground instructors.',
+            INITIAL_FOI_AUTHORIZATION,
+            'Initial FIA does not require written authorization. The testing matrix lists FOI, IHF, and SIA–SIY as exceptions to the general no-written-authorization rule for initial instructor and ground instructor knowledge tests.',
+            KNOWLEDGE_RETEST_AFTER_FAILURE,
+          ],
+          customContent: <a className={textLink} href={publications['knowledge-testing-matrix'].href}>FAA Airman Knowledge Testing Matrix</a>
+        },
+        {
+          question: "What does the TSA Flight Training Security Program require?",
+          answer: [
+            'These rules apply to covered flight training as defined by § 1552.3, not as a separate FAA eligibility or document-submission requirement for an examiner appointment.',
+            'Before providing covered training or access to training equipment, the provider must establish eligibility under § 1552.7. The provider examines government-issued proof for U.S. citizens or nationals, confirms qualifying DoD endorsement when applicable, or uses the FTSP Portal to confirm a candidate’s valid TSA Determination of Eligibility.',
+            'Covered employees who work directly with flight students must receive initial security awareness training within 60 days of hiring. Providers must ensure refresher training at least every two years (§ 1552.13). Qualifying training under Part 1544 or 1546 may be used instead. Providers must retain employee security awareness training records for at least one year after employment ends (§ 1552.15(b)(2)), subject to applicable exceptions.',
+            'To document U.S. citizenship or nationality verification, providers may keep a verification record, make the prescribed endorsement in both the instructor’s and student’s logbooks, or retain document copies. These and other covered records, apart from employee security training records, generally must be kept for at least five years after expiration or discontinuance of use. Separate paper or electronic copies are not required for the records listed in § 1552.15(e)(2) that the provider confirms or manages through its FTSP Portal account.',
+          ],
+          customContent: <a className={textLink} href={FTSP_REGULATIONS}>49 CFR Part 1552 — Flight Training Security Program</a>
         }
       ]
     },
@@ -822,24 +844,10 @@ export function FAQPage() {
         {
           question: "What happens after receiving a Notice of Disapproval?",
           answer: [
-            "Following a Notice of Disapproval, the applicant must complete the following requirements:",
-            "",
-            "Required Actions:",
-            "✓ Receive remedial training from an authorized instructor",
-            "✓ Obtain an endorsement under 14 CFR § 61.49",
-            "✓ Submit a new FAA Form 8710-1 application",
-            "✓ Complete a retest with a DPE",
-            "",
-            "Retest Timeline & Scope:",
-            "",
-            "Within 60 Days:",
-            "• Only previously unsatisfactory and/or unobserved Tasks are required; however, the evaluator may test any Tasks in the ACS, at their discretion.",
-            "• More efficient and focused retest process",
-            "",
-            "After 60 Days:",
-            "• The entire practical test must be completed again",
-            "• All Areas of Operation will be evaluated"
-          ]
+            'After a failed practical test, receive the necessary additional training and obtain an endorsement from the authorized instructor who provided it before reapplying under § 61.49.',
+            PRACTICAL_TEST_CREDIT, PRACTICAL_TEST_INCREMENTS,
+          ],
+          customContent: <a className={textLink} href={CFR_SECTION('61.49')}>§ 61.49 — Retesting After Failure</a>
         }
       ]
     },
@@ -851,8 +859,10 @@ export function FAQPage() {
           answer: "When the test is stopped for reasons other than unsatisfactory performance (weather, equipment, illness, etc.)."
         },
         {
+          anchor: 'practical-test-credit',
           question: "Is credit retained after a discontinuance?",
-          answer: "Yes, if the practical test is resumed within 60 days in accordance with 14 CFR §§ 61.39 and 61.43. After 60 days, credit expires and the entire test must be repeated."
+          answer: [PRACTICAL_TEST_CREDIT, PRACTICAL_TEST_INCREMENTS],
+          customContent: <div className="flex flex-wrap gap-x-4"><a className={textLink} href={CFR_SECTION('61.43')}>§ 61.43 — Practical Test Procedures</a><a className={textLink} href={CFR_SECTION('61.39')}>§ 61.39 — Practical Test Prerequisites and Increments</a></div>
         },
         {
           question: "Is there an additional fee for a discontinuance?",
@@ -908,13 +918,15 @@ export function FAQPage() {
               <div className="divide-y divide-stone-200 border-y border-stone-200">
                 {section.items.map((item) => {
                   const { itemIndex } = item;
-                  const itemId = `${sectionIndex}-${itemIndex}`;
-                  const isOpen = terms.length ? !openItems.has(`search-${itemId}`) : openItems.has(itemId);
+                  const itemId = item.anchor ?? `${sectionIndex}-${itemIndex}`;
+                  const linked = Boolean(item.anchor && hash === `#${item.anchor}`);
+                  const toggleId = terms.length ? `search-${itemId}` : linked ? `linked-${itemId}` : itemId;
+                  const isOpen = Boolean(terms.length || linked) !== openItems.has(toggleId);
                   
                   return (
-                    <details key={itemIndex} open={isOpen} className="group transition-colors hover:bg-gray-50">
+                    <details key={itemIndex} id={item.anchor} open={isOpen} className="group scroll-mt-24 transition-colors hover:bg-gray-50">
                       <summary
-                        onClick={event => { event.preventDefault(); toggleItem(terms.length ? `search-${itemId}` : itemId); }}
+                        onClick={event => { event.preventDefault(); toggleItem(toggleId); }}
                         className="min-h-11 cursor-pointer list-none px-2 py-3 text-left focus-visible:outline-2 focus-visible:outline-emerald-800 sm:px-3 [&::-webkit-details-marker]:hidden"
                       >
                         <h3 className="flex items-start justify-between gap-3 text-base font-semibold text-slate-900">

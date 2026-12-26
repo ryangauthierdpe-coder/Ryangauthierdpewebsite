@@ -1,5 +1,6 @@
 import { CFR_APPENDIX, CFR_SECTION, ENDORSEMENTS_AC, ENDORSEMENTS_EDITION, FAA_AIM, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PART_61, PART_91, publicationTuple } from '../official-references';
 import { BOOKING_POLICIES } from '../booking-copy';
+import { PRACTICAL_TEST_CREDIT, PRACTICAL_TEST_INCREMENTS } from '../retest-policy';
 import { examinerEmail } from '../site-metadata';
 import { digestTopic } from '../applicant-links';
 import { WST_TERMINAL } from '../appointment-policy';
@@ -27,7 +28,6 @@ const acSamples: Reference = [`${ENDORSEMENTS_EDITION} sample endorsements (PDF)
 const policy: Reference = ['Published payment and appointment policies', BOOKING_POLICIES];
 const arrival: Reference = ['Practical test meeting location and arrival instructions', '/preparation#meeting-location'];
 const acs: Reference = [instrumentAcsLabel, INSTRUMENT_ACS];
-const creditWindow = 'For credit for a previously passed area of operation, § 61.43(f) generally requires passing the remainder within 60 days of the discontinuance, presenting the original notice or letter, completing required additional training and endorsements, and presenting a properly completed and signed application.';
 const rows = (values: ExperienceRow[], rowRange?: readonly [number, number?]): Block => ({ kind: 'experience-rows', rows: values, rowRange });
 export const standardPic: ExperienceRow[] = [
   ['PIC cross-country experience', '50 hours', '61.65(d)(1)'],
@@ -36,7 +36,7 @@ export const standardPic: ExperienceRow[] = [
 export const instrumentTime: ExperienceRow[] = [
   ['Actual or simulated instrument experience in the required areas of operation', '40 hours', '61.65(d)(2)', { title: 'Actual or Simulated Instrument Time', description: 'Log this time in the required areas of operation.' }],
   ['Instrument training received from an authorized instructor who holds an instrument-airplane instructor rating (included in the 40 hours)', '15 hours', '61.65(d)(2)', { title: 'Instrument Training Received', description: 'Receive this training from an authorized instructor who holds an instrument-airplane instructor rating. These hours are included in the 40-hour instrument total.' }],
-  ['Recent instrument flight training (dual received) in an appropriate airplane with an authorized instructor, within two calendar months before the test (included in the 40 hours)', '3 hours', '61.65(d)(2)(i)', { title: 'Instrument Flight Training for the Practical Test', description: 'Receive this training in an appropriate airplane with an authorized instructor within two calendar months before the test. These hours are included in the 40-hour instrument total.' }],
+  ['Recent instrument flight training (dual received) in an appropriate airplane with an authorized instructor, within two calendar months before the practical test date (included in the 40 hours)', '3 hours', '61.65(d)(2)(i)', { title: 'Instrument Flight Training for the Practical Test', description: 'When § 61.65(d)(2)(i) applies, receive this training with an authorized instructor in an airplane appropriate to the instrument-airplane rating within two calendar months before the practical test date. These hours are included in the 40-hour instrument total.' }],
 ];
 export const appendixCCrossCountry = [
   'At least 250 nautical miles along airways or ATC-directed routing.',
@@ -131,8 +131,9 @@ export const instrumentSections: GuideSection[] = [
   { id: 'endorsements', short: 'Endorsements', title: 'Instructor Endorsements', groups: [
     group('Practical Test Eligibility Endorsements', checks(
       ['Instrument training and practical test recommendation', 'Verify completion of applicable ground training or qualifying home study, logged flight training, and the instructor’s practical test recommendation under § 61.65(a)(6).', 'A.43 — Instrument Flight Proficiency and Practical Test Recommendation', [sample('A.43')]],
-      ['Practical test prerequisites and recent preparation', 'Verify recent preparation and readiness under § 61.39(a)(6). If applicable, confirm the instructor reviewed knowledge test deficiencies and documented satisfactory knowledge in those areas.', 'A.44 — Instrument Practical Test Prerequisites', [sample('A.44', text('The sample uses test-date wording. Apply the regulation itself: § 61.39(a)(6)(i) measures preparation from the month of application. Separately verify the three hours of recent instrument flight training before the test under § 61.65(d)(2)(i), when applicable. Include the deficiency statement only when applicable.'))]],
-    )),
+      ['Practical test prerequisites and recent preparation', 'Under § 61.39(a)(6)(i), receive and log the applicable practical test preparation training within the two calendar months preceding the month of application. Verify readiness and, when applicable, satisfactory review of knowledge test deficiencies under § 61.39(a)(6)(ii) and (iii).', 'A.44 — Instrument Practical Test Prerequisites', [sample('A.44', text('The FAA sample uses test-date wording. Sample endorsements do not supersede the governing regulations. Check the application-month and test-date requirements separately.'))]],
+    ), details('Recent Instrument Flight Training — § 61.65(d)(2)(i)',
+      text('When this aeronautical experience provision applies, complete three hours of instrument flight training with an authorized instructor in an airplane appropriate to the instrument-airplane rating within two calendar months before the practical test date. The same qualifying training may satisfy both rules if its timing, content, and other conditions meet both.'))),
     group('Aircraft-Specific and Conditional Endorsements', checks(
       ['Other applicant or aircraft endorsements (if applicable)', 'Verify only endorsements required for the actual operation or privileges exercised. The § 61.31 aircraft samples A.72–A.76 are not universal instrument test prerequisites.', undefined, aircraftEndorsementSamples],
     ), text(`The ${ENDORSEMENTS_EDITION} samples are guidance. One legally sufficient endorsement may cover more than one requirement.`), links(ac, acSamples, rule('61.35'), rule('61.39'), rule('61.65'))),
@@ -180,14 +181,14 @@ export const instrumentSections: GuideSection[] = [
     group(undefined, checks(
       ['Additional training and retest endorsement', 'Complete necessary additional training and obtain the § 61.49 endorsement from the instructor who provided it.', 'A.77 — Retesting Following Failure', [sample('A.77')]],
       ['Remaining requirements and updated IACRA', 'Review remaining areas using the Notice of Disapproval and ACS. Complete and sign the updated application as required.'],
-      ['Retest eligibility and credit window', `Confirm current eligibility. ${creditWindow}`],
-    ), links(rule('61.43'), rule('61.49'), policy)),
+      ['Retest eligibility and credit window', PRACTICAL_TEST_CREDIT],
+    ), text(PRACTICAL_TEST_INCREMENTS), links(rule('61.43'), rule('61.39'), rule('61.49'), policy)),
   ] },
   { id: 'continuation', short: 'Continuation', title: 'Continuation Following Discontinuance', only: ['continuation'], groups: [
     group(undefined, checks(
       ['Remaining requirements and applicable documents', 'Review remaining areas against the Letter of Discontinuance and confirm required documents, current eligibility and application signatures.'],
-      ['Continuation credit window', creditWindow],
-    ), links(rule('61.43'), policy)),
+      ['Continuation credit window', PRACTICAL_TEST_CREDIT],
+    ), text(PRACTICAL_TEST_INCREMENTS), links(rule('61.43'), rule('61.39'), policy)),
   ] },
   { id: 'packing', short: 'Day-of-test packing', title: 'Day-of-Test Packing Checklist', groups: [
     group(undefined, checks(

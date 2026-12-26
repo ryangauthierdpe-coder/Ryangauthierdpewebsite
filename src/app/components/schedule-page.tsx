@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { projectId, publicAnonKey } from '../utils/supabase/config';
 import { APPOINTMENT_FORMAT, appointmentOptions, easternDate, FOLLOW_UP_TIME, getService, isAdministrative, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
 import type { PublishedDay } from '../../../supabase/functions/server/availability-policy';
-import { RETEST_POLICY } from '../retest-policy';
+import { PRACTICAL_TEST_CREDIT_SUMMARY, RETEST_FEE_DISTINCTION, RETEST_POLICY } from '../retest-policy';
 import { APPOINTMENT_LABELS, BOOKING_POLICIES, RETEST_FEES_HEADING, WAIT_FOR_CONFIRMATION } from '../booking-copy';
 import { examinerEmail, EXAMINER_LOCATION } from '../site-metadata';
 import { PageHeading, primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
@@ -225,7 +225,9 @@ function BookingFlow({ serviceId }: { serviceId: string }) {
     <div className="lg:hidden">{summary}</div>
     {followUp && <details className={panel}>
       <summary className="min-h-11 cursor-pointer py-2 font-semibold">{RETEST_FEES_HEADING}</summary>
+      <p className="mb-2 text-sm">{RETEST_FEE_DISTINCTION}</p>
       <ul className="list-disc space-y-2 pl-5 text-sm">{RETEST_POLICY.map(rule => <li key={rule}>{rule}</li>)}</ul>
+      <p className="mt-2 text-sm">{PRACTICAL_TEST_CREDIT_SUMMARY} <Link className="underline" to="/faq#practical-test-credit">Read the FAA Credit Requirements</Link></p>
       <p className="mt-3 text-sm">Ryan will confirm the applicable fee and duration for your request.</p>
     </details>}
     <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 sm:p-6 text-emerald-950" aria-live="polite">

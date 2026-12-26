@@ -7,7 +7,7 @@ import { AdminServiceChecklist, ForeignPilotChecklists } from './admin-service-c
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { secondaryLink, siteWidth, textLink } from './site-ui';
 import { appointmentOptions, getService, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
-import { RETEST_POLICY } from '../retest-policy';
+import { PRACTICAL_TEST_CREDIT_SUMMARY, RETEST_FEE_DISTINCTION, RETEST_POLICY } from '../retest-policy';
 import { APPOINTMENT_LABELS, BOOKING_POLICIES, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, RETEST_FEES_HEADING } from '../booking-copy';
 import { EXAMINER, EXAMINER_INTRO } from '../site-metadata';
 import { FAA_DESIGNEE_LOCATOR } from '../official-references';
@@ -114,7 +114,7 @@ export function HomePage() {
           </div>
         </article>)}</div>
         <div className="grid gap-3 md:grid-cols-2">
-          <details className="rounded-lg border border-stone-200 bg-white px-5"><summary className="min-h-12 cursor-pointer py-3 font-semibold">{RETEST_FEES_HEADING}</summary><ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">{RETEST_POLICY.map(rule => <li key={rule}>{rule}</li>)}</ul><div className="flex flex-wrap gap-x-4 pb-2">{SERVICE_GROUPS[3].items.map(service => <Link key={service.id} to={`/schedule?service=${service.id}`} className={textLink}>{service.name}</Link>)}</div></details>
+          <details className="rounded-lg border border-stone-200 bg-white px-5"><summary className="min-h-12 cursor-pointer py-3 font-semibold">{RETEST_FEES_HEADING}</summary><p className="mb-2 text-sm text-slate-700">{RETEST_FEE_DISTINCTION}</p><ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">{RETEST_POLICY.map(rule => <li key={rule}>{rule}</li>)}</ul><p className="mt-2 text-sm text-slate-700">{PRACTICAL_TEST_CREDIT_SUMMARY} <Link to="/faq#practical-test-credit" className={textLink}>Read the FAA Credit Requirements</Link></p><div className="flex flex-wrap gap-x-4 pb-2">{SERVICE_GROUPS[3].items.map(service => <Link key={service.id} to={`/schedule?service=${service.id}`} className={textLink}>{service.name}</Link>)}</div></details>
           <details className="rounded-lg border border-stone-200 bg-white px-5"><summary className="min-h-12 cursor-pointer py-3 font-semibold">Cancellation and Payment Policies</summary><div className="space-y-2 pb-5 text-sm text-slate-700"><p>{CANCELLATION_FEE_NOTICE}</p><ul className="list-disc pl-5">{CANCELLATION_REASONS.map(reason=><li key={reason}>{reason}</li>)}</ul><Link to={BOOKING_POLICIES} className={textLink}>Read the Complete Policies</Link></div></details>
         </div>
         <div id="administrative-services" className="scroll-mt-24"><h2 className="font-display text-3xl">Administrative Services</h2><p className="mt-3 max-w-2xl text-slate-700">{RT_DESCRIPTION} {ADMIN_LOCATION_POLICY}</p></div>
