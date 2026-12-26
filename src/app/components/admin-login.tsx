@@ -114,7 +114,7 @@ export function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 text-white font-medium py-2 px-4 rounded-md transition-colors"
+              className="min-h-11 w-full rounded-md bg-emerald-800 px-4 py-2 font-medium text-white transition-colors hover:bg-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 disabled:bg-slate-600"
             >
               {isLoading ? 'Signing in...' : 'Sign In'}
             </button>

@@ -1,18 +1,22 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { Plugin } from 'vite';
-import { getPublicPage, publicPaths } from '../src/app/site-metadata';
+import { getPublicPage, privatePageTitles, publicPaths } from '../src/app/site-metadata';
 
 const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 function withPageMetadata(html: string, pathname: string) {
-  if (pathname === '/admin' || pathname === '/admin/') {
+  const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  if (path !== '/') html = html.replace(/<link\b[^>]*\bdata-home-hero\b[^>]*>/g, '');
+  const privateTitle = privatePageTitles[path];
+  if (privateTitle) {
     return html
-      .replace(/<title>[^<]*<\/title>/, '<title>Admin Dashboard | Ryan Gauthier, DPE</title>')
-      .replace(/<meta name="robots"[^>]*>/g, '')
-      .replace(/<\/head>/, '<meta name="robots" content="noindex, nofollow" data-admin-robots />\n</head>')
+      .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(privateTitle)}</title>`)
+      .replace(/<meta name="(?:robots|referrer)"[^>]*>/g, '')
+      .replace(/<\/head>/, '<meta name="robots" content="noindex, nofollow" data-private-robots />\n<meta name="referrer" content="no-referrer" data-private-referrer />\n</head>')
       .replace(/<link rel="canonical"[^>]*>/, '')
-      .replace(/<meta (?:property="og:[^"]*"|name="description")[^>]*>/g, '');
+      .replace(/<meta (?:property="og:[^"]*"|name="(?:description|twitter:[^"]*)")[^>]*>/g, '')
+      .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '');
   }
   const page = getPublicPage(pathname);
   if (!page) return html;
@@ -46,8 +50,8 @@ export function publicPageHtml(): Plugin {
       if (!output.dir) return;
       const directory = resolve(output.dir);
       const html = await readFile(resolve(directory, 'index.html'), 'utf8');
-      await Promise.all([...publicPaths.filter((path) => path !== '/'), '/admin'].map(async (path) => {
-        const destination = resolve(directory, `${path.slice(1)}.html`);
+      await Promise.all([...publicPaths, ...Object.keys(privatePageTitles)].map(async (path) => {
+        const destination = resolve(directory, path === '/' ? 'index.html' : `${path.slice(1)}.html`);
         await mkdir(dirname(destination), { recursive: true });
         await writeFile(destination, withPageMetadata(html, path));
       }));

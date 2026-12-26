@@ -2,6 +2,10 @@ import { WST_NAME } from './appointment-policy';
 
 export const SITE_URL = 'https://dperyan.com/';
 export const SITE_NAME = 'Ryan Gauthier, DPE';
+export const privatePageTitles: Readonly<Record<string, string>> = Object.freeze({
+  '/admin': `Admin Dashboard | ${SITE_NAME}`,
+  '/appointment-proposal': `Review Appointment Proposal | ${SITE_NAME}`,
+});
 export const EXAMINER = {
   name: 'Ryan Gauthier',
   fsdo: 'Boston FSDO · EA-61',
@@ -24,7 +28,7 @@ export const EXAMINER_LOCATION = `Plan to take your practical test at ${EXAMINER
 const publicPages = {
   '/': {
     title: 'Ryan Gauthier, DPE | FAA Practical Tests and Administrative Services',
-    description: `FAA practical tests and administrative certification services. ${EXAMINER_LOCATION}`,
+    description: 'Ryan Gauthier provides FAA practical tests and administrative certification services. Plan to take your checkride at Westerly State Airport (WST) in Westerly, Rhode Island.',
   },
   '/about': {
     title: 'About Ryan Gauthier | FAA Designated Pilot Examiner',
@@ -43,11 +47,11 @@ const publicPages = {
     description: 'An interactive Private Pilot checkride guide with eligibility, aeronautical experience, endorsements, aircraft maintenance, and flight-planning worksheets.',
   },
   '/preparation/instrument': {
-    title: `Instrument Rating — Airplane Preparation Guide | ${SITE_NAME}`,
+    title: `Instrument Rating Checkride Preparation | ${SITE_NAME}`,
     description: 'Prepare for your instrument-airplane practical test with pathway-specific eligibility, IFR experience, endorsements, aircraft and avionics checks, flight planning, and printable checklists.',
   },
   '/preparation/commercial': {
-    title: `Commercial Pilot — Airplane Preparation Guide | ${SITE_NAME}`,
+    title: `Commercial Pilot Checkride Preparation | ${SITE_NAME}`,
     description: 'Prepare for your Commercial Pilot airplane practical test with pathway-specific eligibility, experience, endorsements, aircraft records, and printable checklists.',
   },
   '/references': {
@@ -55,11 +59,11 @@ const publicPages = {
     description: 'Search official FAA standards, regulations, handbooks, and aviation resources for practical test preparation, flight instruction, and continued proficiency.',
   },
   '/faq': {
-    title: `Frequently Asked Questions | ${SITE_NAME}`,
+    title: `Checkride and Appointment FAQ | ${SITE_NAME}`,
     description: 'Find answers to common questions about scheduling a practical test, preparing for your appointment, and what to expect on checkride day.',
   },
   '/debrief-digest': {
-    title: `Debrief Digest | ${SITE_NAME}`,
+    title: `Debrief Digest — Checkride Observations | ${SITE_NAME}`,
     description: "An examiner's perspective on recurring checkride challenges, with anonymous observations and takeaways to discuss with your instructor.",
   },
 };

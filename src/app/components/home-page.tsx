@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ArrowRight, CalendarCheck, ChevronDown, ClipboardCheck, Plane, Plus } from 'lucide-react';
 import { ContactModal } from './contact-modal';
@@ -61,9 +61,14 @@ const practicalReferences: Record<string, string> = {
 
 export function HomePage() {
   const [contactSubject, setContactSubject] = useState('');
+  const contactTrigger = useRef<HTMLButtonElement>(null);
+  const openContact = (event: MouseEvent<HTMLButtonElement>, subject: string) => {
+    contactTrigger.current = event.currentTarget;
+    setContactSubject(subject);
+  };
   const { hash } = useLocation();
   return <div className="bg-[#faf9f5] text-slate-900">
-    <ContactModal isOpen={Boolean(contactSubject)} onClose={() => setContactSubject('')} subject={contactSubject} />
+    <ContactModal isOpen={Boolean(contactSubject)} onClose={() => setContactSubject('')} subject={contactSubject} trigger={contactTrigger} />
     <section aria-labelledby="hero-name" className="relative isolate overflow-hidden border-b border-slate-800 bg-[#0b192b] text-white">
       <div aria-hidden="true" className="absolute inset-0 -z-10">
         <ImageWithFallback src={heroImage} alt="" fetchPriority="high" width="1080" height="720" className="size-full object-cover object-[50%_35%] md:brightness-110" />
@@ -130,7 +135,7 @@ export function HomePage() {
                 {getService(service.id)?.remote && <p>{RT_REQUIREMENTS}</p>}
               </div>
               {service.id === 'foreign' ? <ForeignPilotChecklists fee={fee} /> : checklist && <AdminServiceChecklist checklist={checklist} fee={fee} serviceId={service.id} />}
-              <div className="flex flex-wrap gap-3">{!checklist && <Link className={secondaryLink} to={`/schedule?service=${service.id}`}>{APPOINTMENT_LABELS.availability}</Link>}<button type="button" onClick={() => setContactSubject(`${service.name} Inquiry`)} className={textLink}>Contact Ryan</button></div>
+              <div className="flex flex-wrap gap-3">{!checklist && <Link className={secondaryLink} to={`/schedule?service=${service.id}`}>{APPOINTMENT_LABELS.availability}</Link>}<button type="button" aria-haspopup="dialog" onClick={event => openContact(event, `${service.name} Inquiry`)} className={textLink}>Contact Ryan</button></div>
             </div>
           </details>;
           })}
@@ -140,7 +145,7 @@ export function HomePage() {
     </section>
     <section className={`${siteWidth} grid items-center gap-8 py-12 sm:py-16 md:grid-cols-2`}>
       <figure className="aspect-[4/3] overflow-hidden rounded-lg bg-stone-200"><ImageWithFallback className="size-full object-cover" src={examinerImage} alt="Ryan Gauthier with a pilot applicant" loading="lazy" /></figure>
-      <div><p className="text-sm font-semibold text-emerald-800">Meet Your Examiner</p><h2 className="mt-2 font-display text-3xl">Ryan Gauthier</h2><p className="mt-4 max-w-lg leading-relaxed text-slate-700">My goal is to provide a fair, thorough, and consistent evaluation in accordance with the applicable Airman Certification Standards, while fostering a professional and supportive environment that allows applicants to demonstrate their proficiency, judgment, and commitment to safe flight.</p><div className="mt-5 flex flex-wrap gap-3"><Link className={secondaryLink} to="/about">About Ryan</Link><button type="button" className={textLink} onClick={() => setContactSubject('General Inquiry')}>Contact Ryan</button></div></div>
+      <div><p className="text-sm font-semibold text-emerald-800">Meet Your Examiner</p><h2 className="mt-2 font-display text-3xl">Ryan Gauthier</h2><p className="mt-4 max-w-lg leading-relaxed text-slate-700">My goal is to provide a fair, thorough, and consistent evaluation in accordance with the applicable Airman Certification Standards, while fostering a professional and supportive environment that allows applicants to demonstrate their proficiency, judgment, and commitment to safe flight.</p><div className="mt-5 flex flex-wrap gap-3"><Link className={secondaryLink} to="/about">About Ryan</Link><button type="button" aria-haspopup="dialog" className={textLink} onClick={event => openContact(event, 'General Inquiry')}>Contact Ryan</button></div></div>
     </section>
   </div>;
 }

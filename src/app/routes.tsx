@@ -4,7 +4,7 @@ import { HomePage } from './components/home-page';
 import { PageLoading } from './components/site-ui';
 import { legacyHashDestination } from './site-metadata';
 
-const initialDestination = legacyHashDestination(window.location);
+const initialDestination = window.location.pathname === '/' ? legacyHashDestination(window.location) : undefined;
 if (initialDestination) {
   window.history.replaceState(window.history.state, '', initialDestination);
 }
@@ -32,6 +32,6 @@ export const router = createBrowserRouter([
 ]);
 
 window.addEventListener('hashchange', () => {
-  const destination = legacyHashDestination(window.location);
+  const destination = window.location.pathname === '/' ? legacyHashDestination(window.location) : undefined;
   if (destination) void router.navigate(destination, { replace: true });
 });

@@ -1,15 +1,21 @@
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 import { projectId, publicAnonKey } from '../utils/supabase/config';
 import { EXAMINER } from '../site-metadata';
+import { useModalFocus } from './use-modal-focus';
 
 interface ContactModalProps {
+  trigger: RefObject<HTMLButtonElement | null>;
   isOpen: boolean;
   onClose: () => void;
   subject?: string;
 }
 
-export function ContactModal({ isOpen, onClose, subject = 'General Inquiry' }: ContactModalProps) {
+export function ContactModal({ isOpen, onClose, subject = 'General Inquiry', trigger }: ContactModalProps) {
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const firstField = useRef<HTMLInputElement>(null);
+  useModalFocus(isOpen, dialog, firstField, trigger);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -18,6 +24,7 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry' }: C
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const close = () => { setSubmitStatus('idle'); onClose(); };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,22 +47,11 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry' }: C
         }
       );
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('Contact form error:', errorText);
-        throw new Error('Failed to send message');
-      }
+      if (!response.ok) throw new Error('Failed to send message');
 
       setSubmitStatus('success');
       setFormData({ name: '', email: '', phone: '', message: '' });
-      
-      // Close modal after 2 seconds on success
-      setTimeout(() => {
-        onClose();
-        setSubmitStatus('idle');
-      }, 2000);
-    } catch (error) {
-      console.error('Error sending contact message:', error);
+    } catch {
       setSubmitStatus('error');
     } finally {
       setIsSubmitting(false);
@@ -65,32 +61,33 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry' }: C
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-      <div className="bg-white rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+    <dialog ref={dialog} aria-labelledby={`${id}-title`} aria-describedby={`${id}-subject`}
+      onCancel={event => { event.preventDefault(); close(); }}
+      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-lg bg-white text-slate-950 shadow-xl backdrop:bg-black/50">
         {/* Header */}
-        <div className="bg-emerald-600 text-white p-6 rounded-t-lg flex justify-between items-center">
+        <div className="flex items-center justify-between gap-2 rounded-t-lg bg-emerald-800 p-4 text-white sm:p-6">
           <div>
-            <h3 className="font-semibold text-xl">Send Ryan a Message</h3>
-            <p className="text-sm text-emerald-100 mt-1">{subject}</p>
+            <h2 id={`${id}-title`} className="font-semibold text-xl">Send Ryan a Message</h2>
+            <p id={`${id}-subject`} className="text-sm text-emerald-100 mt-1">{subject}</p>
           </div>
           <button
-            onClick={onClose}
-            className="text-white hover:text-emerald-100 transition-colors"
-            aria-label="Close"
+            type="button" onClick={close}
+            className="grid size-11 shrink-0 place-items-center rounded-md text-white hover:bg-emerald-950 focus-visible:outline-2 focus-visible:outline-white"
+            aria-label="Close Contact Dialog"
           >
-            <X className="w-6 h-6" />
+            <X aria-hidden="true" className="w-6 h-6" />
           </button>
         </div>
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
-            <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor={`${id}-name`} className="block text-sm font-medium text-gray-700 mb-1">
               Name *
             </label>
             <input
               type="text"
-              id="name"
+              ref={firstField} id={`${id}-name`} autoComplete="name"
               required
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -100,12 +97,12 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry' }: C
           </div>
 
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor={`${id}-email`} className="block text-sm font-medium text-gray-700 mb-1">
               Email *
             </label>
             <input
               type="email"
-              id="email"
+              id={`${id}-email`} autoComplete="email"
               required
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -115,12 +112,12 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry' }: C
           </div>
 
           <div>
-            <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor={`${id}-phone`} className="block text-sm font-medium text-gray-700 mb-1">
               Phone Number *
             </label>
             <input
               type="tel"
-              id="phone"
+              id={`${id}-phone`} autoComplete="tel"
               required
               value={formData.phone}
               onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
@@ -130,11 +127,11 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry' }: C
           </div>
 
           <div>
-            <label htmlFor="message" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor={`${id}-message`} className="block text-sm font-medium text-gray-700 mb-1">
               Message *
             </label>
             <textarea
-              id="message"
+              id={`${id}-message`}
               required
               rows={4}
               value={formData.message}
@@ -146,13 +143,13 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry' }: C
 
           {/* Status Messages */}
           {submitStatus === 'success' && (
-            <div className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg">
+            <div role="status" className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg">
               ✓ Message sent successfully! Ryan will get back to you soon.
             </div>
           )}
 
           {submitStatus === 'error' && (
-            <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg">
+            <div role="alert" className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg">
               ✗ Failed to send message. Please try again or email directly at {EXAMINER.email}
             </div>
           )}
@@ -161,12 +158,11 @@ export function ContactModal({ isOpen, onClose, subject = 'General Inquiry' }: C
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white py-3 rounded-lg font-semibold transition-colors"
+            className="min-h-11 w-full rounded-lg bg-emerald-800 py-3 font-semibold text-white hover:bg-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 disabled:bg-slate-600"
           >
             {isSubmitting ? 'Sending...' : 'Send Message'}
           </button>
         </form>
-      </div>
-    </div>
+    </dialog>
   );
 }

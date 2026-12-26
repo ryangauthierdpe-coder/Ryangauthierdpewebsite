@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
 import { projectId, publicAnonKey } from '../utils/supabase/config';
 import { appointmentDate, easternTimestamp, money, serviceFeeCents, type ProposalView } from '../appointment-policy';
 import { examinerEmail } from '../site-metadata';
@@ -8,9 +9,17 @@ type Offer = Omit<ProposalView, 'respondedAt'> & { service: string };
 const proposalEndpoint = `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7/appointment-proposal`;
 
 export function AppointmentProposalPage() {
+  const { hash } = useLocation();
+  // Keep the capability in this private URL's fragment so a reload can
+  // verify it again. It is never sent as a URL parameter or stored by the app.
+  return <ProposalLookup key={hash} hash={hash} />;
+}
+
+function ProposalLookup({ hash }: { hash: string }) {
   const [credentials] = useState(() => {
-    const [bookingId, version, token] = window.location.hash.slice(1).split('.');
-    return { bookingId, version: Number(version), token };
+    const parsed = /^#(booking_[a-zA-Z0-9_-]{4,100})\.([1-9]\d*)\.([a-f0-9]{64})$/.exec(hash);
+    if (!parsed || !Number.isSafeInteger(Number(parsed[2]))) return null;
+    return { bookingId: parsed[1], version: Number(parsed[2]), token: parsed[3] };
   });
   const [offer, setOffer] = useState<Offer>();
   const [error, setError] = useState('');
@@ -21,6 +30,7 @@ export function AppointmentProposalPage() {
   const offerStatus = offer?.status;
 
   const request = async (action: 'view' | 'accept' | 'decline', signal?: AbortSignal) => {
+    if (!credentials) throw new Error('This proposal link is incomplete or invalid. Open the full link from your proposal email.');
     const response = await fetch(proposalEndpoint, {
       method: 'POST', headers: { Authorization: `Bearer ${publicAnonKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...credentials, action }), cache: 'no-store', referrerPolicy: 'no-referrer', signal,
@@ -31,10 +41,12 @@ export function AppointmentProposalPage() {
   };
   useEffect(() => {
     const controller = new AbortController();
-    // Keep the capability out of subsequent navigation and analytics URLs.
-    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname);
-    request('view', controller.signal).then(setOffer).catch(err => { if (!controller.signal.aborted) setError(err.message); })
-      .finally(() => { if (!controller.signal.aborted) setWorking(false); });
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      request('view', controller.signal).then(data => { if (!controller.signal.aborted) setOffer(data); })
+        .catch(err => { if (!controller.signal.aborted) setError(err.message); })
+        .finally(() => { if (!controller.signal.aborted) setWorking(false); });
+    });
     return () => controller.abort();
   }, [credentials]);
   useEffect(() => {

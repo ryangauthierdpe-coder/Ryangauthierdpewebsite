@@ -258,7 +258,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
       </div></Disclosure>}
     </div>;
   };
-  return <main className="min-h-screen bg-[#f3f5f6] text-slate-950">
+  return <div className="min-h-screen bg-[#f3f5f6] text-slate-950">
     <header className="bg-[#0e2035] text-white">
       <div className="mx-auto max-w-7xl px-3 pt-5 sm:px-7 sm:pt-7">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-5">
@@ -408,5 +408,5 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
       ).sort((a, b) => compareAgenda(a, b, true)).map(b => [b.bookingId, `${appointmentDate(b.selectedDate)} · ${serviceName(b.serviceType)} · ${b.name}`] as const)]} />
       {dialogError && <p role="alert" className="text-red-900">{dialogError}</p>}
     </Modal>}
-  </main>;
+  </div>;
 }

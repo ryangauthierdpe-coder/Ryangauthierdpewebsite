@@ -4,7 +4,7 @@ import { ChatBox } from './chat-box';
 import { ArrowRight, CalendarCheck, ChevronDown, Menu, X } from 'lucide-react';
 import { PageLoading, primaryLink, siteWidth } from './site-ui';
 import { AnalyticsTracker } from './AnalyticsTracker';
-import { EXAMINER, examinerEmail, getPublicPage, SITE_NAME } from '../site-metadata';
+import { EXAMINER, examinerEmail, getPublicPage, privatePageTitles, SITE_NAME } from '../site-metadata';
 import { APPOINTMENT_LABELS } from '../booking-copy';
 import { resourceNavigation as resourceLinks } from '../applicant-links';
 
@@ -32,8 +32,25 @@ export function Root() {
   const adminView = adminRoute || showAdminPage;
 
   useEffect(() => {
-    const page = getPublicPage(location.pathname);
-    if (page && !adminRoute) {
+    const privatePath = adminView ? '/admin' : proposalRoute ? '/appointment-proposal' : undefined;
+    const page = privatePath ? undefined : getPublicPage(location.pathname);
+    const setMeta = (attribute: string, key: string, content: string) => {
+      const meta = document.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`) ?? document.createElement('meta');
+      meta.setAttribute(attribute, key);
+      meta.content = content;
+      if (!meta.isConnected) document.head.append(meta);
+      return meta;
+    };
+    if (privatePath) {
+      document.title = privatePageTitles[privatePath];
+      setMeta('name', 'robots', 'noindex, nofollow').setAttribute('data-private-robots', '');
+      setMeta('name', 'referrer', 'no-referrer').setAttribute('data-private-referrer', '');
+      document.querySelectorAll('link[rel="canonical"], meta[name="description"], meta[property^="og:"]').forEach(tag => tag.remove());
+      return;
+    }
+    document.querySelector('[data-private-robots]')?.remove();
+    setMeta('name', 'referrer', 'strict-origin').removeAttribute('data-private-referrer');
+    if (page) {
       const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]') ?? document.createElement('link');
       canonical.rel = 'canonical';
       canonical.href = page.url;
@@ -46,26 +63,15 @@ export function Root() {
         ['property', 'og:site_name', SITE_NAME],
         ['property', 'og:type', 'website'],
         ['property', 'og:image', 'https://dperyan.com/brand-icon.png'],
+        ['property', 'og:image:width', '512'],
+        ['property', 'og:image:height', '512'],
+        ['property', 'og:image:alt', 'Ryan Gauthier, DPE winged shield emblem'],
       ]) {
-        const meta = document.querySelector(`meta[${attribute}="${key}"]`) ?? document.createElement('meta');
-        meta.setAttribute(attribute, key);
-        meta.setAttribute('content', content);
-        if (!meta.isConnected) document.head.append(meta);
+        setMeta(attribute, key, content);
       }
+      document.title = page.title;
     }
-    if (!adminRoute) document.querySelector('[data-admin-robots]')?.remove();
-
-    if (adminView) {
-      document.title = `Admin Dashboard | ${SITE_NAME}`;
-      if (document.querySelector('[data-admin-robots]')) return;
-      const noIndex = document.createElement('meta');
-      noIndex.name = 'robots';
-      noIndex.content = 'noindex, nofollow';
-      document.head.append(noIndex);
-      return () => noIndex.remove();
-    }
-    if (page) document.title = page.title;
-  }, [location.pathname, adminView, adminRoute]);
+  }, [location.pathname, adminView, proposalRoute]);
 
   // Admin page keyboard shortcut (Ctrl+Shift+A)
   useEffect(() => {
@@ -100,7 +106,7 @@ export function Root() {
 
   return (
     <div className="min-h-screen bg-white">
-      {!proposalRoute && <AnalyticsTracker />}
+      <AnalyticsTracker enabled={!proposalRoute && !adminView} />
       <a href="#main-content" className="sr-only z-[60] rounded bg-white px-4 py-3 text-slate-950 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to Content</a>
       <nav aria-label="Main navigation" className="sticky top-0 z-40 border-b border-white/10 bg-[#0f2034] text-white" onKeyDown={event => {
         if (event.key === 'Escape' && (resourcesOpen || isMenuOpen)) {
