@@ -4,7 +4,8 @@ import { IACRA, PART_61, USAS_FAQ, USAS_PORTAL } from '../official-references';
 type Reference = { label: string; href: string };
 type Part =
   | { kind: 'text' | 'callout' | 'quote'; text: string }
-  | { kind: 'list'; items: string[]; label?: string }
+  | { kind: 'list'; items: string[]; label?: string; ordered?: boolean }
+  | { kind: 'table'; headers: [string, string]; rows: [string, string][] }
   | { kind: 'link'; reference: Reference };
 
 export type AdminChecklist = {
@@ -34,6 +35,12 @@ const quote = (value: string): Part => ({ kind: 'quote', text: value });
 const link = (reference: Reference): Part => ({ kind: 'link', reference });
 const list = (items: string[], label?: string): Part => ({ kind: 'list', items, label });
 const processingFee = (id: keyof typeof ADMINISTRATIVE_FEES) => `**$${ADMINISTRATIVE_FEES[id].toLocaleString('en-US')} processing fee**`;
+const ipl = { label: 'AC 61-135A, Change 1 (FAA–TCCA)', href: 'https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_61-135A_CHG_1.pdf' };
+const tipl = { label: 'FAA–EASA TIP-L', href: 'https://www.faa.gov/sites/faa.gov/files/EU_TIP-L.pdf' };
+const order23 = { label: 'FAA Order 8900.1, Vol. 5, Ch. 2, Sec. 23', href: 'https://drs.faa.gov/browse/excelExternalWindow/DRSDOCID139147823120250903162730.0001' };
+const paper8710 = { label: 'FAA Form 8710-1', href: 'https://www.faa.gov/forms/index.cfm/go/document.information/documentID/1031493' };
+const testingMatrix = { label: 'FAA Airman Knowledge Testing Matrix', href: 'https://www.faa.gov/training_testing/testing/testing_matrix' };
+const bilateralReferences = [rule('71'), order23, paper8710, foreignVerification, testingMatrix, iacra, usas];
 const regulations = (...sections: string[]): Reference[] => sections.map(section => ({
   label: `§ ${section}`,
   href: `https://www.ecfr.gov/current/title-14/section-${section}`,
@@ -45,9 +52,122 @@ const [nightRegulation, nightTraining] = regulations('61.110', '61.109');
 const faaSafety = { label: 'FAASTeam', href: 'https://www.faasafety.gov/' };
 const droneGuide = { label: 'FAA Remote Pilot Certification Guide', href: 'https://www.faa.gov/uas/commercial_operators/become_a_drone_pilot' };
 
+export const foreignBilateralChecklists: AdminChecklist[] = [
+  {
+    title: 'Canadian Pilot Certificate Conversion — §61.71(c), FAA–TCCA IPL',
+    intro: 'The FAA–Transport Canada bilateral agreement lets eligible Canadian license holders obtain a standalone FAA Private, Commercial, or Airline Transport Pilot Certificate. Eligible airplane class ratings, instrument ratings, and certain type ratings may also be converted. See AC 61-135A, Change 1, and FAA Order 8900.1, Volume 5, Chapter 2, Section 23, paragraphs 5-2-23-21 through 5-2-23-29.',
+    regulation: { ...rule('71'), label: '14 CFR § 61.71(c)' },
+    steps: [
+      { title: 'Determine Eligibility', parts: [list([
+        '**Canadian license:** Hold a valid TCCA-issued license with the appropriate ratings. A license issued solely on the basis of another country’s license is not eligible.',
+        '**English proficiency:** Hold the applicable TCCA English proficiency endorsement and meet FAA English language requirements.',
+        '**Age:** At least 17 for Private Pilot, 18 for Commercial Pilot, or 23 for ATP.',
+        '**FAA medical:** Hold at least a valid third-class FAA medical for certificate issuance. A higher class may be required to exercise commercial or ATP privileges. Contact Ryan about medical exceptions for a separate instrument or airplane type-rating conversion.',
+        '**Commercial airplane experience:** Document at least 250 hours of flight time and PIC experience in each airplane class sought. Hold the applicable Canadian ratings, including a landplane rating.',
+        '**ATP conversion:** Hold the appropriate Canadian ATPL, document applicable PIC experience, and provide the ATP CTP graduation certificate for multiengine ATP knowledge testing when required.',
+        '**Aircraft ratings and limitations:** Only eligible ratings can be converted. Contact Ryan about type ratings, night qualifications, or unusual circumstances.',
+      ])] },
+      { title: 'Complete FAA License Verification', parts: [
+        { kind: 'list', ordered: true, items: [
+          'Create an **IACRA** account and obtain an **FTN** if you do not already have one.',
+          'Submit **AC 8060-71** through IACRA, preferably at least 90 days before your intended appointment.',
+          'Include legible copies of your Canadian license, ratings, and medical certificate.',
+          'Select **Boston FSDO (EA-61)** if you plan to meet with Ryan.',
+          'Complete any additional Transport Canada verification procedures.',
+          'Obtain the **FAA Verification of Authenticity letter** and check its expiration date.',
+        ] },
+        text('If your letter identifies a different FSDO, contact Ryan before booking.'),
+      ] },
+      { title: 'Complete the Applicable Knowledge Examinations', parts: [
+        text('Bring valid passing Airman Knowledge Test Reports for the certificate and ratings requested. Confirm acceptable codes before paying for a test.'),
+        { kind: 'table', headers: ['Certification Sought', 'Applicable Airplane Knowledge Examination'], rows: [
+          ['Private Pilot', '**PCP**; **PFB** if authorized for your application'],
+          ['Commercial Pilot', '**CCP**'],
+          ['ATP Single-Engine', '**ASC**, as applicable'],
+          ['ATP Multiengine', '**ACM**, with ATP CTP prerequisite as applicable'],
+          ['Instrument–Airplane', '**ICP**; **IFB** if authorized. Ask Ryan whether a qualifying **IRA** report can be accepted.'],
+        ] },
+        callout('**CCP alone does not qualify you for an FAA instrument rating.** For an instrument conversion you must also have a valid Canadian instrument rating in the appropriate group and satisfy the applicable instrument knowledge requirement. **IFP is not accepted for this bilateral conversion.**'),
+        text('Ask Ryan to review any older or alternative report before you pay for another examination. For IRA, ask whether a report from the preceding **24 calendar months** qualifies under FAA Order 8900.1, paragraph 5-2-23-27D(1)(d). The FAA matrix lists PFB and IFB for bilateral testing; confirm whether those codes apply to your conversion.'),
+        text('A commercial airplane certificate issued without instrument privileges may prohibit carrying passengers for hire at night or on cross-country flights of more than 50 nautical miles.'),
+        link(testingMatrix),
+      ] },
+      { title: 'Complete the Paper FAA Application', parts: [
+        callout('**Do not start a standard IACRA pilot certificate application for this conversion.** Request foreign license verification in IACRA; bring a completed **paper FAA Form 8710-1** to the **in-person** conversion appointment.'),
+        list([
+          'Download the current paper FAA Form 8710-1 and select the certificate and ratings sought.',
+          'Select the **IPL** checkbox in **Section I**.',
+          'Complete **Section II**, including **Holder of Foreign License**, and applicable pilot experience fields in **Section III**.',
+          'Bring the completed paper application for examiner review and signature processing.',
+        ]), link(paper8710),
+      ] },
+      { title: 'Appointment Document Checklist', parts: [list([
+        'Completed paper **FAA Form 8710-1** with **IPL** selected, your **FTN**, and a valid FAA Verification of Authenticity letter.',
+        'Original Canadian pilot license and rating documents, Canadian medical certificate, and applicable FAA medical certificate.',
+        'Original valid passport or other acceptable government-issued identification, plus residential address documentation if needed.',
+        'Existing FAA pilot certificate, if applicable, and applicable passing knowledge test reports.',
+        'Logbooks and records supporting eligibility, total flight time, PIC experience by class, and relevant night or instrument qualifications.',
+        'ATP CTP graduation certificate and U.S. Agent for Service confirmation, if applicable.',
+        `${processingFee('foreign')}.`,
+      ])] },
+      { title: 'Certificate Issuance', parts: [
+        text('An eligible conversion ordinarily does not require an additional FAA practical test. If all requirements are met, Ryan may issue a **temporary FAA airman certificate**, generally valid for up to 120 days.'),
+        text('A standalone FAA certificate is distinct from a foreign-based certificate issued under § 61.75. Before exercising privileges, meet applicable FAA medical, flight review, recent experience, and operating requirements.'),
+      ] },
+    ],
+    references: [ipl, ...bilateralReferences, rule('56'), rule('57')],
+  },
+  {
+    title: 'European Pilot Certificate Conversion — §61.71(c), FAA–EASA TIP-L',
+    intro: 'This pathway is governed by the FAA–EASA Technical Implementation Procedures—Licensing, Annex 3, and FAA Order 8900.1, Volume 5, Chapter 2, Section 23, paragraphs 5-2-23-9 through 5-2-23-13.',
+    regulation: { ...rule('71'), label: '14 CFR § 61.71(c)' },
+    steps: [
+      { title: 'Determine Eligibility', parts: [list([
+        '**Certificate level:** Eligible EU Part-FCL license holders can obtain a standalone FAA Private Pilot Certificate with applicable single-engine or multiengine land airplane ratings and eligible instrument-airplane privileges. A higher-level EU license does not convert directly into an FAA Commercial or ATP Certificate under this agreement.',
+        '**Class ratings:** Hold valid applicable SEP or single-pilot MEP land ratings. Aircraft type ratings cannot substitute for these class ratings and are not transferable under this pathway.',
+        '**Medical and language:** Hold valid applicable EU and FAA medical certificates, including at least an FAA third-class medical at application. Meet FAA English language proficiency requirements; an applicable EU Level 4 or higher endorsement may establish this.',
+        '**AMEL:** Document applicable aeronautical experience under § 61.109(b).',
+        '**Issuing country:** Contact Ryan if your license is from the United Kingdom, Switzerland, Norway, Iceland, or Liechtenstein. Do not assume the EU agreement applies. Switzerland has a separate bilateral procedure.',
+      ])] },
+      { title: 'Complete FAA Verification and Knowledge Examinations', parts: [
+        text('Submit **AC 8060-71** via IACRA. Request verification of your EU license, ratings, and medical through the applicable aviation authority and obtain a valid FAA verification letter.'),
+        list(['**Private Pilot:** PEP, or PFB if authorized for your application.', '**Instrument–Airplane:** IEP, or IFB if authorized for your application.']),
+        text('If you are applying for both private pilot and instrument privileges at the same time, bring **both** valid passing reports. Check the current FAA testing matrix and ask Ryan to confirm the accepted codes before testing.'),
+        link(testingMatrix),
+      ] },
+      { title: 'Complete the Flight Review and Applicable Flight Training', parts: [
+        list([
+          '**Flight review:** For initial FAA Private Pilot issuance, complete and document a satisfactory flight review under § 61.56 before the application is processed.',
+          '**Night qualifications:** Bring an EU night rating or evidence of the applicable FAA night experience. Otherwise, a Night Flying Prohibited limitation may apply.',
+          '**Instrument conversion:** Complete applicable acclimatization flying in the United States with an appropriately qualified FAA flight instructor, then complete a U.S. **instrument proficiency check (IPC)** in accordance with § 61.57(d).',
+          '**Acclimatization exception:** After initial instrument rating issuance, at least **50 hours** of qualifying airplane PIC time under IFR, or at least **10 hours** of qualifying airplane PIC time under IFR in the United States, may exempt you from additional acclimatization flying. Bring supporting records. **The IPC is still required.**',
+          '**Endorsements:** Bring applicable flight review, acclimatization, and IPC endorsements and supporting experience records.',
+        ]),
+        callout('European flight review and instrument requirements differ substantially from the Canadian conversion. The **$400 administrative processing fee** does not cover separate flight instruction or separately arranged flight evaluation services.'),
+      ] },
+      { title: 'Complete the Paper FAA Application', parts: [
+        callout('For an in-person conversion appointment with Ryan, use the current **paper FAA Form 8710-1**. In **Section I**, enter **“EU TIP-L Conversion”** and the issuing country in **Specify Other**. **Do not select IPL**; it is for Canadian conversions.'),
+        link(paper8710),
+      ] },
+      { title: 'Appointment Document Checklist', parts: [list([
+        'Completed paper **FAA Form 8710-1**, **FTN**, and valid FAA Verification of Authenticity letter.',
+        'Original current EU Part-FCL license and applicable class and instrument ratings.',
+        'Current EU and FAA medical certificates, and original acceptable government-issued identification.',
+        'Existing FAA certificate, if applicable, and applicable passing knowledge test reports.',
+        'Flight review and IPC endorsements, as applicable.',
+        'Evidence of acclimatization flying or eligibility for its exemption, as applicable.',
+        'Logbooks documenting applicable multiengine and night experience.',
+        'U.S. Agent for Service confirmation, if applicable.',
+        `${processingFee('foreign')}.`,
+      ])] },
+    ],
+    references: [tipl, ...bilateralReferences, rule('56'), rule('57'), rule('109')],
+  },
+];
+
 export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> = {
   foreign: {
-    title: 'Foreign-Based Pilot Certification',
+    title: 'Foreign-Based Private Pilot Certificate — §61.75',
     intro: 'This service is for applicants seeking an FAA Private Pilot Certificate based on a qualifying foreign pilot license. The FAA certificate includes the eligible ratings and remains subject to the limitations of the underlying foreign license.',
     regulation: rule('75'),
     steps: [
@@ -58,14 +178,12 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
           'Provide a legible copy of your **foreign pilot license**, including all pages containing relevant ratings, privileges or limitations.',
           'Include your **foreign medical certificate** if you are requesting verification of that certificate.',
           'Complete any additional verification procedures required by the civil aviation authority that issued your license.',
-          'If you intend to meet with Ryan, identify the Boston Flight Standards District Office (EA-61) when applicable. If the letter names another office or examiner, contact Ryan before arranging the appointment.',
         ]),
         text('The FAA coordinates verification directly with your foreign aviation authority. Allow approximately **45–90 days**. The letter generally remains valid for **six months** unless the underlying license expires sooner or the issuing authority specifies a shorter period.'),
-        callout('Do not make **nonrefundable travel arrangements** until you have received a valid verification letter and your appointment has been confirmed.'),
         link(iacra), link(foreignVerification),
       ] },
       { title: 'Complete Your FAA Pilot Certificate Application in IACRA', parts: [
-        callout('The foreign license verification request is not an application for an FAA pilot certificate. You must complete a **separate application**.'),
+        callout('Complete the **separate Foreign-Based Private Pilot application in IACRA** for this pathway, as applicable. These instructions do not apply to bilateral conversions.'),
         list([
           'Application Type: Pilot',
           'Pilot Certification: **Private Pilot**',
@@ -85,11 +203,10 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
           'Valid passport or other acceptable identification.',
           'Existing FAA pilot certificate, if applicable.',
           'English-language documents or official English transcriptions of the foreign license and medical certificate, authenticated by the issuing aviation authority when applicable.',
-          'If requesting instrument privileges under § 61.75(d), bring the passing **FAA Instrument Rating Foreign Pilot knowledge test report**. The test must have been passed within the **24 months preceding the month of application**, and your foreign license must authorize the applicable instrument privileges.',
+          'If requesting instrument privileges under § 61.75(d), bring the passing **Instrument Rating Foreign Pilot (IFP) knowledge test report**. The test must have been passed within the **24 months preceding the month of application**, and your foreign license must authorize the applicable instrument privileges.',
           'Confirmation of U.S. Agent for Service designation, if required.',
         ]),
-        callout('If you have a foreign address of record and no U.S. physical address of record, designate a U.S. Agent for Service in the FAA’s USAS portal. The agent’s address does not replace your own residential address in IACRA.'),
-        link(usas),
+        text('A U.S. Agent for Service address does not replace your own residential address in IACRA.'),
       ] },
       { title: 'Attend Your In-Person Appointment', parts: [
         list([
@@ -98,19 +215,18 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
           '**FAA Verification of Authenticity letter**.',
           '**Original valid passport** or other acceptable identification.',
           'Existing FAA pilot certificate, if applicable.',
-          'Applicable knowledge test report and supporting documents.',
+          'Applicable knowledge test report, authenticated English translations when required, and supporting documents.',
           'Access to your own IACRA account to complete certification.',
-          `${processingFee('foreign')}. Cash is preferred; Venmo is also accepted.`,
         ], 'Bring to your appointment:'),
         text('Allow approximately 30 minutes for the appointment.'),
       ] },
       { title: 'Receive the Certificate and Prepare to Exercise Privileges', parts: [
         text('If your application and documentation are in order, a **Temporary Airman Certificate** may be issued at the conclusion of the appointment.'),
-        text('A foreign-based FAA Private Pilot Certificate is not an unrestricted conversion to a standalone FAA certificate. Comply with the privileges and limitations of both certificates, maintain required medical eligibility, and have the foreign license in your personal possession or readily accessible in the aircraft when exercising these privileges.'),
+        text('This is not a standalone bilateral conversion. Keep your **underlying foreign license valid**, comply with the privileges and limitations of both certificates, maintain required medical eligibility, and have the foreign license in your personal possession or readily accessible in the aircraft when exercising these privileges.'),
         text('Before acting as pilot in command, satisfy applicable FAA flight review and recent experience requirements, including §§ 61.56 and 61.57.'),
       ] },
     ],
-    references: [rule('75'), rule('56'), rule('57'), iacra, foreignVerification, usasFaq],
+    references: [rule('75'), rule('56'), rule('57'), iacra, foreignVerification, testingMatrix, usas, usasFaq],
   },
   sic: {
     title: 'Second-in-Command (SIC) Type Rating',

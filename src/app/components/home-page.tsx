@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { ArrowRight, CalendarCheck, ChevronDown, ClipboardCheck, Plane, Plus } from 'lucide-react';
 import { ContactModal } from './contact-modal';
 import { adminChecklists } from './admin-checklist-content';
-import { AdminServiceChecklist } from './admin-service-checklist';
+import { AdminServiceChecklist, ForeignPilotChecklists } from './admin-service-checklist';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { secondaryLink, siteWidth, textLink } from './site-ui';
 import { appointmentOptions, getService, RT_DESCRIPTION, RT_REQUIREMENTS, SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
@@ -27,7 +27,6 @@ const adminNotes: Record<string, string[]> = {
     "Issuance of private pilot certificates and ratings at the private pilot certification level on the basis of the applicant's foreign license qualification in accordance with § 61.75.",
     "Issuance of a private pilot, commercial pilot, or ATP certificate on the basis of a Bilateral Aviation Safety Agreement (BASA) Implementation Procedures for Licensing (IPL) in accordance with § 61.71(c).",
     "Conversion of a European Union Part-Flight Crew Licensing (EU Part-FCL) pilot license to an FAA pilot certificate using the FAA/European Union Aviation Safety Agency (EASA) Technical Implementation Procedures—Licensing (TIP-L). Certificates issued will be at the private pilot certification level.",
-    "Requires a valid foreign verification letter"
   ],
   "military": [
     "Issuance of commercial pilot certificates and ratings to qualified military pilot applicants as authorized (e.g., § 61.73).",
@@ -130,7 +129,7 @@ export function HomePage() {
                 {adminNotes[service.id]?.map(note => <p key={note}>{note}</p>)}
                 {getService(service.id)?.remote && <p>{RT_REQUIREMENTS}</p>}
               </div>
-              {checklist && <AdminServiceChecklist checklist={checklist} fee={fee} serviceId={service.id} />}
+              {service.id === 'foreign' ? <ForeignPilotChecklists fee={fee} /> : checklist && <AdminServiceChecklist checklist={checklist} fee={fee} serviceId={service.id} />}
               <div className="flex flex-wrap gap-3">{!checklist && <Link className={secondaryLink} to={`/schedule?service=${service.id}`}>{APPOINTMENT_LABELS.availability}</Link>}<button type="button" onClick={() => setContactSubject(`${service.name} Inquiry`)} className={textLink}>Contact Ryan</button></div>
             </div>
           </details>;
