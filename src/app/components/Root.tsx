@@ -5,7 +5,7 @@ import { ArrowRight, CalendarCheck, ChevronDown, Menu, X } from 'lucide-react';
 import { PageLoading, primaryLink, siteWidth } from './site-ui';
 import { AnalyticsTracker } from './AnalyticsTracker';
 import { SpeedInsightsTracker } from './SpeedInsightsTracker';
-import { EXAMINER, examinerEmail, getPublicPage, privatePageTitles, SITE_NAME } from '../site-metadata';
+import { EXAMINER, examinerEmail, getPublicPage, privatePageTitles, publicStructuredData, SITE_NAME } from '../site-metadata';
 import { APPOINTMENT_LABELS } from '../booking-copy';
 import { resourceNavigation as resourceLinks } from '../applicant-links';
 
@@ -31,10 +31,25 @@ export function Root() {
   const adminRoute = /^\/admin\/?$/i.test(location.pathname);
   const proposalRoute = /^\/appointment-proposal\/?$/i.test(location.pathname);
   const adminView = adminRoute || showAdminPage;
+  const currentPage = getPublicPage(location.pathname);
+  const nextPage = navigation.state === 'loading' && navigation.location ? getPublicPage(navigation.location.pathname) : undefined;
+  const editorialTransition = Boolean(
+    nextPage && currentPage && currentPage.url !== nextPage.url &&
+    new URL(currentPage.url).pathname !== '/schedule' && new URL(nextPage.url).pathname !== '/schedule',
+  );
 
   useEffect(() => {
     const privatePath = adminView ? '/admin' : proposalRoute ? '/appointment-proposal' : undefined;
     const page = privatePath ? undefined : getPublicPage(location.pathname);
+    const schema = page && publicStructuredData(location.pathname);
+    const existingSchema = document.querySelector('script[data-site-schema]');
+    if (schema) {
+      const script = existingSchema ?? document.createElement('script');
+      script.setAttribute('type', 'application/ld+json');
+      script.setAttribute('data-site-schema', '');
+      script.textContent = JSON.stringify(schema);
+      if (!script.isConnected) document.head.append(script);
+    } else existingSchema?.remove();
     const setMeta = (attribute: string, key: string, content: string) => {
       const meta = document.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`) ?? document.createElement('meta');
       meta.setAttribute(attribute, key);
@@ -138,6 +153,9 @@ export function Root() {
         {isMenuOpen && <div id="mobile-navigation" className={`${siteWidth} max-h-[calc(100dvh-4rem)] space-y-1 overflow-y-auto border-t border-white/15 py-3 lg:hidden`}>
           {[['Services','/#services-section'], ['Preparation','/preparation'], ...resourceLinks, ['About','/about'], [APPOINTMENT_LABELS.availability,'/schedule']].map(([label,path]) => <Link to={path} key={path} onClick={handleNavigation} className={`${navLink} w-full`}>{label}</Link>)}
         </div>}
+        {!adminView && editorialTransition && <div role="status" className="pointer-events-none absolute inset-x-0 top-full h-0.5 bg-emerald-500">
+          <span className="sr-only">Loading page…</span>
+        </div>}
       </nav>
 
       <main id="main-content" tabIndex={-1} className="scroll-mt-16">
@@ -148,7 +166,7 @@ export function Root() {
             if (adminRoute) void navigate('/');
           }} /> : <AdminLogin onLoginSuccess={() => setAdminToken(readAdminToken())} />}
         </Suspense> : (
-          navigation.state === 'loading' && getPublicPage(navigation.location?.pathname ?? '') ? <PageLoading /> : <Outlet />
+          nextPage && !editorialTransition ? <PageLoading /> : <Outlet />
         )}
       </main>
 

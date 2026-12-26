@@ -1,18 +1,13 @@
 import { useEffect } from 'react';
 import { ArrowRight, Bookmark, ClipboardCheck, MapPin } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { COMMERCIAL_ACS, INSTRUMENT_ACS, PRIVATE_ACS, PRIVATE_ACS_TITLE } from '../official-references';
 import { EXAMINER, examinerEmail, EXAMINER_LOCATION } from '../site-metadata';
 import { APPOINTMENT_LABELS, BOOKING_POLICIES } from '../booking-copy';
 import { MEETING_LOCATION, PREPARATION_CENTER, preparationGuides, publicResources } from '../applicant-links';
-import airportMap from '../../../assets/3d0596824d53551a76219554a0024979bae2da40.png';
+import airportMap from '../../../assets/dpe-wst-parking.webp';
 import { ImageWithFallback } from './figma/ImageWithFallback';
-import { guideSections, privatePilotTitle } from './private-pilot-guide-content';
-import { PreparationWorkspace, type Guide } from './preparation-workspace';
 import { primaryLink, secondaryLink, siteWidth, textLink } from './site-ui';
 import { INITIAL_PRIVATE_DURATION, PRACTICAL_TEST_FLIGHT_PLANNING, PREPARATION_INTAKE, PREPARATION_PRIVACY } from './preparation-shared';
-import { instrumentAcsLabel, instrumentSections, instrumentTitle } from './instrument-guide-content';
-import { commercialAcsLabel, commercialSections, commercialTitle } from './commercial-guide-content';
 import { ADMIN_LOCATION_POLICY, TRAVEL_POLICY } from '../appointment-policy';
 
 const prepRatings = [
@@ -23,14 +18,6 @@ const prepRatings = [
 
 const guidePrefix = `${PREPARATION_CENTER}/`;
 const legacy: Record<string, string> = { 'private-pilot': 'private-pilot', 'instrument-rating': 'instrument', 'commercial-pilot': 'commercial' };
-const directGuide: Guide = { rating: 'private-pilot', short: 'Private Pilot', title: privatePilotTitle, sections: guideSections, acs: PRIVATE_ACS, acsLabel: PRIVATE_ACS_TITLE };
-
-const instrument: Guide = { rating: 'instrument', short: 'Instrument Rating', title: instrumentTitle, sections: instrumentSections, acs: INSTRUMENT_ACS, acsLabel: instrumentAcsLabel };
-const commercial: Guide = { rating: 'commercial', short: 'Commercial Pilot', title: commercialTitle, sections: commercialSections, acs: COMMERCIAL_ACS, acsLabel: commercialAcsLabel };
-
-export function PrivatePreparationPage() { return <PreparationWorkspace key="private-pilot" guide={directGuide} />; }
-export function InstrumentPreparationPage() { return <PreparationWorkspace key="instrument" guide={instrument} />; }
-export function CommercialPreparationPage() { return <PreparationWorkspace key="commercial" guide={commercial} />; }
 
 const briefing = [
   [APPOINTMENT_LABELS.confirmed, 'After you receive written confirmation, reserve your aircraft and verify the date, time, and meeting location. Review the assigned briefing when you receive it.'],
@@ -43,9 +30,17 @@ export function PreparationCenter() {
   const navigate = useNavigate();
   useEffect(() => {
     const hash = location.hash.slice(1);
-    const destination = Object.prototype.hasOwnProperty.call(legacy, hash) ? legacy[hash] :
-      hash.startsWith('private-pilot-') && guideSections.some(section => `private-pilot-${section.id}` === hash) ? `private-pilot#${hash}` : '';
-    if (destination) void navigate(`${guidePrefix}${destination}`, { replace: true });
+    if (Object.prototype.hasOwnProperty.call(legacy, hash)) {
+      void navigate(`${guidePrefix}${legacy[hash]}`, { replace: true });
+    } else if (hash.startsWith('private-pilot-')) {
+      let active = true;
+      void import('./private-pilot-guide-content').then(({ guideSections }) => {
+        if (active && guideSections.some(section => `private-pilot-${section.id}` === hash)) {
+          void navigate(`${guidePrefix}private-pilot#${hash}`, { replace: true });
+        }
+      });
+      return () => { active = false; };
+    }
   }, [location.hash, navigate]);
 
   return <div className="min-h-screen bg-[#faf9f5] text-slate-800">
@@ -99,7 +94,7 @@ export function PreparationCenter() {
             <a href={examinerEmail()} className={primaryLink}>Contact Ryan with Questions</a>
           </div>
           <figure>
-            <ImageWithFallback src={airportMap} alt="Westerly State Airport transient parking and terminal entrance" loading="lazy" className="w-full rounded-md border border-stone-200" />
+            <ImageWithFallback src={airportMap} alt="Westerly State Airport transient parking and terminal entrance" width={1064} height={793} loading="lazy" decoding="async" className="w-full rounded-md border border-stone-200" />
             <figcaption className="mt-2 text-sm">Yellow box: transient parking. Green line: path to the terminal entrance.</figcaption>
           </figure>
         </div>

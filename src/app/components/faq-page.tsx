@@ -912,22 +912,16 @@ export function FAQPage() {
                   const isOpen = terms.length ? !openItems.has(`search-${itemId}`) : openItems.has(itemId);
                   
                   return (
-                    <div key={itemIndex} className="transition-colors hover:bg-gray-50">
-                      <button
-                        onClick={() => toggleItem(terms.length ? `search-${itemId}` : itemId)}
-                        aria-expanded={isOpen}
-                        className="flex min-h-11 w-full items-start justify-between gap-3 px-2 py-3 text-left focus-visible:outline-2 focus-visible:outline-emerald-800 sm:px-3"
+                    <details key={itemIndex} open={isOpen} className="group transition-colors hover:bg-gray-50">
+                      <summary
+                        onClick={event => { event.preventDefault(); toggleItem(terms.length ? `search-${itemId}` : itemId); }}
+                        className="min-h-11 cursor-pointer list-none px-2 py-3 text-left focus-visible:outline-2 focus-visible:outline-emerald-800 sm:px-3 [&::-webkit-details-marker]:hidden"
                       >
-                        <span className="min-w-0 flex-1 font-semibold text-slate-900">
-                          Q: {item.question}
-                        </span>
-                        <ChevronDown
-                          className={`w-5 h-5 text-emerald-600 flex-shrink-0 transition-transform duration-200 mt-0.5 ${
-                            isOpen ? 'transform rotate-180' : ''
-                          }`}
-                        />
-                      </button>
-                      {isOpen && (
+                        <h3 className="flex items-start justify-between gap-3 text-base font-semibold text-slate-900">
+                          <span className="min-w-0 flex-1">Q: {item.question}</span>
+                          <ChevronDown aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-emerald-700 group-open:rotate-180 motion-safe:transition-transform" />
+                        </h3>
+                      </summary>
                         <div className="px-2 pb-4 sm:px-3">
                           <div className="border-l-2 border-emerald-700 pl-3 sm:pl-4">
                             {Array.isArray(item.answer) ? (
@@ -948,8 +942,7 @@ export function FAQPage() {
                             )}
                           </div>
                         </div>
-                      )}
-                    </div>
+                    </details>
                   );
                 })}
               </div>

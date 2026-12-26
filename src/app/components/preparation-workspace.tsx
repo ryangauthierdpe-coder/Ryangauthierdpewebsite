@@ -23,6 +23,7 @@ import { PREPARATION_PRIVACY, PREPARATION_SCOPE } from './preparation-shared';
 export type Guide = { rating: Rating; title: string; short: string; acs: string; acsLabel: string; sections: GuideSection[] };
 const introDescription = 'Use this interactive guide to verify your eligibility, documentation, aircraft records, and planning materials before your practical test.';
 const optional = `${PREPARATION_SCOPE} Review progress does not establish eligibility, certify airworthiness, or predict a practical test outcome.`;
+const defaultSaveMessage = 'Progress is saved on this device when you make a change';
 const navClass = `grid min-h-11 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-1.5 rounded px-2 py-1.5 text-sm font-medium ${focusOutline}`;
 const sectionAnchor = (guide: Guide, id: string) => `${guide.rating}-${id}`;
 const pathwayNote = (only: Pathway[]) => `Applies to: ${only.map(tag => pathwayLabels[tag]).join('; ')}.`;
@@ -125,21 +126,21 @@ function OptionalTools({ sections, tags, data }: { sections: GuideSection[]; tag
   </details>;
 }
 
-function initialState(rating: Rating) {
+function readSavedProgress(rating: Rating) {
   try {
     const raw = localStorage.getItem(storageKey(rating));
     const progress = raw && readPortable(raw, rating);
     return { progress: progress || emptyProgress(), message: progress ? 'Previous preparation restored' :
-      raw ? 'Saved progress could not be read. It will not be replaced until you make a change.' : 'Progress is saved on this device when you make a change' };
+      raw ? 'Saved progress could not be read. It will not be replaced until you make a change.' : defaultSaveMessage };
   } catch {
     return { progress: emptyProgress(), message: 'Unable to save locally' };
   }
 }
 
 export function PreparationWorkspace({ guide }: { guide: Guide }) {
-  const [initial] = useState(() => initialState(guide.rating));
-  const [data, setData] = useState(initial.progress);
-  const [save, setSave] = useState(initial.message);
+  const [data, setData] = useState(emptyProgress);
+  const [restoredStorage, setRestoredStorage] = useState(false);
+  const [save, setSave] = useState(defaultSaveMessage);
   const [message, setMessage] = useState('');
   const [mode, setMode] = useState<PrintMode>('blank');
   const [completeEdition, setCompleteEdition] = useState<'blank' | 'completed'>('blank');
@@ -179,7 +180,15 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
   const scope = isCommercial ? commercialScope : instrumentScope;
 
   useEffect(() => {
-    if (data === lastSaved.current) return;
+    const restored = readSavedProgress(guide.rating);
+    lastSaved.current = restored.progress;
+    setData(restored.progress);
+    setSave(restored.message);
+    setRestoredStorage(true);
+  }, [guide.rating]);
+
+  useEffect(() => {
+    if (!restoredStorage || data === lastSaved.current) return;
     lastSaved.current = data;
     try {
       localStorage.setItem(storageKey(guide.rating), JSON.stringify(portable(guide.rating, data)));
@@ -187,7 +196,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
     } catch {
       setSave('Unable to save locally. Export progress to keep a backup.');
     }
-  }, [data, guide.rating]);
+  }, [data, guide.rating, restoredStorage]);
 
   const visible = sections.map(section => section.id).join('|');
   useEffect(() => {
@@ -418,7 +427,7 @@ export function PreparationWorkspace({ guide }: { guide: Guide }) {
             </div>
             <div ref={source} className="space-y-3 text-sm leading-relaxed">
               <header data-print-only hidden>
-                <h1>{guide.title}</h1>
+                <p data-print-title>{guide.title}</p>
                 <p>Ryan Gauthier | FAA Designated Pilot Examiner | DPERyan.com</p>
                 <p data-print-edition />
                 {isPrivate && data.certificate === 'category' && <p data-print-not-all>Additional category: {knowledgeTestMessage[knowledgeTest(data)]}</p>}

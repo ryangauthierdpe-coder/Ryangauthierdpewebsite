@@ -10,7 +10,7 @@ export function ImageWithFallback(props: React.ImgHTMLAttributes<HTMLImageElemen
     setDidError(true)
   }
 
-  const { src, alt, style, className, fetchPriority, ...rest } = props
+  const { src, srcSet, sizes, alt, style, className, fetchPriority, ...rest } = props
   // React 18 forwards the standard lowercase hint without a DOM prop warning.
   const imagePriority = { fetchpriority: fetchPriority }
 
@@ -20,10 +20,10 @@ export function ImageWithFallback(props: React.ImgHTMLAttributes<HTMLImageElemen
       style={style}
     >
       <div className="flex items-center justify-center w-full h-full">
-        <img src={ERROR_IMG_SRC} alt={alt} {...rest} />
+        <img src={ERROR_IMG_SRC} alt={alt} width={88} height={88} />
       </div>
     </div>
   ) : (
-    <img src={src} alt={alt} className={className} style={style} {...rest} {...imagePriority} onError={handleError} />
+    <img src={src} srcSet={srcSet} sizes={sizes} alt={alt} className={className} style={style} {...rest} {...imagePriority} onError={handleError} />
   )
 }

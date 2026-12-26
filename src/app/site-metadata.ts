@@ -68,13 +68,24 @@ const publicPages = {
   },
 };
 
-type PublicPath = keyof typeof publicPages;
+export type PublicPath = keyof typeof publicPages;
 export const publicPaths = Object.keys(publicPages) as PublicPath[];
 
 export function getPublicPage(pathname: string) {
   const path = (pathname.toLowerCase().replace(/\/+$/, '') || '/') as PublicPath;
   if (!Object.prototype.hasOwnProperty.call(publicPages, path)) return undefined;
   return { ...publicPages[path], url: new URL(path, SITE_URL).href };
+}
+
+export function publicStructuredData(pathname: string) {
+  const page = getPublicPage(pathname);
+  if (page?.url === SITE_URL) {
+    return { '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_NAME, url: SITE_URL };
+  }
+  if (page?.url === new URL('/about', SITE_URL).href) {
+    return { '@context': 'https://schema.org', '@type': 'Person', name: EXAMINER.name,
+      jobTitle: 'FAA Designated Pilot Examiner', url: page.url };
+  }
 }
 
 export function legacyHashDestination({ hash, search }: { hash: string; search: string }) {

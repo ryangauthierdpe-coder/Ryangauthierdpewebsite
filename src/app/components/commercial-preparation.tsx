@@ -157,7 +157,7 @@ export const CommercialQuickReview = forwardRef<HTMLDivElement, { acs: string; v
   function CommercialQuickReview({ acs, visibleIds }, ref) {
     return <div ref={ref} className="space-y-3 text-sm leading-relaxed">
       <header data-print-only hidden>
-        <h1>{commercialTitle}</h1>
+        <p data-print-title>{commercialTitle}</p>
         <p>Ryan Gauthier | FAA Designated Pilot Examiner | DPERyan.com</p>
         <p data-print-edition />
         <p>Applicable ACS: <a href={acs}>{commercialAcsLabel}</a></p>

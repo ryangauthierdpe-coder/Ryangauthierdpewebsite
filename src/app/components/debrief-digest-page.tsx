@@ -120,7 +120,7 @@ function Observation({ item, linkTo, now, heading: Heading = 'h4' }: { item: Dig
       <div className="mb-2 mt-2 flex flex-wrap items-center gap-2">
         {[...applicabilityLabels(item), ...(item.aircraft ?? [])].map(label => <span key={label} className="rounded bg-[#edeae0] px-2 py-1 text-xs font-semibold text-slate-800">{label}</span>)}
         {item.instructor && <span className="rounded bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-950">{instructorPerspective}</span>}
-        {isNewObservation(item.added, now) && <span className="rounded bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-900">New</span>}
+        {now > 0 && isNewObservation(item.added, now) && <span className="rounded bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-900">New</span>}
         {item.added && <time dateTime={item.added} className="text-sm text-slate-700">Added {dateFormat.format(new Date(item.added))}</time>}
         {item.updated && item.updated !== item.added && <time dateTime={item.updated} className="text-sm text-slate-700">Updated {dateFormat.format(new Date(item.updated))}</time>}
       </div>
@@ -163,9 +163,10 @@ function Observation({ item, linkTo, now, heading: Heading = 'h4' }: { item: Dig
 export function DebriefDigestPage() {
   const { hash, search, key } = useLocation();
   const navigate = useNavigate();
-  const [now, setNow] = useState(Date.now);
+  const [now, setNow] = useState(0);
   useEffect(() => {
     // Dates are shown in UTC; refresh at the next UTC midnight so badges expire even on an open page.
+    if (!now) { setNow(Date.now()); return; }
     const midnight = new Date(now).setUTCHours(24, 0, 0, 0);
     const timer = window.setTimeout(() => setNow(Date.now()), Math.max(1, midnight - Date.now()));
     return () => window.clearTimeout(timer);

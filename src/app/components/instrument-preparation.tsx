@@ -174,7 +174,7 @@ export const InstrumentQuickReview = forwardRef<HTMLDivElement, { acs: string; v
   function InstrumentQuickReview({ acs, visibleIds }, ref) {
     return <div ref={ref} className="space-y-3 text-sm leading-relaxed">
       <header data-print-only hidden>
-        <h1>{instrumentTitle}</h1>
+        <p data-print-title>{instrumentTitle}</p>
         <p>Ryan Gauthier | FAA Designated Pilot Examiner | DPERyan.com</p>
         <p data-print-edition />
         <p>Applicable ACS: <a href={acs}>{instrumentAcsLabel}</a></p>

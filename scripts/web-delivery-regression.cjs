@@ -18,12 +18,32 @@ const host = JSON.parse(fs.readFileSync('vercel.json'));
 assert.equal(host.cleanUrls, true);
 assert.equal(host.trailingSlash, false);
 assert.ok(!host.rewrites?.some(r => r.source === '/appointment-proposal'));
-const sitemap = fs.readFileSync('dist/sitemap.xml', 'utf8');
+const buildDir = process.env.WEB_DELIVERY_DIST ?? 'dist';
+const cachedAssets = host.headers.find(rule => rule.source === '/assets/:path*');
+assert.ok(cachedAssets.headers.some(header => header.key === 'Cache-Control' && header.value === 'public, max-age=31536000, immutable'));
+for (const asset of fs.readdirSync(`${buildDir}/assets`)) {
+  assert.match(asset, /-[\w-]{8}\.[\w.]+$/, 'Only fingerprinted build files belong under the immutable assets path');
+}
+const sitemap = fs.readFileSync(`${buildDir}/sitemap.xml`, 'utf8');
+const robots = fs.readFileSync(`${buildDir}/robots.txt`, 'utf8');
+if (!process.argv.includes('--make-preview') || !/^Disallow: \/$/m.test(robots)) {
+  assert.match(robots, /^Sitemap: https:\/\/dperyan\.com\/sitemap\.xml$/m);
+  assert.doesNotMatch(robots, /^Disallow:\s*\S/m);
+}
+assert.match(sitemap, /^<\?xml version="1\.0" encoding="UTF-8"\?>\s*<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]), publicPaths.map(route => getPublicPage(route).url));
 const normalize = value => value.replaceAll('&amp;', '&');
 const titles = new Set(), descriptions = new Set();
 const assets = html => [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(match => match[1]);
+const routeContent = {
+  '/': 'How It Works', '/about': 'Professional Qualifications', '/schedule': 'Select Service Type',
+  '/preparation': 'Where to Meet on Test Day', '/preparation/private-pilot': 'Private Pilot — Airplane Preparation Guide',
+  '/preparation/instrument': 'Instrument Rating — Airplane Preparation Guide',
+  '/preparation/commercial': 'Commercial Pilot — Airplane Preparation Guide',
+  '/references': 'Frequently Used References', '/faq': 'Frequently Asked Questions', '/debrief-digest': 'Why It Matters',
+};
 for (const route of publicPaths) {
-  const html = fs.readFileSync(`dist${route === '/' ? '/index' : route}.html`, 'utf8');
+  const html = fs.readFileSync(`${buildDir}${route === '/' ? '/index' : route}.html`, 'utf8');
   const page = getPublicPage(route);
   const title = normalize(html.match(/<title>(.*?)<\/title>/)[1]);
   const description = normalize(html.match(/<meta name="description" content="([^"]*)"/)[1]);
@@ -32,27 +52,52 @@ for (const route of publicPaths) {
   assert.ok(html.includes(`rel="canonical" href="${page.url}"`));
   assert.ok(html.includes(`property="og:url" content="${page.url}"`));
   assert.ok(html.includes('name="referrer" content="strict-origin"'));
+  assert.equal((html.match(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?/g) ?? []).length, 1);
   assert.ok(sitemap.includes(`<loc>${page.url}</loc>`));
   assert.ok(assets(html).some(x => x.endsWith('.js')));
-  assert.equal(html.includes('data-home-hero'), route === '/');
-  if (route === '/') assert.match(html, /href="\/assets\/dpe-runway-hero-[\w-]+\.webp" data-home-hero/);
-  assets(html).forEach(asset => assert.ok(fs.existsSync(`dist${asset}`)));
+  assert.ok(html.includes(`id="root" data-prerendered-path="${route}"`));
+  const main = html.match(/<main\b[\s\S]*?<\/main>/)[0];
+  assert.equal((main.match(/<h1\b/g) ?? []).length, 1, `${route} must have one H1`);
+  assert.ok(normalize(main).includes(routeContent[route]), `${route} missing public content`);
+  assert.ok(!/admin_session|calendar\/busy-times/.test(main), `${route} exposed private data`);
+  for (const [field] of main.matchAll(/<input\b[^>]*\bname="(?:name|email|applicantName)"[^>]*>/g)) {
+    assert.ok(!/\bvalue="[^"]+"/.test(field), `${route} prefilled a personal field`);
+  }
+  assert.ok(html.includes('href="/schedule"') && html.includes('href="/preparation"'));
+  for (const image of main.matchAll(/<img\b[^>]*>/g)) assert.match(image[0], /\balt="[^"]*"/);
+  for (const match of main.matchAll(/srcSet="([^"]+)"/gi)) {
+    for (const candidate of match[1].split(',')) assert.ok(fs.existsSync(`${buildDir}${candidate.trim().split(' ')[0]}`));
+  }
+  if (route === '/') {
+    assert.match(main, /dpe-runway-hero-640-[\w-]+\.webp 640w/);
+    assert.match(main, /dpe-winged-emblem-384-[\w-]+\.webp 384w/);
+    assert.match(main, /<img\b[^>]*dpe-examiner-[^>]*loading="lazy"/);
+    assert.match(html, /"@type":"WebSite"/);
+  }
+  if (route === '/about') assert.match(html, /"@type":"Person".*"jobTitle":"FAA Designated Pilot Examiner"/);
+  if (route === '/faq') assert.match(main, /<details\b[\s\S]*?<summary\b[\s\S]*?<\/summary>[\s\S]*?<p\b[^>]*>[^<]+<\/p>/);
+  if (route === '/schedule') assert.doesNotMatch(main, /Checking live availability|<form\b|<input\b/);
+  assets(html).forEach(asset => assert.ok(fs.existsSync(`${buildDir}${asset}`)));
   titles.add(title); descriptions.add(description);
 }
 assert.equal(titles.size, publicPaths.length);
 assert.equal(descriptions.size, publicPaths.length);
 for (const route of ['/admin', '/appointment-proposal']) {
-  const html = fs.readFileSync(`dist${route}.html`, 'utf8');
+  const html = fs.readFileSync(`${buildDir}${route}.html`, 'utf8');
   assert.match(html, /name="robots" content="noindex, nofollow"/);
   assert.match(html, /name="referrer" content="no-referrer"/);
-  assert.doesNotMatch(html, /rel="canonical"|name="description"|property="og:|application\/ld\+json|data-home-hero/);
+  assert.doesNotMatch(html, /rel="canonical"|name="description"|property="og:|application\/ld\+json|data-prerendered-path/);
+  assert.match(html, /<div id="root"><\/div>/);
   assert.ok(assets(html).some(x => x.endsWith('.js')));
   assert.ok(!sitemap.includes(route));
 }
-const privateHeaders = host.headers.find(rule => rule.source === '/appointment-proposal').headers;
-for (const [key, value] of [['X-Robots-Tag', 'noindex, nofollow'], ['Cache-Control', 'no-store'], ['Referrer-Policy', 'no-referrer']]) {
-  assert.ok(privateHeaders.some(h => h.key === key && h.value === value));
+for (const source of ['/admin/:path*', '/appointment-proposal']) {
+  const privateHeaders = host.headers.find(rule => rule.source === source).headers;
+  for (const [key, value] of [['X-Robots-Tag', 'noindex, nofollow'], ['Cache-Control', 'no-store'], ['Referrer-Policy', 'no-referrer']]) {
+    assert.ok(privateHeaders.some(h => h.key === key && h.value === value));
+  }
 }
+assert.equal(host.rewrites, undefined, 'unmatched URLs must not fall back to public HTML');
 const fake = 'fixture@example.test';
 const sample = new URL(`/references/?q=${encodeURIComponent(fake)}#fixture-token`, SITE_URL).href;
 assert.deepEqual(publicPageview({ type: 'pageview', url: sample, payload: { ftn: 'fictional' } }, sample, 'https://www.google.com/'), {
@@ -121,7 +166,7 @@ async function verifySpeedInsights() {
 }
 
 verifySpeedInsights().then(() => {
-  console.log('Web delivery checks passed: 12 direct route artifacts, private headers, SEO metadata, and canonical Analytics and Speed Insights payloads.');
+  console.log('Web delivery checks passed: ten prerendered public pages, two private shells, sitemap, SEO metadata, responsive assets, and telemetry privacy.');
 }).catch(error => {
   console.error(error);
   process.exitCode = 1;

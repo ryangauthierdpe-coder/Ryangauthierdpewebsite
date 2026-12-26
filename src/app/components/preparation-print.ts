@@ -29,6 +29,12 @@ export function prepareDocument(source: HTMLElement, mode: PrintMode, edition: s
     element.replaceWith(output);
   });
   content.querySelectorAll('[data-print-exclude], svg[aria-hidden="true"]').forEach(node => node.remove());
+  const printTitle = content.querySelector('[data-print-title]');
+  if (printTitle) {
+    const heading = document.createElement('h1');
+    heading.textContent = printTitle.textContent;
+    printTitle.replaceWith(heading);
+  }
   content.querySelectorAll('table').forEach(table => {
     if (mode === 'all' || (completed && table.querySelector('[data-worksheet-field] [data-entered]'))) {
       table.querySelectorAll<HTMLElement>('[data-worksheet-field]').forEach(cell => { cell.hidden = false; });

@@ -14,8 +14,10 @@ import { FAA_DESIGNEE_LOCATOR } from '../official-references';
 import { applicantResource, serviceAnchor } from '../applicant-links';
 import { ADMIN_LOCATION_POLICY, TRAVEL_POLICY } from '../appointment-policy';
 import heroImage from '../../../assets/dpe-runway-hero.webp';
+import heroMobile from '../../../assets/dpe-runway-hero-640.webp';
 import examinerImage from '../../../assets/dpe-examiner.webp';
 import logo from '../../../assets/dpe-winged-emblem.webp';
+import logoCompact from '../../../assets/dpe-winged-emblem-384.webp';
 
 const steps = [
   { title: 'Select Your Service', description: 'Select the practical test or administrative certification service you need. Review the applicable fees and service information.', action: 'View Services', icon: Plane, href: '/#services-section' },
@@ -71,13 +73,13 @@ export function HomePage() {
     <ContactModal isOpen={Boolean(contactSubject)} onClose={() => setContactSubject('')} subject={contactSubject} trigger={contactTrigger} />
     <section aria-labelledby="hero-name" className="relative isolate overflow-hidden border-b border-slate-800 bg-[#0b192b] text-white">
       <div aria-hidden="true" className="absolute inset-0 -z-10">
-        <ImageWithFallback src={heroImage} alt="" fetchPriority="high" width="1080" height="720" className="size-full object-cover object-[50%_35%] md:brightness-110" />
+        <ImageWithFallback src={heroImage} srcSet={`${heroMobile} 640w, ${heroImage} 1080w`} sizes="100vw" alt="" fetchPriority="high" width={1080} height={720} className="size-full object-cover object-[50%_35%] md:brightness-110" />
         <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(7,18,34,.04)_0%,rgba(7,18,34,.19)_17%,rgba(9,22,39,.88)_43%,#0b192b_87%)] md:bg-[linear-gradient(90deg,#0b192b_0%,rgba(11,25,43,.96)_18%,rgba(11,25,43,.84)_36%,rgba(11,25,43,.23)_63%,transparent_100%)]" />
         <div className="absolute inset-0 hidden bg-[linear-gradient(0deg,rgba(7,18,34,.50),transparent_30%)] md:block" />
       </div>
       <div className={`${siteWidth} flex min-h-[34rem] items-end pb-10 pt-40 sm:pb-12 md:min-h-[33rem] md:items-center md:py-16 lg:min-h-[36rem]`}>
         <div className="w-full max-w-[41rem]">
-          <ImageWithFallback src={logo} alt="Ryan Gauthier DPE winged emblem" width="536" height="173" className="mb-5 h-auto w-36 drop-shadow-[0_5px_13px_rgba(0,0,0,.48)] sm:mb-6 sm:w-44 lg:w-48" />
+          <ImageWithFallback src={logo} srcSet={`${logoCompact} 384w, ${logo} 536w`} sizes="(min-width: 1024px) 192px, (min-width: 640px) 176px, 144px" alt="Ryan Gauthier DPE winged emblem" width="536" height="173" className="mb-5 h-auto w-36 drop-shadow-[0_5px_13px_rgba(0,0,0,.48)] sm:mb-6 sm:w-44 lg:w-48" />
           <h1 id="hero-name" className="font-display text-[clamp(2.1rem,7.7vw,4.75rem)] leading-[1.08] tracking-[-.055em] text-[#fbf8f0]">Ryan Gauthier</h1>
           <p className="mt-3 text-lg font-medium leading-snug text-white sm:text-2xl">FAA Designated Pilot Examiner</p>
           <p className="mt-2 text-sm font-semibold tracking-wide text-emerald-200">{EXAMINER.fsdo}</p>
@@ -144,7 +146,7 @@ export function HomePage() {
       </div>
     </section>
     <section className={`${siteWidth} grid items-center gap-8 py-12 sm:py-16 md:grid-cols-2`}>
-      <figure className="aspect-[4/3] overflow-hidden rounded-lg bg-stone-200"><ImageWithFallback className="size-full object-cover" src={examinerImage} alt="Ryan Gauthier with a pilot applicant" loading="lazy" /></figure>
+      <figure className="aspect-[4/3] overflow-hidden rounded-lg bg-stone-200"><ImageWithFallback className="size-full object-cover" src={examinerImage} alt="Ryan Gauthier with a pilot applicant" width={960} height={1279} loading="lazy" decoding="async" /></figure>
       <div><p className="text-sm font-semibold text-emerald-800">Meet Your Examiner</p><h2 className="mt-2 font-display text-3xl">Ryan Gauthier</h2><p className="mt-4 max-w-lg leading-relaxed text-slate-700">My goal is to provide a fair, thorough, and consistent evaluation in accordance with the applicable Airman Certification Standards, while fostering a professional and supportive environment that allows applicants to demonstrate their proficiency, judgment, and commitment to safe flight.</p><div className="mt-5 flex flex-wrap gap-3"><Link className={secondaryLink} to="/about">About Ryan</Link><button type="button" aria-haspopup="dialog" className={textLink} onClick={event => openContact(event, 'General Inquiry')}>Contact Ryan</button></div></div>
     </section>
   </div>;

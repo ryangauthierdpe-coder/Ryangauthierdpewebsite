@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { EXAMINER_LOCATION, examinerEmail } from '../site-metadata';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { primaryLink, secondaryLink, siteWidth } from './site-ui';
-import headshotImage from '../../../assets/869c67142a44c408f4af5b566e66e752ffe63578.png';
+import headshotImage from '../../../assets/dpe-portrait.webp';
+import smallerHeadshot from '../../../assets/dpe-portrait-480.webp';
 
 const experience = [
   { value: '20,000+', label: 'Total Flight Hours' },
@@ -92,7 +93,7 @@ export function AboutPage() {
         </div>
         <figure className="mx-auto w-full max-w-[18rem] border border-[#c8cec3] bg-[#faf9f5] p-2 sm:max-w-[22rem] sm:p-2.5 lg:max-w-[24rem]">
           <div className="aspect-[4/5] overflow-hidden bg-stone-200">
-            <ImageWithFallback src={headshotImage} alt="Portrait of Ryan Gauthier" width={839} height={1468} fetchPriority="high" className="size-full object-cover object-[center_36%]" />
+            <ImageWithFallback src={headshotImage} srcSet={`${smallerHeadshot} 480w, ${headshotImage} 839w`} sizes="(min-width: 1024px) 420px, (min-width: 768px) 40vw, calc(100vw - 2.5rem)" alt="Portrait of Ryan Gauthier" width={839} height={1468} fetchPriority="high" className="size-full object-cover object-[center_36%]" />
           </div>
         </figure>
       </div>

@@ -76,7 +76,7 @@ export const PrivatePilotQuickReview = forwardRef<HTMLDivElement, { data: Progre
   function PrivatePilotQuickReview({ data, visibleIds, acs, acsLabel }, ref) {
     return <div ref={ref} className="space-y-3 text-sm leading-relaxed">
       <header data-print-only hidden>
-        <h1>{privatePilotTitle}</h1>
+        <p data-print-title>{privatePilotTitle}</p>
         <p>Ryan Gauthier | FAA Designated Pilot Examiner | DPERyan.com</p>
         <p data-print-edition />
         <p>Applicable ACS: <a href={acs}>{acsLabel}</a></p>
