@@ -21,6 +21,7 @@ type ScenarioBooking = {
   name?: string; email?: string; location?: string; aircraftMakeModel?: string; appointmentMode?: string;
   approvedLocation?: ApprovedLocation; verifiedLegacyLocation?: boolean; examFee?: string; travelFeeCents?: number;
   retestCertificationType?: string; retestCertType?: string; scenario?: ScenarioRecord; communications?: Communication[];
+  history?: { timestamp: string; action: string; details: string }[];
 };
 
 export function scenarioRating(b: ScenarioBooking) {
@@ -58,7 +59,18 @@ export function scenarioTask(b: ScenarioBooking, now = Date.now()) {
     (last?.status === 'unverified' && last.scenario?.basis === basis));
   const timing = today > due ? 'Overdue' : today === due ? 'Due Today' : 'Prepare';
   return { due, visibleFrom, needsReview, draftNeedsReview, outstanding, timing, issued, last,
-    visible: outstanding && (today >= visibleFrom || needsReview), notify: outstanding && today >= due };
+    visible: outstanding && (today >= visibleFrom || needsReview), notify: outstanding && (today >= visibleFrom || needsReview) };
+}
+
+export function scenarioDigestReason(b: ScenarioBooking, task: NonNullable<ReturnType<typeof scenarioTask>>) {
+  if (task.issued && task.needsReview) return 'Issued Scenario Needs Review';
+  const confirmation = b.history?.slice().reverse().find(entry =>
+    entry.action === 'Booking Updated' && /^Status changed from .+ to confirmed\.$/.test(entry.details));
+  const at = Date.parse(confirmation?.timestamp ?? '');
+  if (Number.isFinite(at) && easternDate(new Date(at)) > task.due) return 'Short Notice — Act Now';
+  if (task.timing === 'Overdue') return 'Overdue';
+  if (task.timing === 'Due Today') return 'Due Today';
+  return task.needsReview ? 'Draft Needs Review' : 'Deadline Approaching';
 }
 
 const base = { departure: '', arrival: '', baggageMode: 'combined' as const, pilotBaggage: '10', chooseAirport: false };

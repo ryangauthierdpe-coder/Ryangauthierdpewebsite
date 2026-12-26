@@ -1,5 +1,5 @@
 import { preparationGuides, publicResources, referenceCategories, serviceAnchor } from './applicant-links';
-import { ACS_DIRECTORY, AC_DIRECTORY_ENTRY, afhChapterUrl, CFR_PART, CFR_SECTION, CFR_TITLE_14, DRS, FAA, FAA_AIM, FAA_DESIGNEE_LOCATOR, FAA_HANDBOOKS, HANDBOOK_PDF, IACRA, INOPERATIVE_EQUIPMENT_AC, INOPERATIVE_EQUIPMENT_GUIDANCE, phakChapterUrl, publications, publicationCode, publicationLink, PTS_DIRECTORY, type Publication, type PublicationId } from './official-references';
+import { ACS_DIRECTORY, AC_DIRECTORY_ENTRY, afhChapterUrl, CFR_PART, CFR_SECTION, CFR_TITLE_14, DRS, FAA, FAA_AIM, FAA_BASICMED, FAA_DESIGNEE_LOCATOR, FAA_HANDBOOKS, HANDBOOK_PDF, IACRA, INOPERATIVE_EQUIPMENT_AC, INOPERATIVE_EQUIPMENT_GUIDANCE, phakChapterUrl, publications, publicationCode, publicationLink, PTS_DIRECTORY, type Publication, type PublicationId } from './official-references';
 import { certificationSections, operatingSections } from './reference-library-regulations';
 
 export const audiences = [
@@ -64,9 +64,9 @@ const drs = DRS;
 type Details = Partial<Omit<ReferenceResource, 'id' | 'title' | 'category' | 'description' | 'href'>>;
 const resource = (category: CategoryId, id: string, title: string, href: string, description: string, details: Details = {}): ReferenceResource =>
   ({ category, id, title, href, description, publisher: 'FAA', source: 'Official Publication', ...details });
-const shared = (category: CategoryId, id: PublicationId, description: string, details: Details = {}) => {
+const shared = (category: CategoryId, id: PublicationId, description: string, details: Details = {}, resourceId: string = id) => {
   const { title, href, code, revision, issuedDate, effectiveDate, applicability, verification }: Publication = publications[id];
-  return resource(category, id, title, href, description, { code, revision, issuedDate, effectiveDate, applicability, verification, ...details });
+  return resource(category, resourceId, title, href, description, { code, revision, issuedDate, effectiveDate, applicability, verification, ...details });
 };
 const standard = (id: PublicationId, description: string, audience: Audience, guide?: ResourceLink) =>
   shared(acs, id, description, { source: 'Certification Standard', audiences: [audience], links: guide ? [guide] : undefined });
@@ -111,6 +111,7 @@ export const referenceResources: readonly ReferenceResource[] = [
   part('43', 'C', 'Maintenance, Preventive Maintenance, Rebuilding, and Alteration', 'Review maintenance, preventive maintenance, and record-entry provisions.'),
   part('45', 'C', 'Identification and Registration Marking', 'Find aircraft identification and registration marking rules.'),
   part('47', 'C', 'Aircraft Registration', 'Review U.S. aircraft registration requirements and procedures.'),
+  part('60', 'D', 'Flight Simulation Training Device Qualification', 'Review qualification rules for flight simulation training devices.', 'FSTD FFS FTD simulator'),
   part('61', 'D', 'Certification: Pilots, Flight Instructors, and Ground Instructors', 'Find certification, eligibility, experience, privileges, and limitations.', 'endorsements'),
   part('67', 'D', 'Medical Standards and Certification', 'Locate the medical certification standards and procedures.'),
   part('68', 'D', 'Requirements for Operating Certain Small Aircraft Without a Medical Certificate', 'Review the regulatory text associated with BasicMed.', 'BasicMed'),
@@ -152,7 +153,9 @@ export const referenceResources: readonly ReferenceResource[] = [
   circular('91-73', 'B', 'Parts 91 and 135 Single Pilot, Flight School Procedures During Taxi Operations', '2012-07-30', 'Develop taxi procedures and briefings to reduce runway incursion risk.', 'runway safety incursion taxi'),
   circular('68-1', 'A', 'BasicMed', '2017-05-03', 'Use alongside current FAA BasicMed guidance and regulations; this AC predates later changes.', 'medical certification'),
   circular('90-108', 'Change 1', 'Use of Suitable Area Navigation (RNAV) System on Conventional Routes and Procedures', '2011-03-03', 'Review FAA guidance on suitable RNAV equipment for conventional routes and procedures.', 'IFR GPS instrument'),
-  circular('91-78', 'A', 'Use of Electronic Flight Bags', '2024-02-23', 'Review FAA guidance for Part 91 electronic flight bag use.', 'EFB tablets'),
+  shared(circulars, 'ac-91-78a', 'Review FAA guidance for Part 91 electronic flight bag use.', { source: 'FAA Guidance', keywords: 'EFB tablets' }, 'ac-91-78'),
+  shared(circulars, 'ac-61-136b', 'Check how approved aviation training devices may be used for training and experience credit.', { source: 'FAA Guidance', keywords: 'ATD BATD AATD FSTD LOA simulator' }),
+  shared(circulars, 'ac-60-28b', 'Review aviation English eligibility and assessment guidance, including the May 19, 2025 editorial update.', { source: 'FAA Guidance', keywords: 'AELS English proficiency ICAO Operational Level 4' }),
   circular('90-48', 'E', 'Pilots’ Role in Collision Avoidance', '2022-10-20', 'Review visual scanning and other practices that reduce the risk of midair collisions.', 'see and avoid'),
   circular('91-92', '', 'Pilot’s Guide to a Preflight Briefing', '2021-03-15', 'Use when developing a preflight briefing routine and assessing the information needed for a flight.', 'weather briefing flight service'),
 
@@ -218,7 +221,7 @@ export const referenceResources: readonly ReferenceResource[] = [
   resource(medical, 'medical-certification', 'FAA Medical Certification', `${faa}/pilots/medical_certification`, 'Find official medical certification resources and guidance for contacting the right office.'),
   resource(medical, 'medxpress', 'FAA MedXPress', 'https://medxpress.faa.gov/', 'Access the electronic application for FAA medical certification.', { source: 'Operational Tool' }),
   resource(medical, 'ame-locator', 'Aviation Medical Examiner Locator', `${faa}/pilots/amelocator`, 'Find an FAA-designated aviation medical examiner.', { source: 'Operational Tool', code: 'AME' }),
-  resource(medical, 'basicmed', 'BasicMed', `${cert}/basic_med`, 'Use the FAA’s current BasicMed overview, forms, and course links; review applicable regulations for your operation.'),
+  resource(medical, 'basicmed', 'BasicMed', FAA_BASICMED, 'Use the FAA’s current BasicMed overview, forms, and course links; review applicable regulations for your operation.'),
   resource(medical, 'basicmed-cmec', 'BasicMed Comprehensive Medical Examination Checklist', `${faa}/forms/index.cfm/go/document.information/documentID/1030366`, 'Get the checklist required for the BasicMed examination process.', { code: 'FAA Form 8700-2 · CMEC' }),
   resource(medical, 'basicmed-courses', 'BasicMed Education Courses', `${cert}/basic_med/#basicMed`, 'Find the FAA-listed education course providers and confirm current acceptable options.', {
     links: [{ label: 'AOPA BasicMed Course', href: 'https://basicmedicalcourse.aopa.org/' }, { label: 'Mayo Clinic BasicMed Course', href: 'https://basicmed.mayo.edu/' }],

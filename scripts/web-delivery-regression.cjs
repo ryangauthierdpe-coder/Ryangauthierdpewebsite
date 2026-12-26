@@ -13,6 +13,7 @@ function load(file) {
 }
 const { publicPaths, getPublicPage, SITE_URL } = load('src/app/site-metadata.ts');
 const { publications } = load('src/app/official-references.ts');
+const { faqSections, searchFaq } = load('src/app/components/faq-content.ts');
 const { formatReferenceDate, libraryReview, guideReviews, checklistReviews } = load('src/app/reference-review.ts');
 const { publicPageview } = load('src/app/analytics-privacy.ts');
 const { createSpeedInsightsSession } = load('src/app/speed-insights-privacy.ts');
@@ -49,6 +50,16 @@ assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => matc
 const normalize = value => value.replaceAll('&amp;', '&');
 const titles = new Set(), descriptions = new Set();
 const assets = html => [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(match => match[1]);
+const faqItems = faqSections.flatMap(section => section.items);
+assert.equal(faqSections.length, 7);
+assert.equal(new Set([...faqSections, ...faqItems].map(entry => entry.id)).size, faqSections.length + faqItems.length);
+for (const [query, expected] of [
+  ['XC assignment', 'cross-country-scenario'], ['EFB failure', 'efb-and-automation'], ['FOI exemption', 'instructor-knowledge-tests'],
+  ['stall horn', 'slow-flight-and-stalls'], ['weather no fee', 'cancellation-and-weather'], ['Basic Med', 'basicmed'],
+  ['AATD LOA', 'training-devices'], ['CMEC', 'basicmed'], ['electronic flight bags', 'efb-and-automation'],
+  ['225 headset', 'examiner-loading'], ['written confirmation', 'request-an-appointment'],
+]) assert.ok(searchFaq(query).some(section => section.items.some(item => item.id === expected)), `FAQ search failed: ${query}`);
+assert.deepEqual(searchFaq('made-up-no-match-xyzw'), []);
 const routeContent = {
   '/': 'How It Works', '/about': 'Professional Qualifications', '/schedule': 'Select Service Type',
   '/preparation': 'Where to Meet on Test Day', '/preparation/private-pilot': 'Private Pilot — Airplane Preparation Guide',
@@ -102,6 +113,19 @@ for (const route of publicPaths) {
     for (const review of verified) assert.ok(main.includes(formatReferenceDate(review.requirementsReview.verifiedOn)));
   }
   if (route === '/faq') {
+    assert.match(main, /aria-label="FAQ categories"/);
+    for (const entry of [...faqSections, ...faqItems]) {
+      assert.ok(main.includes(`id="${entry.id}"`), `Missing FAQ anchor: ${entry.id}`);
+      assert.ok(main.includes(`href="/faq#${entry.id}"`), `Missing FAQ permalink: ${entry.id}`);
+    }
+    assert.equal((main.match(/<details\b/g) ?? []).length, faqItems.length);
+    assert.doesNotMatch(main, />Q: |±100 feet/);
+    for (const { href } of faqItems.flatMap(item => [...item.links ?? [], ...item.references ?? []])) {
+      if (!href.startsWith('/')) continue;
+      const [pagePath, fragment] = href.split('#');
+      const target = fs.readFileSync(`${buildDir}${pagePath === '/' ? '/index' : pagePath}.html`, 'utf8');
+      if (fragment) assert.ok(target.includes(`id="${fragment}"`), `Broken FAQ resource anchor: ${href}`);
+    }
     assert.match(main, /id="practical-test-credit"/);
     assert.match(main, /pass the remaining portion within 60 days/);
     assert.match(main, /two calendar months after the month the test began/);

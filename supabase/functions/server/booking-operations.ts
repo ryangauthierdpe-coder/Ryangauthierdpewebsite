@@ -12,7 +12,7 @@ import { activeNotice, getOperationsSettings, SETTINGS_KEY } from './operations-
 import { bookingPage, moveBooking } from './booking-storage.ts';
 import { addCivilDays, dayPolicy, manualDateHasCapacity, policyAllowsAppointment, publicDateInWindow, publicDay, validatePolicy, type AvailabilityPolicy, type PublishedDay } from './availability-policy.ts';
 import { getAvailabilityPolicy, saveAvailabilityPolicy } from './availability-storage.ts';
-import { parseScenario, scenarioBasis, scenarioMessages, scenarioTask, type ScenarioDraft, type ScenarioPresets } from './scenario-policy.ts';
+import { parseScenario, scenarioBasis, scenarioDigestReason, scenarioMessages, scenarioTask, type ScenarioDraft, type ScenarioPresets } from './scenario-policy.ts';
 
 const timestamp = () => new Date().toISOString();
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -441,33 +441,53 @@ export function registerBookingOperations(app: Hono, api: string) {
     });
   }));
 
-  // Supabase Cron invokes this endpoint with the existing service-role credential.
-  // An admin/browser JWT or anon key cannot run the scheduler.
-  app.post(`${api}/internal/scenario-digest`, guarded(async c => {
-    const role = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    if (!role || c.req.header('Authorization') !== `Bearer ${role}`) return c.json({ error: 'Not authorized.' }, 401);
+  // The gateway validates the JWT. Require this project's legacy anon key
+  // here too, then authenticate the scheduler with the route-only token.
+  app.post(`${api}/internal/scenario-digest`, async c => {
+    c.header('Cache-Control', 'private, no-store');
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    const anon = Deno.env.get('SUPABASE_ANON_KEY');
+    const expected = Deno.env.get('SCENARIO_DIGEST_TOKEN') ?? '';
+    const supplied = c.req.header('X-DPE-Scenario-Digest-Token') ?? '';
+    if (!anon || c.req.header('Authorization') !== `Bearer ${anon}`
+      || expected.length !== 64 || !/^[a-f0-9]{64}$/.test(expected) || supplied.length !== 64) return c.json({ status: 'unauthorized' }, 401);
+    let mismatch = 0;
+    for (let i = 0; i < 64; i++) mismatch |= expected.charCodeAt(i) ^ supplied.charCodeAt(i);
+    if (mismatch !== 0) return c.json({ status: 'unauthorized' }, 401);
     const now = Date.now(), day = easternDate(new Date(now));
     const key = `scenario_digest_${day}`;
-    return lease(`booking_scenario_digest_${day}`, async () => {
-      if (await kv.get(key)) return c.json({ status: 'already-claimed' });
-      let after = '', due = 0, overdue = 0;
-      do {
-        const page = await bookingPage(false, after, { from: day, to: addCivilDays(day, 10) });
-        for (const b of page.values) {
-          const task = scenarioTask(b, now);
-          if (task?.notify) task.timing === 'Overdue' ? overdue++ : due++;
-        }
-        after = page.next ?? '';
-      } while (after);
-      if (!due && !overdue) return c.json({ status: 'nothing-due' });
-      const claim = { day, due, overdue, status: 'unverified', at: timestamp() };
-      await kv.set(key, claim);
-      const sent = await sendEnvelope(renderScenarioDigest(day, due, overdue), key);
-      const status = sent.ok ? 'accepted' : sent.uncertain ? 'unverified' : 'failed';
-      await kv.set(key, { ...claim, status, ...(sent.ok ? { providerId: sent.id } : { reason: sent.reason }) });
-      return c.json({ status, due, overdue });
-    });
-  }));
+    try {
+      return await lease(`booking_scenario_digest_${day}`, async () => {
+        if (await kv.get(key)) return c.json({ status: 'already-claimed' });
+        let after = '', due = 0, overdue = 0;
+        const items: Parameters<typeof renderScenarioDigest>[1] = [];
+        do {
+          const page = await bookingPage(false, after, { from: day });
+          for (const b of page.values) {
+            const task = scenarioTask(b, now);
+            if (!task?.notify) continue;
+            if (task.timing === 'Overdue') overdue++;
+            if (task.timing === 'Due Today') due++;
+            items.push({ id: b.bookingId, date: b.selectedDate, deadline: task.due, reason: scenarioDigestReason(b, task) });
+          }
+          after = page.next ?? '';
+        } while (after);
+        if (!items.length) return c.json({ status: 'nothing-due' });
+        items.sort((a, b) => a.deadline.localeCompare(b.deadline) || a.id.localeCompare(b.id));
+        const claim = { day, due, overdue, actionRequired: items.length, status: 'unverified', at: timestamp() };
+        await kv.set(key, claim);
+        const sent = await sendEnvelope(renderScenarioDigest(day, items), key);
+        const status = sent.ok ? 'accepted' : sent.uncertain ? 'unverified' : 'failed';
+        await kv.set(key, { ...claim, status });
+        return c.json({ status });
+      });
+    } catch (error) {
+      // pg_net retains response bodies. Never serialize errors, request headers,
+      // booking details, counts, or provider metadata to that response.
+      if (error instanceof Problem && error.status === 409) return c.json({ status: 'busy' }, 409);
+      return c.json({ status: 'unavailable' }, 503);
+    }
+  });
   app.get(availabilityRoute, guarded(async c => c.json({ policy: await getAvailabilityPolicy() })));
   app.put(availabilityRoute, guarded(async c => {
     const input = await body(c, false, 420000);

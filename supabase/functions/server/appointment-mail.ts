@@ -226,8 +226,10 @@ export function fallbackEnvelope(mail: Envelope, type: MessageType, bookingId: s
   };
 }
 
-export function renderScenarioDigest(day: string, due: number, overdue: number): Envelope {
+export function renderScenarioDigest(day: string, items: { id: string; date: string; deadline: string; reason: string }[]): Envelope {
   const heading = 'Practical Test Scenarios — Daily Review';
+  const list = items.map(({ id, date, deadline, reason }) =>
+    `<li><strong>${escapeHtml(reason)}</strong> · Test ${escapeHtml(dateLabel(date))} · Deadline ${escapeHtml(dateLabel(deadline))}<br>${link('Open Scenario Controls', `${adminUrl(id)}&section=scenario`)}</li>`).join('');
   return { from: 'DPE Booking System <noreply@dperyan.com>', to: [RYAN], subject: `${heading} — ${day}`,
-    html: wrap(heading, `<p>${due} due today · ${overdue} overdue.</p><p>${link('Review Practical Test Scenarios in Needs Attention', 'https://dperyan.com/admin')}</p><p>No applicant scenarios were sent by this reminder.</p>`) };
+    html: wrap(heading, `<p>${items.length} ${items.length === 1 ? 'scenario needs' : 'scenarios need'} attention.</p><ul>${list}</ul><p>${link('Review Practical Test Scenarios in Needs Attention', 'https://dperyan.com/admin')}</p><p>No applicant scenarios were sent by this reminder.</p>`) };
 }

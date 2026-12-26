@@ -26,6 +26,7 @@ class FixtureDate extends Date {
 }
 const leases = new Map();
 const env = { SUPABASE_URL: 'https://db.example.test', SUPABASE_SERVICE_ROLE_KEY: 'fixture', SUPABASE_ANON_KEY: 'anon', DPE_ADMIN_EMAILS: 'admin@example.test', GOOGLE_CALENDAR_ID: 'fixture', GOOGLE_SERVICE_ACCOUNT_EMAIL: 'fixture', GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: 'fixture', RESEND_API_KEY: 'fixture' };
+const digestToken = 'a'.repeat(64);
 const store = {
   get: async key => structuredClone(records.get(key)),
   set: async (key, value) => records.set(key, structuredClone(value)),
@@ -204,14 +205,14 @@ for (const { id } of SERVICE_GROUPS[4].items) assert.equal(applicantResource(id)
 assert.equal(applicantResource('unknown').href, '/preparation');
 
 load('index.tsx');
-const request = (method, route, data, token = 'anon') => {
+const request = (method, route, data, token = 'anon', extraHeaders = {}) => {
   const editing = method === 'PUT' && /^\/bookings\/booking_[^/]+(?:\/update-full)?$/.test(route);
   if (editing && data && !Object.hasOwn(data, 'expectedVersion')) {
     const b = records.get(route.split('/')[2]);
     if (b) data = { ...data, expectedVersion: b.recordVersion ?? `legacy:${b.updatedAt ?? b.createdAt ?? ''}:${b.revision ?? 0}` };
   }
   return handler(new Request(`http://localhost/make-server-e4d9f7d7${route}`, {
-  method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(data && { body: JSON.stringify(data) }),
+  method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...extraHeaders }, ...(data && { body: JSON.stringify(data) }),
   }));
 };
 const [day1, day2, day3, day4] = bookingDays();
@@ -528,16 +529,26 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
     leaseErrorCode = code;
     const emailCount = sent.length;
     const calendarCount = calendarWrites.length;
-    const failedMove = await atAdmin('DELETE', `${manualRoute}?version=${corrected.recordVersion}&sendEmail=true`);
-    assert.equal(failedMove.status, 503);
-    const message = (await failedMove.json()).error;
-    assert.match(message, guidance);
-    assert.match(message, /did not change the booking, send email, or update Google Calendar/);
-    assert.doesNotMatch(message, /Internal fixture diagnostic/);
-    assert.deepEqual(records.get(manualBooking.bookingId), beforeLockError);
-    assert.equal(records.has(`deleted_${manualBooking.bookingId}`), false);
-    assert.equal(sent.length, emailCount);
-    assert.equal(calendarWrites.length, calendarCount);
+    for (const [method, route, input] of [
+      ['DELETE', `${manualRoute}?version=${corrected.recordVersion}&sendEmail=true`],
+      ['PUT', manualRoute, { status: 'confirmed', sendEmail: true }],
+      ['PUT', `${manualRoute}/update-full`, { notes: 'Blocked edit' }],
+      ['PUT', `${manualRoute}/update-full`, { selectedTime: '10:00 AM - 11:00 AM', sendEmail: true }],
+      ['POST', `${manualRoute}/outcome`, { complete: true, outcome: '', expectedVersion: corrected.recordVersion }],
+      ['POST', `${manualRoute}/outcome`, { outcome: '' }],
+      ['POST', `${manualRoute}/scenario`, { action: 'send' }],
+    ]) {
+      const failed = await atAdmin(method, route, input);
+      assert.equal(failed.status, 503, `${method} ${route} (${code})`);
+      const message = (await failed.json()).error;
+      assert.match(message, guidance);
+      assert.match(message, /did not change the booking, send email, or update Google Calendar/);
+      assert.doesNotMatch(message, /Internal fixture diagnostic/);
+      assert.deepEqual(records.get(manualBooking.bookingId), beforeLockError);
+      assert.equal(records.has(`deleted_${manualBooking.bookingId}`), false);
+      assert.equal(sent.length, emailCount);
+      assert.equal(calendarWrites.length, calendarCount);
+    }
   }
   leaseErrorCode = '';
   assert.equal((await atAdmin('PUT', manualRoute, { status: 'cancelled', sendEmail: false, expectedVersion: corrected.recordVersion })).status, 200);
@@ -818,8 +829,8 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   let fixtureIndex = 0;
   const makeScenarioBooking = (fields = {}) => {
     const id = `booking_scenario_fixture_${++fixtureIndex}`;
-    const value = { ...sample, selectedDate: addCivilDays(todayScenario, 8), status: 'confirmed', bookingId: id,
-      email: 'scenario@example.test', examFee: '987.50', recordVersion: randomUUID(), ...fields };
+    const value = { ...sample, selectedDate: addCivilDays(todayScenario, 8), status: 'confirmed',
+      email: 'scenario@example.test', examFee: '987.50', recordVersion: randomUUID(), ...fields, bookingId: id };
     records.set(id, value);
     return value;
   };
@@ -910,22 +921,53 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal((await callScenario(uncertain, { action: 'send', draft: draftScenario, preview: retryPreview.preview, actionId: randomUUID() })).status, 409);
   assert.equal(scenarioCount(), beforeScenario + 2, 'External, not-required and failed or uncertain actions do not create applicant captures.');
   const daily = '/internal/scenario-digest';
+  const invokeDigest = (secret = digestToken) =>
+    request('POST', daily, undefined, 'anon', { 'X-DPE-Scenario-Digest-Token': secret });
+  assert.equal((await invokeDigest()).status, 401); // No Edge secret configured.
+  env.SCENARIO_DIGEST_TOKEN = digestToken;
+  assert.equal((await invokeDigest('b' + digestToken.slice(1))).status, 401);
+  assert.equal((await request('POST', daily)).status, 401);
+  assert.equal((await request('POST', daily, undefined, 'fixture')).status, 401); // No service-role fallback.
+  assert.equal((await request('POST', daily, undefined, 'fixture', { 'X-DPE-Scenario-Digest-Token': digestToken })).status, 401);
   assert.equal((await atAdmin('POST', daily)).status, 401);
+  assert.equal((await request('GET', '/bookings', undefined, 'anon', { 'X-DPE-Scenario-Digest-Token': digestToken })).status, 401);
+  assert.equal((await request('POST', `/bookings/${sentScenario.booking.bookingId}/scenario`, { action: 'send' }, 'anon',
+    { 'X-DPE-Scenario-Digest-Token': digestToken })).status, 401);
+  const digestFailureMailCount = sent.length;
+  leaseErrorCode = '42501';
+  const unavailable = await invokeDigest();
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), { status: 'unavailable' });
+  assert.equal(sent.length, digestFailureMailCount);
+  leaseErrorCode = '';
   const fixtures = [...records.entries()];
   records.clear();
-  assert.equal((await ok(request('POST', daily, undefined, 'fixture'))).status, 'nothing-due');
+  assert.equal((await ok(invokeDigest())).status, 'nothing-due');
   assert.equal(sent.filter(mail => mail.subject.startsWith('Practical Test Scenarios — Daily Review')).length, 0);
   fixtures.forEach(([key, value]) => records.set(key, value));
-  const attempts = await Promise.all([request('POST', daily, undefined, 'fixture'), request('POST', daily, undefined, 'fixture')]);
+  const approaching = makeScenarioBooking({ selectedDate: addCivilDays(todayScenario, 12) });
+  const dueToday = makeScenarioBooking({ selectedDate: addCivilDays(todayScenario, 10) });
+  const tooEarly = makeScenarioBooking({ selectedDate: addCivilDays(todayScenario, 13) });
+  const shortNotice = makeScenarioBooking({ history: [{ action: 'Booking Updated',
+    details: 'Status changed from pending to confirmed.', timestamp: new Date().toISOString() }] });
+  const changedFarAhead = makeScenarioBooking({ ...sentScenario.booking,
+    selectedDate: addCivilDays(todayScenario, 30) });
+  const attempts = await Promise.all([invokeDigest(), invokeDigest()]);
   assert.deepEqual(attempts.map(response => response.status).sort(), [200, 409]);
   const dailyResult = await ok(attempts.find(response => response.ok));
-  assert.equal(dailyResult.status, 'accepted');
-  assert.ok(dailyResult.overdue >= 3);
-  assert.equal((await ok(request('POST', daily, undefined, 'fixture'))).status, 'already-claimed');
+  assert.deepEqual(dailyResult, { status: 'accepted' });
+  assert.deepEqual(await attempts.find(response => response.status === 409).json(), { status: 'busy' });
+  assert.equal((await ok(invokeDigest())).status, 'already-claimed');
   const digestCaptures = sent.filter(mail => mail.subject.startsWith('Practical Test Scenarios — Daily Review'));
   assert.equal(digestCaptures.length, 1);
   assert.deepEqual(digestCaptures[0].to, ['RyanGauthierDPE@gmail.com']);
+  assert.ok(!digestCaptures[0].cc?.length && !digestCaptures[0].bcc?.length);
   assert.doesNotMatch(digestCaptures[0].html, /example\.test|Fictional|PRIVATE-MARKER/);
+  for (const [id, reason] of [[approaching.bookingId, 'Deadline Approaching'], [dueToday.bookingId, 'Due Today'],
+    [shortNotice.bookingId, 'Short Notice — Act Now'], [changedFarAhead.bookingId, 'Issued Scenario Needs Review']]) {
+    assert.ok(digestCaptures[0].html.split('<li>').some(row => row.includes(reason) && row.includes(`#appointment=${id}&amp;section=scenario`)), reason);
+  }
+  assert.equal(digestCaptures[0].html.includes(tooEarly.bookingId), false);
 
   // Isolated full lifecycle: advance only the VM clock; never alter a booked
   // date to simulate the passage of time or contact a real provider.

@@ -55,6 +55,9 @@ export const publications = {
     pdf: `${FAA}/documentLibrary/media/Advisory_Circular/AC_91-67A.pdf`,
     verification: { date: '2026-12-26', source: `${FAA}/regulations_policies/advisory_circulars/index.cfm/go/document.information/documentID/1042212`, status: 'current' },
   },
+  'ac-91-78a': { title: 'Use of Electronic Flight Bags', code: 'AC 91-78', revision: 'A', issuedDate: '2024-02-23', href: `${FAA}/airports/resources/advisory_circulars/index.cfm/go/document.information/documentID/1042512` },
+  'ac-61-136b': { title: 'FAA Approval of Aviation Training Devices and Their Use for Training and Experience', code: 'AC 61-136', revision: 'B', issuedDate: '2018-09-12', href: `${FAA}/regulations_policies/advisory_circulars/index.cfm/go/document.information/documentID/1034348` },
+  'ac-60-28b': { title: 'FAA English Language Standard for an FAA Certificate Issued Under 14 CFR Parts 61, 63, 65, and 107', code: 'AC 60-28', revision: 'B', issuedDate: '2017-06-02', href: `${FAA}/regulations_policies/advisory_circulars/index.cfm/go/document.information/documentID/1031388`, pdf: `${FAA}/documentLibrary/media/Advisory_Circular/AC_60-28B_Ed_Upd_2_(5-19-25).pdf` },
   'ac-61-98': { title: 'Currency Requirements and Guidance for the Flight Review and Instrument Proficiency Check', code: 'AC 61-98', revision: 'E', issuedDate: '2024-10-30', href: AC_DIRECTORY_ENTRY('61-98'), pdf: `${FAA}/documentLibrary/media/Advisory_Circular/AC_61-98E.pdf` },
   'ac-61-135': { title: 'Conversion Process for Pilot Certificates in Accordance with the Implementation Procedures for Licensing as Part of the Bilateral Aviation Safety Agreement Between the Federal Aviation Administration and Transport Canada Civil Aviation', code: 'AC 61-135A', revision: 'Change 1', issuedDate: '2024-11-12', href: `${FAA}/documentLibrary/media/Advisory_Circular/AC_61-135A_CHG_1.pdf`, verification: { date: '2026-12-26', source: `${FAA}/documentLibrary/media/Advisory_Circular/AC_61-135A_CHG_1.pdf` } },
   'faa-easa-tipl': { title: 'FAA–EASA Technical Implementation Procedures—Licensing', href: `${FAA}/sites/faa.gov/files/EU_TIP-L.pdf`, effectiveDate: '2021-05-18', verification: { date: '2026-12-26', source: `${FAA}/sites/faa.gov/files/EU_TIP-L.pdf` } },
@@ -104,6 +107,7 @@ export const COMMERCIAL_ACS_TITLE = withCode(publications['commercial-pilot-acs'
 export const PART_61 = CFR_PART('61', 'D');
 export const PART_91 = CFR_PART('91', 'F');
 export const IACRA = 'https://iacra.faa.gov/';
+export const FAA_BASICMED = `${FAA}/licenses_certificates/airmen_certification/basic_med`;
 export const USAS_PORTAL = 'https://usas.faa.gov/';
 export const USAS_FAQ = `${USAS_PORTAL}faq`;
 export const FAA_DESIGNEE_LOCATOR = 'https://designee.faa.gov/designeeLocator';

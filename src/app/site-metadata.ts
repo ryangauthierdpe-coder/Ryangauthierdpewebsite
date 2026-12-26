@@ -61,7 +61,7 @@ const publicPages = {
   },
   '/faq': {
     title: `Checkride and Appointment FAQ | ${SITE_NAME}`,
-    description: 'Find answers to common questions about scheduling a practical test, preparing for your appointment, and what to expect on checkride day.',
+    description: 'Find answers to common questions about scheduling, practical test preparation, FAA certification requirements, and what to expect during your appointment.',
   },
   '/debrief-digest': {
     title: `Debrief Digest — Checkride Observations | ${SITE_NAME}`,
