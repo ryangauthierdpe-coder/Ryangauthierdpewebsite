@@ -19,6 +19,11 @@ let incompleteAcceptance = false;
 let rejectApplicant = false;
 let leaseErrorCode = '';
 let handler;
+let testNow;
+class FixtureDate extends Date {
+  constructor(...args) { super(...(args.length ? args : [FixtureDate.now()])); }
+  static now() { return testNow ?? Date.now(); }
+}
 const leases = new Map();
 const env = { SUPABASE_URL: 'https://db.example.test', SUPABASE_SERVICE_ROLE_KEY: 'fixture', SUPABASE_ANON_KEY: 'anon', DPE_ADMIN_EMAILS: 'admin@example.test', GOOGLE_CALENDAR_ID: 'fixture', GOOGLE_SERVICE_ACCOUNT_EMAIL: 'fixture', GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: 'fixture', RESEND_API_KEY: 'fixture' };
 const store = {
@@ -84,7 +89,7 @@ function load(file) {
     fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   vm.runInNewContext(code, {
-    exports, URL, URLSearchParams, TextEncoder, AbortSignal, crypto: webcrypto, fetch: mockFetch,
+    exports, URL, URLSearchParams, TextEncoder, AbortSignal, Date: FixtureDate, crypto: webcrypto, fetch: mockFetch,
     Deno: { env: { get: key => env[key] }, serve: fetch => { handler = fetch; } },
     console: { log() {}, warn() {}, error() {} },
     require: name => {
@@ -921,6 +926,61 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal(digestCaptures.length, 1);
   assert.deepEqual(digestCaptures[0].to, ['RyanGauthierDPE@gmail.com']);
   assert.doesNotMatch(digestCaptures[0].html, /example\.test|Fictional|PRIVATE-MARKER/);
+
+  // Isolated full lifecycle: advance only the VM clock; never alter a booked
+  // date to simulate the passage of time or contact a real provider.
+  testNow = Date.parse('2027-01-06T15:00:00Z');
+  records.clear(); linkedEvents.clear(); calendarEvents = []; calendarAvailable = true;
+  const routine = await ok(request('POST', '/bookings', {
+    name: 'Fictional Lifecycle', email: 'lifecycle@example.test', phone: '555-0110',
+    serviceType: 'pp-initial-asel', selectedDate: '2027-01-12', selectedTime: '9:00 AM - 3:00 PM',
+    iacraFtn: '99999999', aircraftMakeModel: 'Fictional 172', requestedLocationChoice: 'wst', notes: 'Fictional request',
+  }));
+  const route = `/bookings/${routine.bookingId}`;
+  const complete = (bookingId, outcome) => atAdmin('POST', `/bookings/${bookingId}/outcome`,
+    { complete: true, outcome, expectedVersion: records.get(bookingId).recordVersion });
+  const reviewed = await ok(atAdmin('GET', route));
+  const confirmed = await ok(atAdmin('PUT', route, { expectedVersion: reviewed.booking.recordVersion, status: 'confirmed', sendEmail: true }));
+  assert.equal(confirmed.booking.status, 'confirmed');
+  assert.equal(confirmed.booking.examFee, reviewed.booking.examFee);
+  assert.equal(confirmed.booking.calendarSync.status, 'synced');
+  assert.equal(confirmed.notification.status, 'accepted');
+  assert.ok(linkedEvents.has(confirmed.booking.calendarEventId));
+  assert.equal((await complete(routine.bookingId, 'satisfactory')).status, 409);
+  const staged = await ok(callScenario(confirmed.booking, { action: 'preview', draft: draftScenario }));
+  assert.equal((await ok(callScenario(confirmed.booking, { action: 'send', draft: draftScenario, preview: staged.preview, actionId: randomUUID() }))).notification.status, 'accepted');
+  assert.equal((await ok(atAdmin('POST', `${route}/send-reminder`))).notification.status, 'accepted');
+  testNow = Date.parse('2027-01-12T21:00:00Z');
+  const beforeClose = sent.length;
+  const beforeCloseCalendar = calendarWrites.length;
+  const completed = await ok(complete(routine.bookingId, 'satisfactory'));
+  assert.equal(completed.booking.status, 'completed');
+  assert.equal(completed.booking.outcome, 'satisfactory');
+  assert.equal(completed.booking.calendarEventId, confirmed.booking.calendarEventId);
+  const corrected = await ok(atAdmin('POST', `${route}/outcome`, { outcome: 'discontinued' }));
+  assert.equal(corrected.booking.status, 'completed');
+  assert.equal(corrected.booking.outcome, 'discontinued');
+
+  const legacy = { ...makeScenarioBooking(), selectedDate: '2026-12-29', approvedLocation: undefined,
+    requestedLocationChoice: undefined, location: 'Unverified legacy text', calendarEventId: 'fixture-past-calendar' };
+  records.set(legacy.bookingId, legacy);
+  const metadataRoute = `/bookings/${legacy.bookingId}/historical-location`;
+  assert.equal((await request('POST', metadataRoute, { location: 'Fictional Regional Airport' }, 'ordinary')).status, 403);
+  assert.equal((await atAdmin('POST', metadataRoute, { location: 'Fictional Regional Airport', expectedVersion: 'stale' })).status, 409);
+  const verified = await ok(atAdmin('POST', metadataRoute, { location: 'Fictional Regional Airport', expectedVersion: legacy.recordVersion }));
+  assert.equal(verified.booking.location, 'Fictional Regional Airport');
+  assert.equal(verified.booking.verifiedLegacyLocation, true);
+  assert.equal(verified.booking.calendarEventId, legacy.calendarEventId);
+  assert.equal(verified.booking.status, legacy.status);
+  assert.equal((await atAdmin('POST', metadataRoute, { location: 'Another Airport', expectedVersion: verified.booking.recordVersion })).status, 409);
+  assert.equal((await ok(complete(legacy.bookingId, ''))).booking.outcome, undefined);
+  const adminClosed = { ...makeScenarioBooking({ serviceType: 'soe' }), selectedDate: '2027-01-05' };
+  records.set(adminClosed.bookingId, adminClosed);
+  assert.equal((await complete(adminClosed.bookingId, 'satisfactory')).status, 400);
+  assert.equal((await ok(complete(adminClosed.bookingId, 'administrative-completed'))).booking.status, 'completed');
+  assert.equal(sent.length, beforeClose);
+  assert.equal(calendarWrites.length, beforeCloseCalendar);
+  testNow = undefined;
   }
   if (process.env.DPE_PRINT_COMMUNICATIONS) {
     for (const [label, { subject, html }] of renders) {
@@ -937,5 +997,5 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
     });
     fs.writeFileSync(process.env.DPE_PREVIEW_PATH, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Appointment Email Previews</title><style>main{max-width:880px;margin:auto;padding:1rem;color:#152b32;font:16px/1.5 system-ui}details{padding:.75rem;border:1px solid #d5dcd7;border-radius:.5rem;margin:.75rem 0}summary{cursor:pointer}iframe{width:100%;height:580px;border:0;background:#faf9f5}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><main><h1>Appointment Email Previews</h1><p>${sent.length} provider captures from fictional end-to-end scenarios. No messages were sent. Review links use an inert token. Links in sandboxed previews are for inspection only.</p>${captures.join('')}</main></html>`);
   }
-  console.log(`Booking API regressions passed: appointment and proposal lifecycle, RT/Zoom, scenario tracking, drafts, presets, sends, examiner digest, safeguards, fallback, feedback, and Calendar. ${sent.length} mocked email captures.`);
+  console.log(`Booking API regressions passed: full examiner lifecycle, proposals, scenario revisions, digest, outcome completion, historical location verification, and Calendar. ${sent.length} mocked email captures.`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

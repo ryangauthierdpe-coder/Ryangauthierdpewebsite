@@ -64,14 +64,14 @@ export function scenarioTask(b: ScenarioBooking, now = Date.now()) {
 const base = { departure: '', arrival: '', baggageMode: 'combined' as const, pilotBaggage: '10', chooseAirport: false };
 export const initialScenarios: Record<ScenarioKind, ScenarioDraft> = {
   'private-pilot': { ...base, destination: 'Martha’s Vineyard Airport (KMVY)', rules: 'VFR',
-    purpose: 'You’re taking a friend on a day trip to Martha’s Vineyard.', passengers: [{ weight: '165', baggage: '' }], baggage: '20',
+    purpose: 'You’re taking a friend on a personal day trip.', passengers: [{ weight: '165', baggage: '' }], baggage: '20',
     instructions: 'Plan a VFR route, including your navigation checkpoints and fuel. Be ready to explain your weather and diversion decisions.' },
   instrument: { ...base, destination: 'Bradley International Airport (KBDL)', rules: 'IFR',
-    purpose: 'You’re flying a colleague to a business meeting near Hartford.', arrival: 'Arrive by 10:00 a.m. local time.',
+    purpose: 'You’re flying a colleague to a business meeting near the destination.', arrival: 'Arrive by 10:00 a.m. local time.',
     passengers: [{ weight: '180', baggage: '' }], baggage: '25',
     instructions: 'Plan an IFR route. Be ready to explain departure and arrival procedures, approach options, alternate requirements, and fuel planning.' },
   commercial: { ...base, destination: 'Downtown Portland, Maine', chooseAirport: true, rules: 'VFR',
-    purpose: 'You’re transporting two passengers to an event in downtown Portland.', passengers: [{ weight: '175', baggage: '' }, { weight: '155', baggage: '' }], baggage: '40',
+    purpose: 'You’re transporting passengers to an event at the assigned location.', passengers: [{ weight: '175', baggage: '' }, { weight: '155', baggage: '' }], baggage: '40',
     instructions: 'Justify your airport choice, considering runway, services, and ground transportation. Be ready to discuss operational limits and alternatives.' },
 };
 

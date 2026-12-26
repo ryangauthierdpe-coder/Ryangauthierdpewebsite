@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ClipboardList, Mail, Plus } from 'lucide-react';
-import { defaultDeparture, initialScenarios, scenarioGuide, scenarioKind, scenarioRating, scenarioTask, type ScenarioDraft, type ScenarioPresets } from '../../../supabase/functions/server/scenario-policy';
+import { defaultDeparture, initialScenarios, scenarioGuide, scenarioKind, scenarioMessages, scenarioRating, scenarioTask, type ScenarioDraft, type ScenarioPresets } from '../../../supabase/functions/server/scenario-policy';
 import { dayLabel, serviceName, type Booking } from '../admin-data';
 import { locationReady, money, PRACTICAL_TEST_PAYMENT, serviceFeeCents } from '../appointment-policy';
 import { easternDate } from '../supabase/functions/server/scheduling';
@@ -21,10 +21,15 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
   const task = scenarioTask(booking, now);
   const kind = scenarioKind(booking);
   const departure = defaultDeparture(booking);
-  const [draft, setDraft] = useState<ScenarioDraft>(() => booking.scenario?.draft ?? {
+  const issued = [...scenarioMessages(booking)].reverse().find(entry => ['accepted', 'external'].includes(entry.status));
+  const existingDraft = booking.scenario?.draft ?? issued?.scenario?.draft;
+  const [draft, setFields] = useState<ScenarioDraft>(() => existingDraft ?? (issued ? {
     departure, destination: '', chooseAirport: false, purpose: '', arrival: '', rules: kind === 'instrument' ? 'IFR' : 'VFR',
     passengers: [], baggageMode: 'combined', baggage: '', pilotBaggage: '', instructions: '',
-  });
+  } : { ...initialScenarios[kind ?? 'private-pilot'], departure }));
+  const touched = useRef(false);
+  const seeded = useRef(false);
+  const setDraft: typeof setFields = value => { touched.current = true; setFields(value); };
   const [opened, setOpened] = useState(Boolean(reveal));
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -51,6 +56,12 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
       if (!active) return;
       setPresets(value);
       setPresetError('');
+      if (!seeded.current && !touched.current && !existingDraft && !issued) {
+        const preferred = value.items.find(item => item.id === `default:${kind}`);
+        if (preferred) setFields({ ...preferred.draft, departure });
+        setPresetChoice(`default:${kind}`);
+        seeded.current = true;
+      }
     }).catch((error: Error) => { if (active) setPresetError(error.message); });
     return () => { active = false; };
   }, [opened, booking.bookingId]);
@@ -67,7 +78,10 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
     catch (error) { setNotice({ text: (error as Error).message, error: true }); }
     finally { lock.current = false; setBusy(false); }
   };
-  const action = (action: string, extra: object = {}) => call('/scenario', { action, ...extra });
+  const action = (action: string, extra: object = {}) => {
+    if (['draft', 'preview', 'send', 'external'].includes(action)) touched.current = true;
+    return call('/scenario', { action, ...extra });
+  };
   const choosePreset = (id: string) => {
     setPresetChoice(id);
     const custom = presets?.items.find(item => item.id === id);
@@ -97,7 +111,7 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h3 tabIndex={-1} data-operation-focus className="flex items-center gap-2 font-bold focus-visible:outline-2"><ClipboardList aria-hidden="true" className="size-4 text-emerald-800" /> Practical Test Scenario</h3>
         <p className="mt-1 text-sm text-slate-700">{status} · Due {dayLabel(task.due)}</p></div>
-      {!opened && <button className={secondaryLink} type="button" onClick={() => setOpened(true)}>{task.issued ? 'Edit and Resend' : 'Prepare Scenario'}</button>}
+      {!opened && <button className={secondaryLink} type="button" onClick={() => setOpened(true)}>{task.issued ? 'View or Edit Scenario' : 'Prepare Scenario'}</button>}
     </div>
     {opened && <>
       {(task.needsReview || task.draftNeedsReview) && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Appointment details changed. Review the date, aircraft, location, and scenario assumptions before sending. Prior versions remain in Applicant Communications.</p>}
@@ -127,7 +141,6 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
             onChange={v => { const r = recent.find(item => JSON.stringify(item) === v); if (r) setDraft(d => ({ ...d, ...r })); }}
             placeholder="Choose a Destination" options={recent.map(r => [JSON.stringify(r), r.destination + (r.chooseAirport ? ' (Venue or Area)' : '')] as const)} />}
         </div>
-        {!booking.scenario?.draft && !presetChoice && <button className={secondaryLink} type="button" onClick={() => choosePreset(`default:${kind}`)}>Use {labels[kind]} Default</button>}
         {presetError && <p role="alert" className="text-sm text-amber-950">Saved presets unavailable: {presetError}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Departure Airport"><input className={fieldClass} maxLength={180} value={draft.departure} onChange={e => set('departure', e.target.value)} /></Field>

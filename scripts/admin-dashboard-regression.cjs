@@ -17,7 +17,7 @@ function load(name) {
   return result;
 }
 const { attention, attentionGroups, blankFilters, calendarIssue, compareAgenda, csvCell, formatLabel, locationName, match,
-  operationalCsv, outcomeLabel, recordedAmounts, scheduledHours, submissionDate, waiting } = load('admin-data.ts');
+  operationalCsv, outcomeLabel, recordedAmounts, scheduledHours, submissionDate, waiting, recentCloseOut, legacyLocationCandidate } = load('admin-data.ts');
 const { bookedRange, busyOnDay, calendarMatch, calendarPeriod, calendarLocation, moveDate, defaultCalendarFilters, shortService, startDraftTime, timelineLanes } = load('admin-calendar-data.ts');
 const future = '2026-12-22', now = Date.parse('2026-12-21T16:00:00Z');
 const fixture = { bookingId: 'booking_fixture_example', name: 'Fictional Applicant', serviceType: 'pp-initial-asel', status: 'confirmed',
@@ -51,6 +51,14 @@ assert.ok(codes({ ...pending, proposal: { ...proposal, expiresAt: '2026-12-21T15
 assert.ok(codes({ ...fixture, calendarSync: { status: 'failed' }, appointmentMode: 'remote' }).includes('zoom-needed'));
 assert.ok(codes({ ...fixture, appointmentMode: 'remote', zoomLink: 'https://example.test/fixture', revision: 2, zoomSentRevision: 1 }).includes('zoom-review'));
 const old = { ...fixture, selectedDate: '2026-11-15', calendarSync: { status: 'failed' }, calendarEventId: 'fixture-event' };
+const concluded = { ...fixture, selectedDate: '2026-12-20' };
+assert.equal(recentCloseOut(concluded, now), true);
+for (const record of [old, fixture, { ...concluded, status: 'completed' }, { ...concluded, status: 'pending' }, { ...concluded, selectedTime: 'Unknown' }]) {
+  assert.equal(recentCloseOut(record, now), false);
+}
+assert.equal(legacyLocationCandidate(old, now), true);
+assert.equal(legacyLocationCandidate({ ...old, appointmentMode: 'remote' }, now), false);
+assert.equal(legacyLocationCandidate({ ...old, location: 'Example Airport', verifiedLegacyLocation: true }, now), false);
 for (const status of ['confirmed', 'completed', 'cancelled']) {
   const historic = { ...old, status };
   assert.deepEqual(codes(historic), []);

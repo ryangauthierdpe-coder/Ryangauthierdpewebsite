@@ -127,6 +127,13 @@ for (const route of publicPaths) {
     assert.match(main, /send it as soon as practical/);
     assert.match(main, /one week before your test/);
     assert.match(main, /actual practical test flight/);
+    assert.match(main, /Preparing for Your Practical Test/);
+    assert.match(main, /Assigned Cross-Country Scenario/);
+    assert.match(main, /Examiner Weight<\/dt><dd[^>]+>225(?:<!-- -->)?\s*<span[^>]*>lbs/);
+    assert.match(main, /Headset only/);
+    assert.match(main, /Test-Day Essentials/);
+    assert.match(main, /Advance Submissions/);
+    assert.doesNotMatch(main, /Shared Preparation Timeline/);
     assert.doesNotMatch(main, /Save Draft|Send Scenario|Mark Sent Externally/);
   }
   if (route === '/references') {

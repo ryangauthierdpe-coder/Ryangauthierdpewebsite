@@ -1,5 +1,5 @@
 import { appointmentDate, locationReady, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, type Communication } from './appointment-policy';
-import { bookingRange, easternDate, isDate } from './supabase/functions/server/scheduling';
+import { bookingRange, easternDate, getService, isDate } from './supabase/functions/server/scheduling';
 import type { AppointmentOperationsData } from './components/appointment-operations-panel';
 import { calendarIssue, slotStillRelevant } from '../../supabase/functions/server/calendar-review';
 import type { ScenarioRecord } from '../../supabase/functions/server/scenario-policy';
@@ -34,7 +34,15 @@ export const compareAgenda = (a: Booking, b: Booking, reverse = false) =>
 export const isHistorical = (b: Booking, now: number) => ['completed', 'cancelled'].includes(b.status) ||
   (isDate(b.selectedDate) && (b.selectedDate < easternDate(new Date(now)) || Date.parse(rangeOf(b)?.end ?? '') <= now));
 export const canRecordOutcome = (b: Booking, now: number) =>
-  b.status === 'completed' || (b.status === 'confirmed' && Date.parse(rangeOf(b)?.end ?? '') <= now);
+  !!(getService(b.serviceType) || /^checkride(?:-|$)/.test(b.serviceType)) &&
+  (b.status === 'completed' || (b.status === 'confirmed' && Date.parse(rangeOf(b)?.end ?? '') <= now));
+export const canCloseOut = (b: Booking, now: number) => !b.deletedAt && b.status === 'confirmed' && canRecordOutcome(b, now);
+export const recentCloseOut = (b: Booking, now: number) => canCloseOut(b, now) &&
+  Date.parse(rangeOf(b)?.end ?? '') >= now - 14 * 86400000;
+export const legacyLocationCandidate = (b: Booking, now: number) => !b.deletedAt &&
+  ['confirmed', 'completed'].includes(b.status) && Date.parse(rangeOf(b)?.end ?? '') <= now &&
+  b.appointmentMode !== 'remote' && !b.approvedLocation && !b.requestedLocationChoice &&
+  !b.requestedAppointmentMode && !locationReady(b);
 
 export type Section = 'location' | 'zoom' | 'communications' | 'calendar' | 'summary' | 'scenario';
 export const issues = [
@@ -61,7 +69,7 @@ export function attention(b: Booking, now: number) {
   const future = current && at(b) > now && Number.isFinite(at(b));
   const proposal = (pending || current) && !b.proposal?.applied ? b.proposal : undefined;
   const calendar = calendarIssue(b, now);
-  const important = (type: string) => pending || (current && ['confirmation', 'reschedule', 'reminder', 'zoom', 'proposal', 'revised-proposal', 'proposal-accepted', 'proposal-declined'].includes(type)) ||
+  const important = (type: string) => pending || (current && ['confirmation', 'reschedule', 'reminder', 'zoom', 'proposal', 'revised-proposal', 'proposal-accepted', 'proposal-declined', 'scenario'].includes(type)) ||
     (['decline', 'cancellation'].includes(type) && type === b.closeType);
   const missingLatest = b.latestNotificationType && !(b.communications ?? []).some(entry => entry.type === b.latestNotificationType &&
     (entry.id.endsWith(`/${b.revision ?? 0}`) || entry.id.includes(`/${b.revision ?? 0}/resend-`)));

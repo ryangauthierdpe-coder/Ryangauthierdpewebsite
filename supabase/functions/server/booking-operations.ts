@@ -624,6 +624,10 @@ export function registerBookingOperations(app: Hono, api: string) {
   app.post(`${root}/:id/outcome`, mutate(async (c, id) => {
     const { booking: b } = await getBooking(id);
     const input = await body(c);
+    const complete = input.complete === true;
+    if (complete && (typeof input.expectedVersion !== 'string' || b.status !== 'confirmed')) {
+      throw new Problem('Refresh and choose a concluded confirmed appointment to complete.', 409);
+    }
     checkVersion(b, input.expectedVersion);
     const admin = adminService(b.serviceType);
     if (!['confirmed', 'completed'].includes(b.status) || (!admin && !getService(b.serviceType) && !/^checkride(?:-|$)/.test(b.serviceType)) ||
@@ -632,7 +636,29 @@ export function registerBookingOperations(app: Hono, api: string) {
     }
     if (!(admin ? ['', 'administrative-completed'] : ['', 'satisfactory', 'unsatisfactory', 'discontinued']).includes(input.outcome)) throw new Problem('Choose an eligible outcome.');
     if (input.outcome) b.outcome = input.outcome; else delete b.outcome;
-    logHistory(b, 'Outcome Updated', 'Examiner updated the separately recorded appointment outcome.');
+    if (complete) {
+      const reviewed = b.calendarReview?.signature === calendarReviewSignature(b);
+      b.status = 'completed';
+      if (reviewed) b.calendarReview.signature = calendarReviewSignature(b);
+      logHistory(b, 'Appointment Completed', input.outcome ? 'Examiner recorded the verified outcome and closed scheduling.' : 'Examiner closed scheduling without recording an outcome.');
+    } else logHistory(b, 'Outcome Updated', 'Examiner updated the separately recorded appointment outcome.');
+    await persist(id, b);
+    return result(c, b);
+  }));
+  app.post(`${root}/:id/historical-location`, mutate(async (c, id) => {
+    const { booking: b } = await getBooking(id);
+    const input = await body(c);
+    if (typeof input.expectedVersion !== 'string') throw new Problem('Refresh this record before verifying its location.', 409);
+    checkVersion(b, input.expectedVersion);
+    const ended = Date.parse(bookingRange(b.selectedDate, b.selectedTime)?.end ?? '') <= Date.now();
+    if (!legacyLocation(b) || locationReady(b) || !['confirmed', 'completed'].includes(b.status) || !ended || b.appointmentMode === 'remote') {
+      throw new Problem('Choose an unverified, concluded in-person legacy booking.', 409);
+    }
+    const location = trim(input.location, 500);
+    if (!location || location === ZOOM_LOCATION) throw new Problem('Enter the verified in-person meeting location.');
+    b.location = location;
+    b.verifiedLegacyLocation = true;
+    logHistory(b, 'Historical Meeting Location Verified', 'Examiner verified legacy metadata. No applicant email or Calendar change.');
     await persist(id, b);
     return result(c, b);
   }));
