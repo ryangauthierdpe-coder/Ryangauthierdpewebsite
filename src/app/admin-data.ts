@@ -3,7 +3,7 @@ import { bookingRange, easternDate, getService, isDate } from './supabase/functi
 import { resolvePracticalRating } from '../../supabase/functions/server/applicant-resources';
 import type { AppointmentOperationsData } from './components/appointment-operations-panel';
 import { calendarIssue, slotStillRelevant } from '../../supabase/functions/server/calendar-review';
-import type { ScenarioRecord } from '../../supabase/functions/server/scenario-policy';
+import type { ScenarioRecord, scenarioTask } from '../../supabase/functions/server/scenario-policy';
 export { calendarIssue } from '../../supabase/functions/server/calendar-review';
 
 export type Booking = AppointmentOperationsData & {
@@ -13,6 +13,11 @@ export type Booking = AppointmentOperationsData & {
   history?: { timestamp: string; action: string; details: string }[];
   scenario?: ScenarioRecord;
 };
+export function scenarioQueueStatus(b: Pick<Booking, 'scenario'>, task: NonNullable<ReturnType<typeof scenarioTask>>) {
+  if (task.needsReview) return 'Review Required';
+  if (task.issued) return 'Sent';
+  return b.scenario?.draft ? 'Draft Saved' : 'Not Started';
+}
 export const outcomes = { satisfactory: 'Satisfactory', unsatisfactory: 'Unsatisfactory', discontinued: 'Discontinued', 'administrative-completed': 'Administrative Service Completed', '': 'Not Recorded' };
 export const outcomeLabel = (b: Booking) => outcomes[b.outcome as keyof typeof outcomes] ?? outcomes[''];
 export const statusLabel = (b: Booking) => b.status === 'cancelled' ? (b.closeType === 'decline' ? 'Declined' : b.closeType === 'cancellation' ? 'Cancelled' : 'Closed (Type Unknown)') :

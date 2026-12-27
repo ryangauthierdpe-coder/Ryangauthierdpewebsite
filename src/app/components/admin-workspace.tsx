@@ -3,13 +3,13 @@ import { useLocation } from 'react-router';
 import { ArrowRight, CalendarDays, CalendarClock, ClipboardList, ExternalLink, ListChecks, Plus, RefreshCw, Search, Settings2, Trash2, ChartNoAxesColumn } from 'lucide-react';
 import { projectId } from '../utils/supabase/config';
 import { AWAITING_RESCHEDULE, appointmentDate, easternTimestamp, locationReady, money, postponedCalendarRemoval, postponementReasons, usesAdministrativeLocation, WST_TERMINAL } from '../appointment-policy';
-import { acceptedConfirmationProposal, at, attention, attentionGroups, blankFilters, calendarIssue, canCloseOut, canRecordOutcome, category, communicationIssues, compareAgenda, confirmationIssues, confirmedConflicts, dayLabel, displayServiceId, formatLabel, isHistorical, issues, locationFilter, locationName, match, outcomeLabel, outcomes, recentCloseOut, recordedAmounts, recordedLocationOnly, requestedLocation, savedMeetingLocation, serviceName, statusLabel, waiting, type Booking, type Section } from '../admin-data';
+import { acceptedConfirmationProposal, at, attention, attentionGroups, blankFilters, calendarIssue, canCloseOut, canRecordOutcome, category, communicationIssues, compareAgenda, confirmationIssues, confirmedConflicts, dayLabel, displayServiceId, formatLabel, isHistorical, issues, locationFilter, locationName, match, outcomeLabel, outcomes, recentCloseOut, recordedAmounts, recordedLocationOnly, requestedLocation, savedMeetingLocation, scenarioQueueStatus, serviceName, statusLabel, waiting, type Booking, type Section } from '../admin-data';
 import { AppointmentOperationsPanel } from './appointment-operations-panel';
 import { AdminReports, ExportControl } from './admin-reports';
 import { AdminSettings } from './admin-settings';
 import { AdminCalendar } from './admin-calendar';
 import { AvailabilityManager, useAvailabilityManager } from './availability-manager';
-import { calendarViews, type CalendarSeed, type CalendarView } from '../admin-calendar-data';
+import { calendarViews, civilLabel, type CalendarSeed, type CalendarView } from '../admin-calendar-data';
 import { easternDate } from '../supabase/functions/server/scheduling';
 import { Disclosure, Field, fieldClass, linkClass, Modal, panelClass, Select } from './admin-controls';
 import { ConfirmBooking, EditBooking, ManualBooking } from './admin-booking-forms';
@@ -50,6 +50,24 @@ function QueueRecord({ booking: b, onOpen, children }: { booking: Booking; onOpe
     <span className="min-w-0 [overflow-wrap:anywhere]"><strong>{b.name}</strong> <span className="text-slate-700">· {serviceName(b.serviceType)}{b.deletedAt ? ' · Trash' : ''}</span>{children}</span>
     <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-emerald-800" />
   </button>;
+}
+const scenarioTag = {
+  'Not Started': 'bg-slate-200 text-slate-950',
+  'Draft Saved': 'bg-blue-100 text-blue-950',
+  Sent: 'bg-emerald-100 text-emerald-950',
+  'Review Required': 'bg-amber-100 text-amber-950',
+};
+const scenarioDate = (day: string) => civilLabel(day, { month: 'long', day: 'numeric' });
+function ScenarioQueueDetails({ booking, task, showTiming = false }: {
+  booking: Booking; task: NonNullable<ReturnType<typeof scenarioTask>>; showTiming?: boolean;
+}) {
+  const status = scenarioQueueStatus(booking, task);
+  return <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+    <span className="text-slate-700">{scenarioDate(booking.selectedDate)} · Scenario due {scenarioDate(task.due)}
+      {showTiming && <span className={task.timing === 'Overdue' ? 'font-semibold text-red-800' : undefined}> · {task.timing}</span>}
+    </span>
+    <span className={`${tag} ${scenarioTag[status]}`}>{status}</span>
+  </span>;
 }
 export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessToken: string; onSessionExpired: () => void; onLogout?: () => void }) {
   const { hash } = useLocation();
@@ -198,7 +216,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   if (!taskGroups.some(({ issue }) => issue[0] === AWAITING_RESCHEDULE)) taskGroups.unshift({ issue: issues[0], list: [] });
   const upcomingScenarioReview = bookings.flatMap(booking => {
     const task = scenarioTask(booking, now);
-    return task?.outstanding ? [{ booking, task }] : [];
+    return task && (task.outstanding || (task.issued && !booking.scenario?.notRequired)) ? [{ booking, task }] : [];
   }).sort((a, b) => a.task.due.localeCompare(b.task.due) || compareAgenda(a.booking, b.booking));
   const scenarioQueue = upcomingScenarioReview.filter(({ task }) => task.visible);
   const closeOut = bookings.filter(b => recentCloseOut(b, now)).sort((a, b) => compareAgenda(a, b, true));
@@ -382,16 +400,14 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
               {!scenarioQueue.length && <p className="py-2 text-sm text-slate-700">No scenarios need attention.</p>}
               {scenarioQueue.slice(0, showAllScenarios ? undefined : 3).map(({ booking, task }) =>
                 <QueueRecord key={booking.bookingId} booking={booking} onOpen={() => focusBooking(booking, 'scenario')}>
-                  <span className={`mt-1 block font-medium ${task.timing === 'Overdue' ? 'text-red-800' : 'text-slate-700'}`}>
-                    {[task.needsReview && 'Review Changed Details', task.timing, `Due ${dayLabel(task.due)}`].filter(Boolean).join(' · ')}
-                  </span>
+                  <ScenarioQueueDetails booking={booking} task={task} showTiming />
                 </QueueRecord>)}
               {scenarioQueue.length > 3 && <button type="button" className={linkClass} aria-expanded={showAllScenarios} onClick={() => setShowAllScenarios(v => !v)}>{showAllScenarios ? 'Show Fewer Scenarios' : 'View All Scenarios'}</button>}
               <Disclosure title={`Review Upcoming Scenarios (${upcomingScenarioReview.length})`}>
                 <p className="text-sm text-slate-700">Includes confirmed tests before their reminder window. Open an appointment and select Mark Sent Externally to record a scenario you already issued. This does not send an email.</p>
                 {!upcomingScenarioReview.length && <p className="text-sm text-slate-700">No upcoming scenarios to reconcile.</p>}
                 {upcomingScenarioReview.map(({ booking, task }) => <QueueRecord key={booking.bookingId} booking={booking} onOpen={() => focusBooking(booking, 'scenario')}>
-                  <span className="mt-1 block text-slate-700">Test {dayLabel(booking.selectedDate)} · Due {dayLabel(task.due)}</span>
+                  <ScenarioQueueDetails booking={booking} task={task} />
                 </QueueRecord>)}
               </Disclosure>
             </div>

@@ -18,7 +18,7 @@ function load(name) {
 }
 const { attention, attentionGroups, blankFilters, calendarIssue, compareAgenda, csvCell, formatLabel, locationName, match,
   operationalCsv, outcomeLabel, recordedAmounts, scheduledHours, submissionDate, waiting, recentCloseOut, category,
-  confirmedConflicts, serviceName, savedMeetingLocation, confirmationIssues, confirmationTerms } = load('admin-data.ts');
+  confirmedConflicts, serviceName, savedMeetingLocation, confirmationIssues, confirmationTerms, scenarioQueueStatus } = load('admin-data.ts');
 const { bookedRange, busyOnDay, calendarMatch, calendarPeriod, calendarLocation, moveDate, defaultCalendarFilters, shortService, startDraftTime, timelineLanes } = load('admin-calendar-data.ts');
 const { displayTime, parseTimeEntry, quarterHours, suggestedRange, timeRangeLabel } = load('time-entry.ts');
 for (const entry of ['1300', '13:00', '1:00 PM', '1pm', ' 1:00 pm ']) {
@@ -47,6 +47,28 @@ const fixture = { bookingId: 'booking_fixture_example', name: 'Fictional Applica
   email: 'fixture@example.test', iacraFtn: '09999999', phone: '555-0102', aircraftMakeModel: 'Cessna 172S', selectedDate: future,
   createdAt: '2026-12-01T02:00:00Z', selectedTime: '9:15 AM - 3:45 PM', appointmentMode: 'in-person',
   requestedAirport: 'Regional Airport, "Example"\nSecond line', examFee: '900.50', travelFeeCents: 12550, outcome: 'satisfactory' };
+const { scenarioTask, scenarioBasis, initialScenarios } = load('../../supabase/functions/server/scenario-policy.ts');
+const scenarioFixture = { ...fixture, selectedDate: '2027-01-12' };
+const dueNow = Date.parse('2027-01-02T16:00:00Z');
+const taskFor = booking => scenarioTask(booking, dueNow);
+assert.equal(scenarioQueueStatus(scenarioFixture, taskFor(scenarioFixture)), 'Not Started');
+const draftBooking = { ...scenarioFixture, scenario: { draft: initialScenarios['private-pilot'], basis: scenarioBasis(scenarioFixture) } };
+assert.equal(scenarioQueueStatus(draftBooking, taskFor(draftBooking)), 'Draft Saved');
+assert.equal(taskFor(draftBooking).timing, 'Due Today');
+assert.equal(taskFor(draftBooking).notify, true, 'A draft does not suppress the deadline reminder.');
+const unverifiedScenario = { type: 'scenario', status: 'unverified', scenario: { basis: scenarioBasis(draftBooking) } };
+const unverifiedBooking = { ...draftBooking, communications: [unverifiedScenario] };
+assert.equal(scenarioQueueStatus(unverifiedBooking, taskFor(unverifiedBooking)), 'Draft Saved');
+for (const status of ['accepted', 'external']) {
+  const issued = { ...draftBooking, communications: [{ ...unverifiedScenario, status }] };
+  assert.equal(scenarioQueueStatus(issued, taskFor(issued)), 'Sent');
+  assert.equal(taskFor(issued).visible, false);
+  const revised = { ...issued, selectedDate: '2027-01-14' };
+  assert.equal(scenarioQueueStatus(revised, taskFor(revised)), 'Review Required');
+  assert.equal(taskFor(revised).notify, true);
+}
+const revisedDraft = { ...draftBooking, selectedDate: '2027-01-14' };
+assert.equal(scenarioQueueStatus(revisedDraft, taskFor(revisedDraft)), 'Review Required');
 assert.equal(submissionDate(fixture), '2026-11-30');
 assert.ok(compareAgenda(fixture, { ...fixture, selectedTime: '12:15 PM - 3:00 PM' }) < 0);
 assert.ok(compareAgenda(fixture, { ...fixture, selectedTime: 'To be arranged' }) < 0);
