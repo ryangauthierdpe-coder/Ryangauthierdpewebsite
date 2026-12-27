@@ -8,12 +8,7 @@ import { adminChecklists, foreignBilateralChecklists, type AdminChecklist } from
 import { IACRA, USAS_PORTAL } from '../official-references';
 import { checklistReviews, formatReferenceDate } from '../reference-review';
 import { primaryLink, secondaryLink, textLink } from './site-ui';
-
-function EmphasizedText({ text }: { text: string }) {
-  return <>{text.split('**').map((phrase, index) =>
-    index % 2 === 1 ? <strong key={index} className="font-semibold text-slate-950">{phrase}</strong> : phrase
-  )}</>;
-}
+import { EmphasizedText } from './emphasized-text';
 
 function ChecklistPart({ part }: { part: AdminChecklist['steps'][number]['parts'][number] }) {
   switch (part.kind) {
@@ -166,7 +161,7 @@ export function ForeignPilotChecklists({ fee }: { fee: string }) {
         <li><strong>Processing fee:</strong> {fee}. Cash is preferred; Venmo is also accepted.</li>
         <li><strong>Appointment format:</strong> In person only. Remote Technology is not available for foreign pilot certification.</li>
         <li><strong>Meeting location:</strong> {ADMIN_OFFICE}.</li>
-        <li><strong>FAA verification:</strong> Obtain a valid Verification of Authenticity letter before your appointment. Select the FSDO where you intend to apply or the office responsible for your examiner. For an appointment with Ryan, select Boston FSDO (EA-61). The license verification request (<strong>FAA Form AC 8060-71</strong>) is separate from the pilot certificate application. <a className={textLink} href={IACRA}>IACRA</a> is the FAA’s preferred method for requesting verification.</li>
+        <li><strong>FAA verification:</strong> Obtain a valid Verification of Authenticity letter before your appointment. Select the FSDO where you intend to apply or the office responsible for your examiner. For an appointment with Ryan, select <strong>Boston FSDO (EA-61)</strong>. The license verification request (<strong>FAA Form AC 8060-71</strong>) is separate from the pilot certificate application. <a className={textLink} href={IACRA}>IACRA</a> is the FAA’s preferred method for requesting verification.</li>
         <li><strong>Different FSDO:</strong> If your letter identifies another FAA office, contact Ryan before scheduling. For bilateral conversions, the examiner must obtain verification directly from the FAA Airmen Certification Branch (AFB-720), not rely solely on your copy or a copy forwarded from the original office.</li>
         <li><strong>U.S. Agent for Service:</strong> If you have a foreign address of record and no U.S. physical address of record, complete your designation under 14 CFR Part 3, Subpart C in the <a className={textLink} href={USAS_PORTAL}>FAA U.S. Agent for Service portal</a>.</li>
         <li><strong>Identification:</strong> Bring original, current government-issued photo identification. Bring supplemental documentation if needed to show your signature or, when it differs from your mailing address, your actual residential address.</li>

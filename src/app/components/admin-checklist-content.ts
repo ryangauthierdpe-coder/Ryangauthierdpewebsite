@@ -195,11 +195,11 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
       { title: 'Complete Your FAA Pilot Certificate Application in IACRA', parts: [
         callout('Complete the **separate Foreign-Based Private Pilot application in IACRA** for this pathway, as applicable. These instructions do not apply to bilateral conversions.'),
         list([
-          'Application Type: Pilot',
+          'Application Type: **Pilot**',
           'Pilot Certification: **Private Pilot**',
           'Certificate Basis: **Foreign-Based**',
-          'Regulation: CFR 61',
-          'Application Purpose: Original (for initial issuance)',
+          'Regulation: **CFR 61**',
+          'Application Purpose: **Original** (for initial issuance)',
         ], 'Select Start a New Application and choose:'),
         text('Complete each applicable section, verify the information and submit the application. Notify Ryan once submitted and provide your FTN and application ID using the review instructions he provides.'),
         text('If you already hold a standalone FAA pilot certificate other than a student pilot certificate, consult Ryan before pursuing § 61.75 certification; a new foreign-based certificate generally cannot be issued while you retain the standalone certificate. Also check with Ryan before applying for a replacement or additional rating.'),
@@ -244,13 +244,13 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
       { title: 'Complete Your IACRA Application', parts: [
         list([
           'Select your current applicable pilot certificate level.',
-          'Select Standard.',
-          'Select CFR 61 (Completion of Required Test), when applicable.',
+          'Select **Standard**.',
+          'Select **CFR 61** (Completion of Required Test), when applicable.',
           'Select **Second In Command**.',
           'Select the appropriate FAA aircraft type designation.',
           'Complete and submit the application.',
         ], 'Start a new Pilot application:'),
-        callout('Select **“Second In Command,” not “Added Type Rating.”** The FAA type rating designation may differ from the manufacturer’s marketing name or individual aircraft model.'),
+        callout('Select “**Second In Command**,” not “Added Type Rating.” The FAA type rating designation may differ from the manufacturer’s marketing name or individual aircraft model.'),
         text('Provide your **FTN and IACRA application ID** for review. Ensure the person who provided the training or an appropriately qualified management official completes the required **instructor recommendation** on the application.'),
       ] },
       { title: 'Prepare Your Pilot Documentation', parts: [
@@ -322,11 +322,11 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
       ] },
       { title: 'Complete Your IACRA Application', parts: [
         list([
-          'Application Type: Pilot',
-          'Certificate: Commercial Pilot',
-          'Standard/Restricted: Standard',
+          'Application Type: **Pilot**',
+          'Certificate: **Commercial Pilot**',
+          'Standard/Restricted: **Standard**',
           'Basis/Regulation: **Military Competency**',
-          'Application Purpose: Original',
+          'Application Purpose: **Original**',
         ], 'For initial Commercial Pilot certification, select Start a New Application and choose:'),
         text('Complete each applicable section and identify the category, class, instrument and type ratings requested. Verify that aircraft designations and aeronautical experience entries are accurate and supported by official military documentation.'),
         text('Submit the application and provide your FTN and application ID for review. If adding ratings to an FAA certificate, use the appropriate additional-rating pathway.'),
@@ -444,10 +444,10 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
       { title: 'Complete Your IACRA Application', parts: [
         link(iacra),
         list([
-          'Application Type: Instructor.',
-          'Certification: Flight Instructor.',
-          'Standard, when applicable.',
-          'The appropriate basis for recency: FIRC, Activities, Duties and Responsibilities, Military Competency, or WINGS.',
+          'Application Type: **Instructor**.',
+          'Certification: **Flight Instructor**.',
+          '**Standard**, when applicable.',
+          'The appropriate basis for recency: **FIRC**, **Activities**, **Duties and Responsibilities**, **Military Competency**, or **WINGS**.',
           'Application Purpose: **Recency**.',
         ], 'Log into IACRA and start a new application. Select:'),
         text('Complete and submit the application. Provide your FAA Tracking Number (FTN), application ID, and supporting documentation to me for preliminary review.'),
@@ -509,11 +509,11 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
       { title: 'Complete Your IACRA Application', parts: [
         link(iacra),
         list([
-          'Application Type: Instructor.',
-          'Certification: Ground Instructor.',
-          'Standard.',
-          'CFR 61 – Completion of Required Test.',
-          'Original Issuance, or Added Category if you already hold a ground instructor certificate.',
+          'Application Type: **Instructor**.',
+          'Certification: **Ground Instructor**.',
+          '**Standard**.',
+          '**CFR 61 – Completion of Required Test**.',
+          '**Original Issuance**, or **Added Category** if you already hold a ground instructor certificate.',
         ], 'Log into IACRA and select:'),
         text('Select the rating or ratings sought and complete the application. Submit it and provide your FTN and application ID.'),
       ] },
@@ -581,7 +581,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
       ] },
       { title: 'Complete Your IACRA Application', parts: [
         link(iacra),
-        list(['Start a New Application.', '**Administrative Action**.', '**Remove Limitation without a Practical Test**.'], 'Log into IACRA and select:'),
+        list(['**Start a New Application**.', '**Administrative Action**.', '**Remove Limitation without a Practical Test**.'], 'Log into IACRA and select:'),
         text('Identify the applicable existing type rating and limitation to be removed. Review the application to ensure that other ratings and limitations remain unchanged.'),
         text('Submit it and provide your FTN and application ID for preliminary review.'),
       ] },
@@ -636,13 +636,13 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
       ] },
       { title: 'Complete Your IACRA Application', parts: [
         list([
-          'Application Type: Pilot.',
-          'Certification: Remote Pilot.',
-          'Standard CFR 107 – Training Certificate.',
-          'Original.',
+          'Application Type: **Pilot**.',
+          'Certification: **Remote Pilot**.',
+          '**Standard CFR 107 – Training Certificate**.',
+          '**Original**.',
         ], 'For eligible applicants using the Part 61 pilot pathway, log into IACRA and select:'),
         text('Complete FAA Form 8710-13 through IACRA, including your pilot certificate and recent flight review information. For the Part 61 pathway, the applicable course completion certificate or initial knowledge test documentation must be uploaded in IACRA by you or the certifying officer. Submit your application and provide your FTN and application ID.'),
-        text('Applicants using the UAG test pathway select CFR 107 – Knowledge Test instead. Select the test result in IACRA or enter the 17-digit Knowledge Test Exam ID from your report when prompted so IACRA can link the result.'),
+        text('Applicants using the UAG test pathway select **CFR 107 – Knowledge Test** instead. Select the test result in IACRA or enter the **17-digit Knowledge Test Exam ID** from your report when prompted so IACRA can link the result.'),
         text(agentForService),
       ] },
       { title: 'Provide Documentation for Preliminary Review', parts: [
@@ -703,7 +703,7 @@ export const adminChecklists: Readonly<Partial<Record<string, AdminChecklist>>> 
       ] },
       { title: 'Complete Your IACRA Application', parts: [
         link(iacra),
-        list(['Start a New Application.', '**Administrative Action**.', '**Remove Limitation without a Practical Test**.'], 'Log into IACRA and select:'),
+        list(['**Start a New Application**.', '**Administrative Action**.', '**Remove Limitation without a Practical Test**.'], 'Log into IACRA and select:'),
         text('Identify the exact existing limitation to be removed and the affected rating. Submit your application and provide your FTN and application ID for review.'),
         text('If IACRA does not support your particular case, contact me before completing a paper application.'),
       ] },

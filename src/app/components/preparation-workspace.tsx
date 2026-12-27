@@ -20,6 +20,7 @@ import { guideTitleCase, itemTitle, sectionTitle } from './preparation-editorial
 import { ChatBox } from './chat-box';
 import { PREPARATION_PRIVACY, PREPARATION_SCOPE } from './preparation-shared';
 import { formatReferenceDate, guideReviews } from '../reference-review';
+import { EmphasizedText } from './emphasized-text';
 
 export type Guide = { rating: Rating; title: string; short: string; acs: string; acsLabel: string; sections: GuideSection[] };
 const introDescription = 'Use this interactive guide to verify your eligibility, documentation, aircraft records, and planning materials before your practical test.';
@@ -44,8 +45,8 @@ function GuideBlock({ block, section, privatePath, rating }: { block: Block; sec
         const show = !privatePath || itemApplies(id, privatePath);
         const printNote = privatePath && itemPathwayNote(id);
         const tailored = privatePath && section === 'packing' ? packingDescription(subject, description, privatePath) : description;
-        const words = <><strong className="text-slate-950">{displayLabel}</strong>{description && (tailored === description ? <> — {description}</> :
-          <><span data-print-not-all> — {tailored}</span><span data-print-all hidden> — {description}</span></>)}</>;
+        const words = <><strong className="text-slate-950">{displayLabel}</strong>{description && (tailored === description ? <> — <EmphasizedText text={description} /></> :
+          <><span data-print-not-all> — {tailored}</span><span data-print-all hidden> — <EmphasizedText text={description} /></span></>)}</>;
         return <li key={id} hidden={!show} data-inactive={!show ? '' : undefined} className="min-w-0">
           {!commercial && isGuidance(section, subject) ? <p className={section === 'timeline' ? undefined : 'py-2'}>{words}</p>
             : <StatusControl id={id} label={displayLabel}>{words}</StatusControl>}

@@ -110,7 +110,7 @@ export const guideSections: GuideSection[] = [
       ['U.S. Agent for Service', 'If applicable, verify that the required designation has been completed through the FAA USAS portal.'],
     )),
     group('IACRA application', checks(
-      ['Application pathway and aircraft details', 'Select Pilot → Private Pilot → Standard → the applicable Part 61 or Part 141 basis → Original or Added Category/Class, as appropriate. Verify the airplane rating and aircraft information.'],
+      ['Application pathway and aircraft details', 'Select **Pilot** → **Private Pilot** → **Standard** → the applicable **Part 61** or **Part 141** basis → **Original** or **Added Category/Class**, as appropriate. Verify the airplane rating and aircraft information.'],
       ['Aeronautical experience totals', 'Reconcile your application against actual logbook and training records. Do not round up or double-count time.'],
       ['Instructor recommendation', 'Submit the application and have your recommending instructor review and electronically sign FAA Form 8710-1. The IACRA signature does not replace required logbook endorsements.'],
     ), text('Use your existing IACRA account and FAA Tracking Number (FTN); avoid creating duplicate accounts and never share your password. Check experience against the applicable audit or special pathway below.'), { kind: 'reminders', topic: 'eligibility' }, refs(...rules('61.23', '61.39', '61.103'), iacra, usas)),
