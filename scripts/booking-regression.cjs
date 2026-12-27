@@ -8,6 +8,7 @@ const root = 'supabase/functions/server/';
 
 const records = new Map();
 const sent = [];
+let mailAttempts = 0;
 const calendarWrites = [];
 const linkedEvents = new Map();
 let calendarEvents = [];
@@ -37,6 +38,7 @@ const jsonValue = (data, path) => path.split(/->>?/).slice(1).reduce((value, key
 const mockFetch = async (input, options) => {
   const url = new URL(input);
   if (url.hostname === 'api.resend.com') {
+    mailAttempts++;
     const envelope = JSON.parse(options.body);
     if (uncertainSend && envelope.to.includes('uncertain@example.test')) throw new Error('Synthetic provider timeout');
     if (incompleteAcceptance && envelope.to.includes('uncertain@example.test')) return Response.json({});
@@ -283,7 +285,11 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.doesNotMatch(applicantMail('Appointment Confirmed').html, /56 Airport Road|58 Airport Road|fixture-ftn/);
   const atAdmin = (method, route, data) => request(method, route, data, 'admin');
   let count = sent.length;
+  const beforeQuietZoom = mailAttempts;
   assert.equal((await atAdmin('POST', `/bookings/${remoteId}/zoom`, { action: 'save', zoomLink: 'https://zoom.us/j/123456789', zoomInstructions: 'Have your materials ready.' })).status, 200);
+  assert.equal((await atAdmin('POST', `/bookings/${remoteId}/zoom`, { action: 'send', sendEmail: false })).status, 400);
+  assert.equal(mailAttempts, beforeQuietZoom);
+  assert.ok(records.get(remoteId).history.some(h => h.action === 'Zoom Details Saved'));
   assert.equal(sent.length, count);
   assert.equal((await atAdmin('POST', `/bookings/${remoteId}/zoom`, { action: 'send' })).status, 200);
   assert.equal((await atAdmin('POST', `/bookings/${remoteId}/zoom`, { action: 'send' })).status, 200);
@@ -421,6 +427,14 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal((await request('POST', '/contact', { ...fixture, subject: 'Fictional question', message: 'Could you clarify what to bring?' })).status, 200);
   assert.equal((await request('POST', '/send-message', { ...fixture, message: 'Could you clarify the meeting location?' })).status, 200);
 
+  const fixtureGonMeeting = { address: '100 Fictional Hangar Road', instructions: 'Meet at the named hangar.' };
+  const configureGon = async () => {
+    const { settings } = await (await atAdmin('GET', '/operations-settings')).json();
+    const reply = await atAdmin('PUT', '/operations-settings', { ...settings, gonMeeting: fixtureGonMeeting });
+    assert.equal(reply.status, 200, await reply.clone().text());
+    return (await reply.json()).settings;
+  };
+  await configureGon();
   for (const [index, serviceType] of ['ir-airplane', 'cp-initial-asel', 'cp-added-class', 'retest-flight-only', 'foreign'].entries()) {
     const dates = bookingDays();
     const selectedDate = dates[5 + index];
@@ -432,14 +446,17 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
     assert.equal(booked.status, 200, await booked.clone().text());
     const { bookingId } = await booked.json();
     const data = { status: 'confirmed', selectedTime, ...(service.hours === undefined && { examFee: '450' }),
-      ...(index === 0 && { approvedLocation: { kind: 'GON', address: '100 Fictional Hangar Road', instructions: 'Meet at the named hangar.' } }) };
+      ...(index === 0 && { approvedLocation: { kind: 'GON' } }) };
     const response = await atAdmin('PUT', `/bookings/${bookingId}`, data);
     assert.equal(response.status, 200, await response.clone().text());
     const confirmed = (await response.json()).booking;
     assert.equal(confirmed.status, 'confirmed');
     assert.match(confirmed.location, index === 0 ? /Groton/ : serviceType === 'foreign' ? /58 Airport Road/ : /56 Airport Road/);
     assert.doesNotMatch(sent.at(-1).html, /<strong>Travel Fee|fixture-ftn|\$TBD/);
-    if (index === 0) assert.match(sent.at(-1).html, /No additional travel fee applies/);
+    if (index === 0) {
+      assert.match(sent.at(-1).html, /100 Fictional Hangar Road.*Meet at the named hangar\./);
+      assert.match(sent.at(-1).html, /No additional travel fee applies/);
+    }
   }
   const past = { ...fixture, bookingId: 'booking_past_fixture', location: 'Historic Airport', examFee: '$125.00', status: 'confirmed', selectedDate: '2026-01-01' };
   const legacy = { ...past, bookingId: 'booking_legacy_fixture', selectedDate: bookingDays()[12], calendarEventId: 'legacy-calendar', travelFeeCents: 12300 };
@@ -737,13 +754,18 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   const offerOptions = { proposal: proposed, previous: mailTerms(alternateSample, true), reviewUrl: 'https://dperyan.com/appointment-proposal#OFFLINE-FICTIONAL' };
   const continuation = { ...sample, serviceType: 'continuation', retestCertificationType: '', retestCertType: 'checkride-ir', originalTestDate: '2027-09-02', examFee: '0', selectedTime: '9:00 AM - 10:00 AM' };
   const retestSample = { ...sample, serviceType: 'retest-flight-only', retestCertificationType: 'cp-initial-asel', originalTestDate: '2027-09-02', examFee: '450', selectedTime: '9:00 AM - 11:00 AM' };
+  const earlyMail = { now: Date.parse('2027-09-04T15:00Z') };
+  const shortMail = { now: Date.parse('2027-09-05T15:00Z') };
+  const issuedSample = { ...sample, communications: [{ type: 'scenario', status: 'external' }] };
   const renders = [
     ['Standard Receipt', renderAppointmentMail('receipt', sample)],
     ['Alternate Receipt', renderAppointmentMail('receipt', { ...alternateSample, requestedLocationChoice: 'alternate', requestedAirport: 'Sample Regional Airport' })],
     ['Notice Override', renderAppointmentMail('receipt', { ...continuation, selectedTime: 'Time to be arranged' }, { notice: 'I’m away until Thursday and will review requests when I return.' })],
-    ['Private at WST', renderAppointmentMail('confirmation', sample), '/preparation/private-pilot'],
-    ['Instrument at GON', renderAppointmentMail('confirmation', gonSample), '/preparation/instrument'],
-    ['Commercial at Alternate Airport', renderAppointmentMail('confirmation', alternateSample), '/preparation/commercial'],
+    ['Private at WST', renderAppointmentMail('confirmation', sample, earlyMail), '/preparation/private-pilot'],
+    ['Instrument at GON', renderAppointmentMail('confirmation', gonSample, shortMail), '/preparation/instrument'],
+    ['Commercial at Alternate Airport', renderAppointmentMail('confirmation', alternateSample, earlyMail), '/preparation/commercial'],
+    ['Reconfirmed With an Issued Scenario', renderAppointmentMail('reschedule', issuedSample, { ...shortMail, reconfirmed: true }), '/preparation/private-pilot'],
+    ['Practical Test Without a Required Scenario', renderAppointmentMail('confirmation', { ...sample, scenario: { notRequired: true } }, earlyMail), '/preparation/private-pilot'],
     ['Commercial Retest', renderAppointmentMail('confirmation', retestSample), '/preparation/commercial'],
     ['Legacy Instrument Continuation', renderAppointmentMail('confirmation', continuation), '/preparation/instrument'],
     ['Unresolved Fee', renderAppointmentMail('confirmation', { ...gonSample, examFee: '' }), '/preparation/instrument'],
@@ -766,6 +788,14 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
     ...['contact', 'chat', 'feedback'].map(kind => [kind, renderWebsiteMessage(kind, { name: sample.name, email: sample.email, message: 'Could you clarify what to bring?' })]),
   ];
   const rendered = label => renders.find(row => row[0] === label)[1];
+  assert.match(rendered('Private at WST').html, /Practical Test Scenario<\/h2><p>You can expect to receive your personalized practical test scenario approximately 10 days before your scheduled practical test\. This scenario will outline any assigned planning requirements and additional preparation instructions specific to your appointment\. If you have not received your scenario by that time, please contact me directly\./);
+  assert.match(rendered('Instrument at GON').html, /Practical Test Scenario<\/h2><p>.*as soon as practicable/);
+  assert.doesNotMatch(rendered('Instrument at GON').html, /approximately 10 days/);
+  assert.match(rendered('Reconfirmed With an Issued Scenario').html, /Appointment Reconfirmed.*Practical Test Scenario<\/h2><p>Please keep the practical test scenario I’ve already provided/);
+  assert.doesNotMatch(rendered('Reconfirmed With an Issued Scenario').html, /as soon as practicable|approximately 10 days/);
+  for (const label of ['Practical Test Without a Required Scenario', 'In-Person Administrative', 'Remote Confirmation']) {
+    assert.doesNotMatch(rendered(label).html, /Practical Test Scenario/);
+  }
   for (const [label, { html }, guide] of renders) {
     if (guide) assert.ok(html.includes(preparationHref(guide)), label);
     assert.doesNotMatch(html, /PRIVATE-MARKER|FTN-MARKER|2027-09-0[2]/, label);
@@ -1036,6 +1066,52 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   const pendingTest = makeScenarioBooking({ status: 'pending', selectedDate: '2027-01-12' });
   const originalTest = (await ok(actOn(pendingTest, 'PUT', '', { status: 'confirmed', sendEmail: false }))).booking;
   const priorEvent = originalTest.calendarEventId;
+  const beforeSuppressed = mailAttempts;
+  const gonFields = { approvedLocation: { kind: 'GON', airport: 'Do Not Trust', address: 'Do Not Use', additionalInstructions: 'Call on arrival.' }, travelFeeCents: 50000, sendEmail: false };
+  const { settings: defaultSettings } = await ok(atAdmin('GET', '/operations-settings'));
+  const gonAddress = '155 Tower Avenue, Room 125, Groton, CT 06340';
+  assert.equal(defaultSettings.gonMeeting.address, gonAddress);
+  const defaultGon = await ok(actOn(originalTest, 'PUT', '', { ...gonFields, gonSettingsVersion: defaultSettings.version }));
+  assert.equal(defaultGon.booking.location, `${GON_NAME}, ${gonAddress}`);
+  assert.equal(defaultGon.booking.travelFeeCents, 0);
+  assert.equal(linkedEvents.get(priorEvent).location, defaultGon.booking.location);
+  assert.match(linkedEvents.get(priorEvent).description, /main terminal, the brick building near the control tower/);
+  const defaultGonMail = renderAppointmentMail('confirmation', defaultGon.booking);
+  assert.ok(defaultGonMail.html.includes(gonAddress));
+  assert.match(defaultGonMail.html, /main terminal, the brick building near the control tower/);
+  const settingsBefore = calendarWrites.length;
+  const gonSettings = await configureGon();
+  assert.equal(calendarWrites.length, settingsBefore);
+  assert.equal(records.get(originalTest.bookingId).location, defaultGon.booking.location, 'Changing the preset does not change a saved booking.');
+  assert.equal((await actOn(originalTest, 'PUT', '', { ...gonFields, sendEmail: 'false' })).status, 400);
+  assert.equal((await actOn(originalTest, 'PUT', '', { ...gonFields, gonSettingsVersion: 'stale' })).status, 409);
+  const quietLocation = await ok(actOn(originalTest, 'PUT', '', { ...gonFields, gonSettingsVersion: gonSettings.version }));
+  assert.equal(mailAttempts, beforeSuppressed, 'Unchecked location notification makes zero provider attempts.');
+  assert.equal(quietLocation.booking.location, `${GON_NAME}, ${fixtureGonMeeting.address}`);
+  assert.equal(quietLocation.booking.travelFeeCents, 0);
+  assert.equal(quietLocation.booking.approvedLocation.instructions, `${fixtureGonMeeting.instructions}\nCall on arrival.`);
+  assert.equal(quietLocation.booking.calendarEventId, priorEvent);
+  assert.equal(calendarWrites.at(-1).method, 'PATCH');
+  assert.equal(linkedEvents.get(priorEvent).location, quietLocation.booking.location);
+  assert.match(linkedEvents.get(priorEvent).description, /Call on arrival/);
+  assert.equal(quietLocation.notification.status, 'not-sent');
+  assert.equal(quietLocation.notification.reason, 'Email was not requested.');
+  assert.equal(quietLocation.warning, undefined);
+  assert.ok(quietLocation.booking.history.some(h => h.action === 'Booking Updated' && h.details === 'Appointment details updated.'));
+  assert.ok(quietLocation.booking.history.some(h => h.action === 'Applicant Notification Skipped'));
+  const quietWst = await ok(actOn(originalTest, 'PUT', '', { approvedLocation: { kind: 'WST' }, sendEmail: false }));
+  assert.equal(quietWst.booking.location, WST_TERMINAL);
+  assert.equal(linkedEvents.get(priorEvent).location, WST_TERMINAL);
+  const quietFee = await ok(actOn(originalTest, 'PUT', '', { examFee: '975', sendEmail: false }));
+  assert.equal(quietFee.booking.examFee, '975');
+  await ok(actOn(originalTest, 'PUT', '', { examFee: sample.examFee, sendEmail: false }));
+  const quietTime = await ok(actOn(originalTest, 'PUT', '', { selectedTime: '9:15 AM - 3:15 PM', sendEmail: false }));
+  assert.equal(linkedEvents.get(priorEvent).start.dateTime, bookingRange(quietTime.booking.selectedDate, quietTime.booking.selectedTime).start);
+  await ok(actOn(originalTest, 'PUT', '', { selectedTime: sample.selectedTime, sendEmail: false }));
+  assert.equal((await actOn(originalTest, 'POST', '/proposal', { action: 'send', actionId: randomUUID(), sendEmail: false,
+    approvedLocation: alternateSample.approvedLocation, examFee: '950', travelFeeCents: 15000 })).status, 409);
+  assert.equal(records.get(originalTest.bookingId).proposal, undefined);
+  assert.equal(mailAttempts, beforeSuppressed);
   const movedTest = (await ok(actOn(originalTest, 'PUT', '', { selectedDate: '2027-01-13', sendEmail: true }))).booking;
   assert.equal(movedTest.status, 'confirmed');
   assert.equal(movedTest.calendarEventId, priorEvent);
@@ -1119,14 +1195,18 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.notEqual(remoteAgain.booking.zoomSentRevision, remoteAgain.booking.revision);
   assert.match(sent.at(-1).subject, /^Appointment Reconfirmed/);
 
+  const beforeQuietPostpone = mailAttempts;
   const beforeCancel = await ok(actOn(reconfirmed.booking, 'POST', '/postpone', { reason: 'applicant', sendEmail: false }));
+  assert.equal(mailAttempts, beforeQuietPostpone);
   const newOffer = await ok(actOn(beforeCancel.booking, 'POST', '/proposal', { action: 'send', actionId: randomUUID(),
     selectedDate: '2027-01-14', selectedTime: sample.selectedTime, approvedLocation: alternateSample.approvedLocation, examFee: '950', travelFeeCents: 15000 }));
   const [, newVersion, newToken] = /#booking_[\w-]+\.(\d+)\.([a-f\d]{64})/.exec(sent.at(-1).html);
   assert.ok((await proposalAction('accept', newVersion, newToken)).ok);
   assert.equal(records.get(paused.bookingId).status, 'awaiting-reschedule');
   assert.equal((await dayBusy('2027-01-14')).length, 0, 'An accepted proposal does not reserve the replacement.');
+  const beforeQuietReconfirm = mailAttempts;
   const fromOffer = await ok(actOn(paused, 'PUT', '', { status: 'confirmed', applyProposal: true, proposalVersion: newOffer.booking.proposal.version, sendEmail: false }));
+  assert.equal(mailAttempts, beforeQuietReconfirm);
   assert.equal(fromOffer.booking.selectedDate, '2027-01-14');
   assert.equal(fromOffer.booking.proposal.applied, true);
   await ok(actOn(fromOffer.booking, 'POST', '/postpone', { reason: 'other', sendEmail: false }));
@@ -1144,13 +1224,18 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
       console.log(`\n--- ${label} ---\nSubject: ${subject}\n${text}`);
     }
   }
-  if (process.env.DPE_PREVIEW_PATH) {
+  const previewPath = process.env.DPE_CONFIRMATION_PREVIEW_PATH || process.env.DPE_PREVIEW_PATH;
+  if (previewPath) {
     const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
-    const captures = sent.map((mail, index) => {
+    const examples = process.env.DPE_CONFIRMATION_PREVIEW_PATH ? renders.filter(([label]) => [
+      'Private at WST', 'Instrument at GON', 'Commercial at Alternate Airport', 'Reconfirmed With an Issued Scenario',
+      'Practical Test Without a Required Scenario', 'In-Person Administrative',
+    ].includes(label)) : sent.map((mail, index) => [`${index + 1}. ${mail.subject}`, mail]);
+    const captures = examples.map(([label, mail]) => {
       const body = mail.html.replace(/(appointment-proposal#[^." ]+\.\d+\.)[a-f0-9]{64}/g, '$1OFFLINE-FICTIONAL-TOKEN');
-      return `<details><summary>${index + 1}. ${esc(mail.subject)}</summary><p><b>From:</b> ${esc(mail.from)}<br><b>To:</b> ${esc(mail.to.join(', '))}<br><b>CC:</b> ${esc(mail.cc?.join(', ') || 'None')}<br><b>Reply-To:</b> ${esc(mail.reply_to || 'None')}</p><iframe loading="lazy" sandbox="" title="${esc(mail.subject)}" srcdoc="${esc(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><body>${body}</body>`)}"></iframe><details><summary>Original HTML</summary><pre>${esc(body)}</pre></details></details>`;
+      return `<details><summary>${esc(label)}</summary><p><b>Subject:</b> ${esc(mail.subject)}<br><b>From:</b> ${esc(mail.from)}<br><b>To:</b> ${esc(mail.to.join(', '))}<br><b>CC:</b> ${esc(mail.cc?.join(', ') || 'None')}<br><b>Reply-To:</b> ${esc(mail.reply_to || 'None')}</p><iframe loading="lazy" sandbox="" title="${esc(mail.subject)}" srcdoc="${esc(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><body>${body}</body>`)}"></iframe><details><summary>Original HTML</summary><pre>${esc(body)}</pre></details></details>`;
     });
-    fs.writeFileSync(process.env.DPE_PREVIEW_PATH, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Appointment Email Previews</title><style>main{max-width:880px;margin:auto;padding:1rem;color:#152b32;font:16px/1.5 system-ui}details{padding:.75rem;border:1px solid #d5dcd7;border-radius:.5rem;margin:.75rem 0}summary{cursor:pointer}iframe{width:100%;height:580px;border:0;background:#faf9f5}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><main><h1>Appointment Email Previews</h1><p>${sent.length} provider captures from fictional end-to-end scenarios. No messages were sent. Review links use an inert token. Links in sandboxed previews are for inspection only.</p>${captures.join('')}</main></html>`);
+    fs.writeFileSync(previewPath, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Appointment Email Previews</title><style>main{max-width:880px;margin:auto;padding:1rem;color:#152b32;font:16px/1.5 system-ui}details{padding:.75rem;border:1px solid #d5dcd7;border-radius:.5rem;margin:.75rem 0}summary{cursor:pointer}iframe{width:100%;height:580px;border:0;background:#faf9f5}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><main><h1>Appointment Email Previews</h1><p>${examples.length} fictional examples. No messages were sent. Any review links use an inert token. Links in sandboxed previews are for inspection only.</p>${captures.join('\n')}</main></html>`);
   }
   console.log(`Booking API regressions passed: full examiner lifecycle, proposals, scenario revisions, digest, outcome completion, historical location verification, and Calendar. ${sent.length} mocked email captures.`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

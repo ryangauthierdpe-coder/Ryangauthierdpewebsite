@@ -1,7 +1,8 @@
 import { applicantPreparationEmail, MEETING_LOCATION, resolvePracticalRating } from './applicant-resources.ts';
-import { scenarioGuide, scenarioRating, type ScenarioDraft } from './scenario-policy.ts';
+import { scenarioGuide, scenarioKind, scenarioMessages, scenarioRating, type ScenarioDraft } from './scenario-policy.ts';
+import { addCivilDays } from './availability-policy.ts';
 import { ADMIN_OFFICE, applicantCalendarUrl, appointmentDate, easternTimestamp, FOLLOW_UP_EMAIL, locationReady, money, POLICY_PATH, PRACTICAL_TEST_PAYMENT, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, ZOOM_LOCATION, type MessageType, type Postponement, type ProposalView } from './appointment-policy.ts';
-import { bookingRange, FOLLOW_UP_TIME, getService, isDate } from './scheduling.ts';
+import { bookingRange, easternDate, FOLLOW_UP_TIME, getService, isDate } from './scheduling.ts';
 
 export const RYAN = 'RyanGauthierDPE@gmail.com';
 export const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -28,7 +29,7 @@ const signature = `<p>Best,<br>Ryan Gauthier<br>Designated Pilot Examiner<br>${l
 const policies = `<p>${link('Payment and Cancellation Policies', `https://dperyan.com${POLICY_PATH}`)}</p>`;
 const wrap = (heading: string, body: string) => `<div style="max-width:640px;margin:auto;padding:20px;font:16px/1.55 Arial,sans-serif;color:#172d30"><p style="color:#065f46;font-weight:700">Ryan Gauthier · Designated Pilot Examiner</p><h1 style="font-size:24px;line-height:1.25">${escapeHtml(heading)}</h1>${body}</div>`;
 export type Envelope = { from: string; to: string[]; cc?: string[]; reply_to?: string; subject: string; html: string };
-type BookingMailOptions = { proposal?: ProposalView; reviewUrl?: string; notice?: string; previous?: MailTerms; scenario?: ScenarioDraft; reconfirmed?: boolean };
+type BookingMailOptions = { proposal?: ProposalView; reviewUrl?: string; notice?: string; previous?: MailTerms; scenario?: ScenarioDraft; reconfirmed?: boolean; now?: number };
 const adminUrl = (id: string) => `https://dperyan.com/admin#appointment=${encodeURIComponent(id)}`;
 const dateLabel = (value: unknown) => isDate(value) ? appointmentDate(value) : '';
 const timeLabel = (day: string, time: string) => time === FOLLOW_UP_TIME ? time : bookingRange(day, time) ? `${time} Eastern Time` : '';
@@ -66,6 +67,17 @@ function changes(previous: MailTerms | undefined, next: MailTerms, feeLabel: str
   return rows ? `<h2 style="font-size:18px">What Changed</h2><p>${rows}</p>` : '';
 }
 const practicalLocationNotice = 'Published practical test availability is based on appointments at Westerly State Airport (WST). Applicants should plan to test at Westerly. Alternate testing locations are accommodated only in exceptional circumstances, significantly limit scheduling availability, and may require a different appointment date and additional travel fees.';
+
+function confirmationPreparation(b: any, preparation: string, now: number) {
+  if (!scenarioKind(b) || b.scenario?.notRequired || !isDate(b.selectedDate)) return preparation;
+  const issued = scenarioMessages(b).some(entry => entry.status === 'accepted' || entry.status === 'external');
+  const timing = issued
+    ? 'Please keep the practical test scenario I’ve already provided. It may still apply to your appointment. I’ll contact you directly if any planning requirements or instructions change.'
+    : easternDate(new Date(now)) > addCivilDays(b.selectedDate, -10)
+      ? 'I’ll provide your personalized practical test scenario as soon as practicable. It will outline any assigned planning requirements and additional preparation instructions specific to your appointment. If you have questions in the meantime, please contact me directly.'
+      : 'You can expect to receive your personalized practical test scenario approximately 10 days before your scheduled practical test. This scenario will outline any assigned planning requirements and additional preparation instructions specific to your appointment. If you have not received your scenario by that time, please contact me directly.';
+  return `<h2 style="font-size:18px">Practical Test Scenario</h2><p>${timing}</p>${preparation}`;
+}
 
 export function renderAppointmentMail(type: MessageType, b: any, options: BookingMailOptions = {}): Envelope {
   const internal = ['request-alert', 'proposal-accepted', 'proposal-declined'].includes(type);
@@ -145,7 +157,7 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
     case 'confirmation':
     case 'reschedule':
       heading = options.reconfirmed ? 'Appointment Reconfirmed' : type === 'confirmation' ? 'Appointment Confirmed' : 'Appointment Updated';
-      body = `${greeting}<p>${options.reconfirmed ? 'I’ve confirmed the new date and time for your postponed appointment. The updated details are below.' : type === 'confirmation' ? 'I’ve confirmed your appointment. I look forward to meeting with you.' : 'I’ve updated your confirmed appointment. Please replace or update your previous personal calendar entry.'}</p>${type === 'reschedule' ? changes(options.previous, terms, feeLabel) : ''}${details}${fees}${showPayment ? `<p>${PRACTICAL_TEST_PAYMENT}</p>` : ''}${b.appointmentMode === 'remote' ? `<p>${type === 'confirmation' ? 'We’ll meet remotely via Zoom. I’ll send the meeting link and any joining instructions separately before your appointment.' : 'I’ll verify the Zoom joining details and send any changes separately before your appointment.'} The calendar link does not include Zoom joining credentials.</p>` : ''}${preparation}${calendarLink}${policies}`;
+      body = `${greeting}<p>${options.reconfirmed ? 'I’ve confirmed the new date and time for your postponed appointment. The updated details are below.' : type === 'confirmation' ? 'I’ve confirmed your appointment. I look forward to meeting with you.' : 'I’ve updated your confirmed appointment. Please replace or update your previous personal calendar entry.'}</p>${type === 'reschedule' ? changes(options.previous, terms, feeLabel) : ''}${details}${fees}${showPayment ? `<p>${PRACTICAL_TEST_PAYMENT}</p>` : ''}${b.appointmentMode === 'remote' ? `<p>${type === 'confirmation' ? 'We’ll meet remotely via Zoom. I’ll send the meeting link and any joining instructions separately before your appointment.' : 'I’ll verify the Zoom joining details and send any changes separately before your appointment.'} The calendar link does not include Zoom joining credentials.</p>` : ''}${confirmationPreparation({ ...b, retestCertificationType: originalRating }, preparation, options.now ?? Date.now())}${calendarLink}${policies}`;
       break;
     case 'pending-update':
       heading = 'Pending Appointment Request Updated';

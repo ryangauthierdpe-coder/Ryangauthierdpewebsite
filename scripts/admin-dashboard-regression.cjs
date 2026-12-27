@@ -123,6 +123,10 @@ assert.ok(codes(fixture).includes('location'));
 const overdue = { ...old, bookingId: 'booking_overdue_fixture', status: 'pending', calendarSync: undefined, calendarEventId: undefined };
 assert.deepEqual(codes(overdue), ['pending', 'overdue']);
 assert.ok(!codes({ ...fixture, status: 'pending', communications: [{ type: 'receipt', status: 'not-sent', reason: 'Email was not requested.' }] }).includes('notification'));
+const skippedLocationUpdate = { ...fixture, revision: 10, latestNotificationType: 'reschedule', latestNotificationRevision: 9,
+  communications: [{ id: `${fixture.bookingId}/reschedule/9`, type: 'reschedule', status: 'not-sent', reason: 'Email was not requested.' }] };
+assert.ok(!codes(skippedLocationUpdate).includes('notification'), 'A later non-notifying edit does not turn an intentional skip into a missing send.');
+assert.ok(codes({ ...skippedLocationUpdate, communications: [] }).includes('notification'), 'A genuinely missing attempt still requires review.');
 const withMultiple = { ...fixture, calendarSync: { status: 'failed' } };
 const grouped = attentionGroups([withMultiple, overdue], now);
 assert.deepEqual(grouped.flatMap(g => g.list.map(row => row.booking.bookingId)).sort(), [withMultiple.bookingId, overdue.bookingId].sort());

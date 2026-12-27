@@ -1,4 +1,4 @@
-import { AWAITING_RESCHEDULE, appointmentDate, locationReady, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, type Communication } from './appointment-policy';
+import { AWAITING_RESCHEDULE, appointmentDate, EMAIL_SKIPPED, latestNotificationRevision, locationReady, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, type Communication } from './appointment-policy';
 import { bookingRange, easternDate, getService, isDate } from './supabase/functions/server/scheduling';
 import { resolvePracticalRating } from '../../supabase/functions/server/applicant-resources';
 import type { AppointmentOperationsData } from './components/appointment-operations-panel';
@@ -83,7 +83,7 @@ export const waiting = (b: Booking, now: number) => !b.deletedAt && ['pending', 
 export function communicationIssues(b: Booking) {
   const latest = new Map<string, Communication>();
   for (const entry of b.communications ?? []) latest.set(entry.type, entry);
-  return [...latest.values()].filter(entry => entry.status !== 'accepted' && entry.status !== 'external' && !b.reviewedCommunications?.includes(entry.id) &&
+  return [...latest.values()].filter(entry => entry.status !== 'accepted' && entry.status !== 'external' && entry.reason !== EMAIL_SKIPPED && !b.reviewedCommunications?.includes(entry.id) &&
     (!['proposal', 'revised-proposal'].includes(entry.type) ||
       (b.proposal?.status === 'awaiting' && !b.proposal.applied && entry.id.endsWith(`/${b.proposal.version}`))));
 }
@@ -98,7 +98,7 @@ export function attention(b: Booking, now: number, conflicts?: ReadonlySet<strin
   const important = (type: string) => pending || (current && ['confirmation', 'reschedule', 'reminder', 'zoom', 'proposal', 'revised-proposal', 'proposal-accepted', 'proposal-declined', 'scenario'].includes(type)) ||
     (awaiting && ['postponement', 'proposal', 'revised-proposal', 'proposal-accepted', 'proposal-declined'].includes(type)) ||
     (['decline', 'cancellation'].includes(type) && type === b.closeType);
-  const version = (b.latestNotificationType === 'postponement' ? b.postponement?.revision : b.revision) ?? 0;
+  const version = latestNotificationRevision(b);
   const missingLatest = b.latestNotificationType && !(b.communications ?? []).some(entry => entry.type === b.latestNotificationType &&
     (entry.id.endsWith(`/${version}`) || entry.id.includes(`/${version}/resend-`)));
   return issues.filter(([id]) => ({
@@ -109,7 +109,7 @@ export function attention(b: Booking, now: number, conflicts?: ReadonlySet<strin
     'missing-details': current && (!rangeOf(b) || !b.name?.trim() || !b.serviceType?.trim()),
     'zoom-review': future && b.appointmentMode === 'remote' && needsZoomReview(b),
     'zoom-needed': future && b.appointmentMode === 'remote' && !b.zoomLink,
-    notification: Boolean((missingLatest && b.latestNotificationType && important(b.latestNotificationType)) || communicationIssues(b).some(entry => important(entry.type) && entry.reason !== 'Email was not requested.')),
+    notification: Boolean((missingLatest && b.latestNotificationType && important(b.latestNotificationType)) || communicationIssues(b).some(entry => important(entry.type))),
     location: ((pending && !overdue && !locationReady(b) && b.requestedLocationChoice !== 'wst') ||
       (current && needsConfirmedLocationReview(b))) && !waiting(b, now) && proposal?.status !== 'accepted',
     expired: proposal?.status === 'awaiting' && Date.parse(proposal.expiresAt) <= now, declined: proposal?.status === 'declined',

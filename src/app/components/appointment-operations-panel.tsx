@@ -1,5 +1,5 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { AWAITING_RESCHEDULE, appointmentDate, easternDateTimeInput, easternTimestamp, GON_NAME, locationReady, messageLabels, money, postponedCalendarRemoval, PROPOSAL_VALIDITY_MS, serviceFeeCents, usesAdministrativeLocation, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type Postponement, type ProposalView } from '../appointment-policy';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { AWAITING_RESCHEDULE, appointmentDate, easternDateTimeInput, easternTimestamp, EMAIL_SKIPPED, GON_NAME, latestNotificationRevision, locationReady, messageLabels, money, postponedCalendarRemoval, PROPOSAL_VALIDITY_MS, serviceFeeCents, usesAdministrativeLocation, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type GonMeeting, type MessageType, type Postponement, type ProposalView } from '../appointment-policy';
 import { bookingRange, getService } from '../supabase/functions/server/scheduling';
 import { primaryLink, secondaryLink } from './site-ui';
 import { calendarIssue, slotStillRelevant } from '../../../supabase/functions/server/calendar-review';
@@ -12,6 +12,7 @@ export interface AppointmentOperationsData {
   travelFeeCents?: number; proposal?: ProposalView & { applied?: boolean }; proposalHistory?: ProposalView[];
   requestedAppointmentMode?: string; verifiedLegacyLocation?: boolean;
   communications?: Communication[]; latestNotificationType?: MessageType; revision?: number; closeType?: 'decline' | 'cancellation';
+  latestNotificationRevision?: number;
   calendarEventId?: string; calendarSync?: { status: 'synced' | 'failed'; at?: string; reason?: string }; calendarReview?: { signature: string; at: string; confirmedPast?: boolean }; zoomLink?: string; zoomInstructions?: string; reviewedCommunications?: string[];
   zoomSentRevision?: number; deletedAt?: string; rtEligibilityVerified?: boolean; remoteIacraAcknowledged?: boolean;
   postponement?: Postponement;
@@ -35,7 +36,7 @@ const proposalLabels = {
   withdrawn: 'Proposal Withdrawn', superseded: 'Proposal Superseded',
 };
 
-export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey }: { booking: AppointmentOperationsData; call: Call; reveal?: string; revealKey?: number }) {
+export function AppointmentOperationsPanel({ booking: b, call, request, reveal, revealKey }: { booking: AppointmentOperationsData; call: Call; request: (path: string) => Promise<any>; reveal?: string; revealKey?: number }) {
   const p = b.proposal;
   const proposed = p && !p.applied ? p : undefined;
   const admin = usesAdministrativeLocation(b.serviceType);
@@ -61,7 +62,20 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
   const [legacyMeetingLocation, setLegacyMeetingLocation] = useState(b.appointmentMode === 'remote' ? ZOOM_LOCATION : b.location ?? '');
   const [zoomLink, setZoomLink] = useState(b.zoomLink ?? '');
   const [zoomInstructions, setZoomInstructions] = useState(b.zoomInstructions ?? '');
-  const [sendEmail, setSendEmail] = useState(true);
+  const [sendProposalConfirmation, setSendProposalConfirmation] = useState(true);
+  const [gonExtra, setGonExtra] = useState(b.approvedLocation?.additionalInstructions ?? '');
+  const [gon, setGon] = useState<{ meeting?: GonMeeting; version?: string; error?: string }>();
+  const [gonReload, setGonReload] = useState(0);
+  useEffect(() => {
+    if (!canReview || admin || kind !== 'GON') return;
+    let active = true;
+    setGon(undefined);
+    void request('/operations-settings').then(({ settings }) => {
+      if (active) setGon({ meeting: settings.gonMeeting, version: settings.version });
+    }).catch(() => { if (active) setGon({ error: 'Could not load the GON meeting setting.' }); });
+    return () => { active = false; };
+  }, [canReview, admin, kind, gonReload]);
+  const gonReady = Boolean(gon?.meeting?.address || gon?.meeting?.instructions);
   const [pending, setPending] = useState('');
   const [status, setStatus] = useState<{ text: string; warning: boolean }>();
   const [inspection, setInspection] = useState<{ id?: string; state: Inspection }>();
@@ -70,10 +84,10 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
   const base = serviceFeeCents(fee);
   const travelCents = serviceFeeCents(travel);
   const entries = [...(b.communications || [])].reverse();
-  const notificationRevision = (b.latestNotificationType === 'postponement' ? b.postponement?.revision : b.revision) ?? 0;
+  const notificationRevision = latestNotificationRevision(b);
   const latest = entries.find(entry => entry.type === b.latestNotificationType &&
     (entry.id.endsWith(`/${notificationRevision}`) || entry.id.includes(`/${notificationRevision}/resend-`)));
-  const notificationAlert = b.latestNotificationType && latest?.reason !== 'Email was not requested.' && latest?.status !== 'accepted' && (!latest || !b.reviewedCommunications?.includes(latest.id));
+  const notificationAlert = b.latestNotificationType && latest?.reason !== EMAIL_SKIPPED && latest?.status !== 'accepted' && (!latest || !b.reviewedCommunications?.includes(latest.id));
   const zoomDirty = zoomLink !== (b.zoomLink ?? '') || zoomInstructions !== (b.zoomInstructions ?? '');
   const proposedStart = Date.parse(bookingRange(day, time)?.start ?? '');
   const defaultDeadline = Math.min(Date.now() + PROPOSAL_VALIDITY_MS, proposedStart);
@@ -98,16 +112,22 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
       setStatus({ text: error instanceof Error ? error.message : 'The action could not be verified.', warning: true });
     } finally { lock.current = false; setPending(''); }
   };
-  function saveLocation(event: FormEvent) {
+  function saveLocation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!kind) return;
+    const sendEmail = new FormData(event.currentTarget).has('notifyApplicant');
     const approvedLocation = { kind, airport, address, instructions };
     if (kind === 'other') {
       if (base === undefined || !travelCents) {
         setStatus({ text: 'Enter the service fee and a positive travel fee.', warning: true }); return;
       }
-      void run('Proposal saved.', '/proposal', { action: 'send', approvedLocation, selectedDate: day, selectedTime: time, examFee: fee, travelFeeCents: travelCents, remarks, expirationEastern }, 'POST', true);
-    } else void run('Approved location saved.', '', { approvedLocation, sendEmail }, 'PUT');
+      void run('Proposal saved.', '/proposal', { action: 'send', sendEmail: true, approvedLocation, selectedDate: day, selectedTime: time, examFee: fee, travelFeeCents: travelCents, remarks, expirationEastern }, 'POST', true);
+    } else if (kind !== 'GON' || gonReady) {
+      void run(sendEmail ? 'Approved location saved.' : 'Approved location saved without applicant email.', '', {
+        approvedLocation: kind === 'GON' ? { kind, additionalInstructions: gonExtra } : approvedLocation,
+        ...(kind === 'GON' && { gonSettingsVersion: gon?.version }), sendEmail,
+      }, 'PUT');
+    }
   }
   const canResend = (type: MessageType) => (b.deletedAt || b.status === 'cancelled') ? type === b.closeType && b.latestNotificationType === type &&
     (type === 'decline' || Boolean(b.postponement && !b.selectedDate) || Date.parse(bookingRange(b.selectedDate, b.selectedTime)?.start ?? '') > Date.now()) :
@@ -163,7 +183,7 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
       <div className="space-y-4 pb-4">
         <dl className="grid gap-3 sm:grid-cols-2">
           <div><dt className="font-semibold">Applicant’s Requested Testing Location</dt><dd className="break-words">{b.requestedAirport || 'Not recorded'}</dd>{b.requestedLocationNotes && <dd className="whitespace-pre-wrap break-words text-sm">{b.requestedLocationNotes}</dd>}</div>
-          <div><dt className="font-semibold">{locationReady(b) ? 'Examiner-Approved Testing Location' : 'Saved Testing Location'}</dt><dd className="break-words">{b.location || 'Not recorded'}</dd>{!!b.travelFeeCents && <dd>Travel fee: {money(b.travelFeeCents)}</dd>}</div>
+          <div><dt className="font-semibold">{locationReady(b) ? 'Examiner-Approved Testing Location' : 'Saved Testing Location'}</dt><dd className="break-words">{b.location || 'Not recorded'}</dd>{b.approvedLocation?.instructions && <dd className="whitespace-pre-wrap break-words">{b.approvedLocation.instructions}</dd>}{(!!b.travelFeeCents || b.approvedLocation?.kind === 'GON') && <dd>Travel fee: {money(b.travelFeeCents ?? 0)}</dd>}</div>
         </dl>
         {p && !p.applied && canReview && <>
           <div className="space-y-1 rounded-lg bg-[#f3f1e9] p-3 text-slate-900">
@@ -173,9 +193,10 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
             <p className="text-sm">Proposal expiration: {easternTimestamp(p.expiresAt)}</p>
             {p.status === 'awaiting' && Date.parse(p.expiresAt) <= Date.now() && <p>Link expired; send a revised proposal.</p>}
           </div>
+          {p.status === 'accepted' && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={sendProposalConfirmation} onChange={event => setSendProposalConfirmation(event.target.checked)} /> Send a confirmation or update when applying accepted terms</label>}
           <div className="flex flex-wrap gap-3">
             {p.status === 'accepted' && <button type="button" className={primaryLink} disabled={!!pending || removalPending}
-              onClick={() => run('Accepted proposal applied.', '', { status: 'confirmed', applyProposal: true, proposalVersion: p.version, sendEmail }, 'PUT')}>
+              onClick={() => run('Accepted proposal applied.', '', { status: 'confirmed', applyProposal: true, proposalVersion: p.version, sendEmail: sendProposalConfirmation }, 'PUT')}>
               {b.status === 'confirmed' ? 'Apply Accepted Reschedule' : 'Confirm Accepted Proposal'}</button>}
             {['awaiting', 'accepted', 'declined'].includes(p.status) && <button type="button" className={secondaryLink} disabled={!!pending} onClick={() => run('Proposal withdrawn.', '/proposal', { action: 'withdraw' })}>Withdraw Proposal</button>}
           </div>
@@ -196,16 +217,24 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
               if (next === 'other') setAirport(b.requestedLocationChoice === 'alternate' ? b.requestedAirport ?? '' : '');
             }}>
               <option value="">{b.location ? 'Keep Existing Location' : 'Select Final Location'}</option><option value="WST">{WST_NAME}</option>
-              <option value="GON">{GON_NAME}</option><option value="other">Other Airport or Location</option>
+              <option value="GON">{GON_NAME}</option><option value="other">Other Airport</option>
             </select>
           </label>
           {kind === 'WST' && <p>{WST_TERMINAL}</p>}
-          {(kind === 'GON' || kind === 'other') && <div className="grid gap-3 sm:grid-cols-2">
-            {kind === 'other' && <label className="block space-y-1 font-semibold">Airport Name and Identifier<input className={inputStyle} required value={airport} onChange={event => setAirport(event.target.value)} /></label>}
-            <label className="block space-y-1 font-semibold">Meeting Address<input className={inputStyle} value={address} onChange={event => setAddress(event.target.value)} /></label>
-            <label className="block space-y-1 font-semibold sm:col-span-2">Meeting Instructions<textarea className={inputStyle} rows={2} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
+          {kind === 'GON' && <div className="space-y-2">
+            <p><strong>{GON_NAME}</strong> · Travel fee: {money(0)}. Westerly remains the standard testing location.</p>
+            {!gon ? <p role="status">Loading the saved GON meeting location…</p> : gonReady ? <>
+              {gon.meeting?.address && <p className="break-words">{gon.meeting.address}</p>}
+              {gon.meeting?.instructions && <p className="whitespace-pre-wrap break-words">{gon.meeting.instructions}</p>}
+              <label className="block space-y-1 font-semibold">Additional Meeting Instructions (Optional)<textarea className={inputStyle} maxLength={600} rows={2} value={gonExtra} onChange={event => setGonExtra(event.target.value)} /></label>
+            </> : <p role="status">{gon.error || 'Set a verified GON meeting address or directions in Operational Settings before saving.'}</p>}
+            {gon && <button type="button" className={textAction} disabled={!!pending} onClick={() => setGonReload(n => n + 1)}>Reload GON Meeting Setting</button>}
           </div>}
           {kind === 'other' && <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1 font-semibold">Airport Name and Identifier<input className={inputStyle} required value={airport} onChange={event => setAirport(event.target.value)} /></label>
+            <label className="block space-y-1 font-semibold">Meeting Address<input className={inputStyle} required={!instructions.trim()} value={address} onChange={event => setAddress(event.target.value)} /></label>
+            <label className="block space-y-1 font-semibold sm:col-span-2">Meeting Instructions<textarea className={inputStyle} required={!address.trim()} rows={2} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
+            <p className="sm:col-span-2">Sending a proposal emails the applicant for acceptance. The current appointment does not change unless you apply the accepted terms.</p>
             <label className="block space-y-1 font-semibold">Proposed Date<input type="date" className={inputStyle} required value={day} onChange={event => setDay(event.target.value)} /></label>
             <label className="block space-y-1 font-semibold">Proposed Time (Eastern)<input className={inputStyle} required placeholder="9:00 AM - 11:00 AM" value={time} onChange={event => setTime(event.target.value)} /></label>
             <label className="block space-y-1 font-semibold sm:col-span-2">Proposal Expiration (Eastern, optional)
@@ -217,8 +246,8 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
             <p className="sm:col-span-2">Total Appointment Fee: <strong>{base !== undefined && travelCents ? money(base + travelCents) : 'Enter both fees'}</strong></p>
             <label className="block space-y-1 font-semibold sm:col-span-2">Remarks (optional)<textarea className={inputStyle} rows={2} value={remarks} onChange={event => setRemarks(event.target.value)} /></label>
           </div>}
-          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={sendEmail} onChange={event => setSendEmail(event.target.checked)} /> Notify applicant when applying or changing an appointment</label>
-          {kind && <button type="submit" className={primaryLink} disabled={!!pending}>{kind === 'other' ? (p ? 'Send Revised Appointment Proposal' : 'Send Appointment Proposal') : 'Save Approved Location'}</button>}
+          {(kind === 'WST' || kind === 'GON') && !awaiting && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="notifyApplicant" defaultChecked /> Email the applicant about this location change</label>}
+          {kind && <button type="submit" className={primaryLink} disabled={!!pending || (kind === 'GON' && !gonReady)}>{kind === 'other' ? (p ? 'Send Revised Appointment Proposal' : 'Send Appointment Proposal') : 'Save Approved Location'}</button>}
         </form>}
       </div>
     </details>}
@@ -250,7 +279,7 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
         </div>}
         {!entries.length && <p>No tracked attempts for this record.</p>}
         <ul className="divide-y divide-stone-200">{entries.map(entry => <li className="space-y-1 py-3" key={entry.id}>
-          <p><strong>{messageLabels[entry.type]}</strong> · <span className={['failed', 'unverified', 'fallback'].includes(entry.status) ? 'font-semibold text-amber-900' : ''}>{entry.status === 'not-sent' ? entry.reason === 'Email was not requested.' ? 'Deliberately Skipped' : 'Not Sent' : statusLabels[entry.status]}</span></p>
+          <p><strong>{messageLabels[entry.type]}</strong> · <span className={['failed', 'unverified', 'fallback'].includes(entry.status) ? 'font-semibold text-amber-900' : ''}>{entry.status === 'not-sent' ? entry.reason === EMAIL_SKIPPED ? 'Deliberately Skipped' : 'Not Sent' : statusLabels[entry.status]}</span></p>
           <p className="break-words text-sm">{entry.recipient} · {easternTimestamp(entry.at)}</p>
           {entry.reason && <p className="text-sm">{entry.reason}</p>}
           {entry.scenario && <details className="text-sm">

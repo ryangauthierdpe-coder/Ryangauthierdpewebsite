@@ -323,7 +323,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
       {removalPending && !b.deletedAt && <p className="rounded-lg bg-amber-100 p-3 text-sm text-amber-950" role="status">The previous Calendar event has not been verified as removed. The old slot is still held.</p>}
       {follow && !b.deletedAt && <button className={secondaryLink} onClick={() => { setDialogError(''); setChoice(b.originalOutsideSystem ? 'external' : b.originalBookingId ?? ''); setOriginal(b); }}>Link Original Test</button>}
       <ScenarioPanel key={`${b.bookingId}-scenario`} booking={b} now={now} reveal={section === 'scenario' ? jump : 0} call={withBooking(b)} request={request} recent={recentDestinations} />
-      <AppointmentOperationsPanel key={`${b.bookingId}-${b.status}`} booking={b} call={withBooking(b)} reveal={section} revealKey={jump} />
+      <AppointmentOperationsPanel key={`${b.bookingId}-${b.status}`} booking={b} call={withBooking(b)} request={request} reveal={section} revealKey={jump} />
       <Disclosure title="Activity History">{b.history?.length ? <ul className="space-y-2 text-sm">{[...b.history].reverse().map((h, i) => <li key={i}><strong>{h.action}</strong> · {easternTimestamp(h.timestamp)}<p className="[overflow-wrap:anywhere]">{h.details}</p></li>)}</ul> : <p className="text-sm">No recorded history for this appointment.</p>}</Disclosure>
       {!b.deletedAt && <Disclosure title="More Record Actions"><div className="flex flex-wrap gap-2">
         {canConfirm && <button className={secondaryLink} disabled={busy || loading} onClick={() => confirm(false)}>Confirm Without Email</button>}

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { easternDateTimeInput, parseEasternDeadline } from '../appointment-policy';
+import { easternDateTimeInput, GON_NAME, parseEasternDeadline, type GonMeeting } from '../appointment-policy';
 import { Field, fieldClass, panelClass } from './admin-controls';
 import { primaryLink, secondaryLink } from './site-ui';
 
-type Settings = { bookingWindowDays: number; noticeEnabled: boolean; noticeText: string; startsAt: string; endsAt: string; version: string };
+type Settings = { bookingWindowDays: number; noticeEnabled: boolean; noticeText: string; startsAt: string; endsAt: string; version: string; gonMeeting?: GonMeeting };
 export function AdminSettings({ request }: { request: (path: string, method?: string, body?: object) => Promise<any> }) {
   const [saved, setSaved] = useState<Settings>();
   const [draft, setDraft] = useState<Settings>();
@@ -59,6 +59,12 @@ export function AdminSettings({ request }: { request: (path: string, method?: st
           <Field label="Days in Advance"><input className={`${fieldClass} max-w-40`} type="number" required min={7} max={120} value={draft.bookingWindowDays || ''} onChange={e => setDraft({ ...draft, bookingWindowDays: Number(e.target.value) })} /></Field>
           <p className="text-sm text-slate-700">Currently saved: {saved?.bookingWindowDays} days. The five-day minimum lead time, weekdays, conflict checks, and Calendar blocks still apply.</p>
           <a className={secondaryLink} href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Open Google Calendar</a>
+        </fieldset>
+        <fieldset disabled={busy} className={`${panelClass} space-y-3 p-4`}>
+          <legend className="px-1 text-lg font-semibold">GON Meeting Location</legend>
+          <p className="text-sm text-slate-700">{GON_NAME} is an occasional exception to testing at Westerly. The preset includes the verified meeting address and directions. Change them here only if the meeting point changes. These details apply when GON is saved on an appointment and do not change existing bookings.</p>
+          <Field label="Verified Meeting Address"><input className={fieldClass} maxLength={280} value={draft.gonMeeting?.address ?? ''} onChange={e => setDraft({ ...draft, gonMeeting: { address: e.target.value, instructions: draft.gonMeeting?.instructions ?? '' } })} /></Field>
+          <Field label="Standard Meeting Instructions"><textarea className={fieldClass} maxLength={600} rows={3} value={draft.gonMeeting?.instructions ?? ''} onChange={e => setDraft({ ...draft, gonMeeting: { address: draft.gonMeeting?.address ?? '', instructions: e.target.value } })} /></Field>
         </fieldset>
         <div className="flex flex-wrap gap-2"><button className={primaryLink} type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save Settings'}</button>
           <button className={secondaryLink} type="button" disabled={busy} onClick={() => { if (window.confirm('Discard unsaved settings and reload?')) void load(); }}>Reload Saved Settings</button></div>

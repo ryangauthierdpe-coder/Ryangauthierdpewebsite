@@ -3,7 +3,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as kv from './kv_store.tsx';
 import { inspectLinkedEvent, stableCalendarId, synchronizeCalendar } from './appointment-calendar.ts';
 import { calendarIssue, calendarReviewSignature } from './calendar-review.ts';
-import { ADMIN_OFFICE, AWAITING_RESCHEDULE, boundedText, GON_NAME, locationReady, parseEasternDeadline, postponedCalendarRemoval, postponementReasons, PROPOSAL_VALIDITY_MS, serviceFeeCents, serviceLabel, usesAdministrativeLocation as adminService, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type Postponement, type ProposalTerms, type ProposalView } from './appointment-policy.ts';
+import { ADMIN_OFFICE, AWAITING_RESCHEDULE, boundedText, EMAIL_SKIPPED, GON_NAME, latestNotificationRevision, locationReady, parseEasternDeadline, postponedCalendarRemoval, postponementReasons, PROPOSAL_VALIDITY_MS, serviceFeeCents, serviceLabel, usesAdministrativeLocation as adminService, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type GonMeeting, type MessageType, type Postponement, type ProposalTerms, type ProposalView } from './appointment-policy.ts';
 import { fallbackEnvelope, mailbox, mailTerms, renderAppointmentMail, renderScenarioDigest, renderWebsiteMessage, requestPreference, sendEnvelope } from './appointment-mail.ts';
 import { resolvePracticalRating } from './applicant-resources.ts';
 import { busyForDay, confirmationProblem } from './live-availability.ts';
@@ -117,7 +117,17 @@ function safeBooking(b: any) {
 function lastMessage(b: any, type: MessageType): Communication | undefined {
   return b.communications?.findLast((entry: Communication) => entry.type === type);
 }
-async function dispatch(b: any, storageKey: string, type: MessageType, key: string, enabled = true, options: Parameters<typeof renderAppointmentMail>[2] = {}) {
+function notificationRequested(input: Record<string, any>) {
+  if (input.sendEmail !== undefined && typeof input.sendEmail !== 'boolean') throw new Problem('Choose whether to notify the applicant.');
+  return input.sendEmail !== false;
+}
+function recordSkippedEmail(b: any, type: MessageType, revision: string): Communication {
+  const entry: Communication = { id: `${b.bookingId}/${type}/${revision}`, type, recipient: b.email, at: timestamp(), status: 'not-sent', reason: EMAIL_SKIPPED };
+  (b.communications ??= []).push(entry);
+  logHistory(b, 'Applicant Notification Skipped', 'The appointment was saved without emailing the applicant.');
+  return entry;
+}
+async function dispatch(b: any, storageKey: string, type: MessageType, key: string, options: Parameters<typeof renderAppointmentMail>[2] = {}) {
   const entries: Communication[] = b.communications ??= [];
   const id = `${b.bookingId}/${type}/${key}`;
   const existing = entries.find(entry => entry.id === id);
@@ -126,19 +136,18 @@ async function dispatch(b: any, storageKey: string, type: MessageType, key: stri
     ? await kv.get(b.originalBookingId).catch(() => undefined) : undefined;
   const mail = renderAppointmentMail(type, { ...b, linkedOriginalService: linkedOriginal?.serviceType }, options);
   const hold = ['confirmation', 'reschedule', 'reminder', 'zoom'].includes(type) && !locationReady(b);
-  const entry: Communication = { id, type, recipient: mail.to[0], at: timestamp(), status: enabled && !hold ? 'unverified' : 'not-sent' };
+  const entry: Communication = { id, type, recipient: mail.to[0], at: timestamp(), status: hold ? 'not-sent' : 'unverified' };
   if (type === 'scenario' && options.scenario) {
     entry.reason = 'Send claimed; provider outcome has not been verified.';
     entry.scenario = { basis: scenarioBasis(b), draft: options.scenario, subject: mail.subject, html: mail.html,
       from: mail.from, cc: mail.cc, replyTo: mail.reply_to };
   }
   if (hold) entry.reason = 'Verify the saved meeting location or format before notifying the applicant.';
-  else if (!enabled) entry.reason = 'Email was not requested.';
   entries.push(entry);
   // Write the claim before making any provider call; never auto-repeat a claim
   // after a crash or lost response. Ryan can verify and intentionally resend.
   await persist(storageKey, b);
-  if (!enabled || hold) return entry;
+  if (hold) return entry;
   const result = mailbox(entry.recipient)
     ? await sendEnvelope(mail, id)
     : { ok: false as const, reason: 'The recipient address is not valid.', uncertain: false, domainRejected: false };
@@ -166,7 +175,7 @@ async function dispatch(b: any, storageKey: string, type: MessageType, key: stri
 }
 function warning(entry?: Communication) {
   if (!entry || entry.status === 'accepted' || entry.status === 'external') return undefined;
-  if (entry.status === 'not-sent' && entry.reason === 'Email was not requested.') return undefined;
+  if (entry.status === 'not-sent' && entry.reason === EMAIL_SKIPPED) return undefined;
   return entry.fallbackToRyan ? 'The applicant email was rejected. The provider accepted a Ryan-only fallback notice.' : entry.reason || 'The applicant notification could not be verified.';
 }
 function result(c: Context, b: any, entry?: Communication) {
@@ -185,11 +194,17 @@ async function sync(b: any, key: string, remove: boolean) {
   await persist(key, b);
 }
 
-function approvedLocation(input: any): ApprovedLocation {
+function approvedLocation(input: any, gonMeeting?: GonMeeting): ApprovedLocation {
   const kind = input?.kind;
   if (!['WST', 'GON', 'other'].includes(kind)) throw new Problem('Select an examiner-approved practical test location.');
   if (kind === 'WST') return { kind, airport: WST_NAME, address: WST_TERMINAL, instructions: 'Meet in the Westerly State Airport terminal, not at Ryan’s office.' };
-  const airport = kind === 'GON' ? GON_NAME : trim(input.airport);
+  if (kind === 'GON') {
+    if (!gonMeeting || (!gonMeeting.address && !gonMeeting.instructions)) throw new Problem('Set the verified GON meeting location in Operational Settings before selecting GON.');
+    const additionalInstructions = trim(input.additionalInstructions, 600);
+    return { kind, airport: GON_NAME, address: gonMeeting.address, additionalInstructions,
+      instructions: [gonMeeting.instructions, additionalInstructions].filter(Boolean).join('\n') };
+  }
+  const airport = trim(input.airport);
   const address = trim(input.address, 280);
   const instructions = trim(input.instructions, 1200);
   if (!airport || (!address && !instructions)) throw new Problem('Enter the airport and its meeting address or instructions.');
@@ -221,7 +236,7 @@ function archiveProposal(b: any, status: 'withdrawn' | 'superseded') {
   b.proposalHistory = [...(b.proposalHistory || []), old];
   b.proposal = { ...old, status };
 }
-function applyFields(b: any, input: Record<string, any>) {
+function applyFields(b: any, input: Record<string, any>, gonMeeting?: GonMeeting) {
   const next = { ...b };
   for (const key of ['name', 'phone', 'iacraFtn', 'aircraftMakeModel', 'notes', 'originalTestDate', 'portionsRemaining', 'retestCertificationType'] as const) {
     if (input[key] !== undefined) next[key] = trim(input[key], key === 'notes' ? 2000 : key === 'portionsRemaining' ? 600 : 180);
@@ -269,7 +284,7 @@ function applyFields(b: any, input: Record<string, any>) {
     }
   } else {
     if (input.approvedLocation !== undefined) {
-      next.approvedLocation = approvedLocation(input.approvedLocation);
+      next.approvedLocation = approvedLocation(input.approvedLocation, gonMeeting);
       next.location = approvedLabel(next.approvedLocation);
       delete next.verifiedLegacyLocation;
       if (next.approvedLocation.kind !== 'other') next.travelFeeCents = 0;
@@ -299,6 +314,7 @@ function appointmentSignature(b: any) {
 async function update(c: Context, id: string, b: any, input: Record<string, any>) {
   if (typeof input.expectedVersion !== 'string') throw new Problem('Refresh the dashboard to load the record version before saving.', 409);
   checkVersion(b, input.expectedVersion);
+  const sendEmail = notificationRequested(input);
   const status = input.status ?? b.status;
   const awaiting = b.status === AWAITING_RESCHEDULE;
   if (!['pending', 'confirmed', 'completed', 'cancelled'].includes(status) && !(awaiting && status === AWAITING_RESCHEDULE)) throw new Problem('Choose a valid booking status.');
@@ -321,7 +337,11 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
     input = { ...input, selectedDate: p.selectedDate, selectedTime: p.selectedTime, approvedLocation: p.approvedLocation,
       examFee: p.examFee, travelFeeCents: p.travelFeeCents };
   }
-  const next = applyFields(b, input);
+  const settings = input.approvedLocation?.kind === 'GON' ? await getOperationsSettings() : undefined;
+  if (settings && input.gonSettingsVersion !== undefined && input.gonSettingsVersion !== settings.version) {
+    throw new Problem('The GON meeting settings changed. Reload them before saving.', 409);
+  }
+  const next = applyFields(b, input, settings?.gonMeeting);
   if (input.name !== undefined && !next.name) throw new Problem('Enter the applicant’s name.');
   if (input.phone !== undefined && !next.phone) throw new Problem('Enter the applicant’s phone number.');
   if (input.selectedTime !== undefined && next.selectedTime !== b.selectedTime && next.selectedTime !== FOLLOW_UP_TIME && !bookingRange(next.selectedDate, next.selectedTime)) throw new Problem('Enter a valid Eastern Time range.');
@@ -372,7 +392,11 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
     changed && status === 'confirmed' && isFuture(next) ? 'reschedule' : changed && status === 'pending' && !statusChanged ? 'pending-update' : undefined;
   // Record a Not Sent state before external calls so a timeout does not hide pending work.
   const version = String(next.revision ?? 0);
-  if (type) next.latestNotificationType = type;
+  if (type) {
+    next.latestNotificationType = type;
+    next.latestNotificationRevision = next.revision ?? 0;
+  }
+  const skipped = type && !sendEmail ? recordSkippedEmail(next, type, version) : undefined;
   if (type === 'reschedule' || type === 'pending-update') {
     next.notificationChange = { type, revision: next.revision, reconfirmed: awaiting && confirm,
       ...(b.email === next.email && { previous: mailTerms(awaiting ? { ...b, selectedDate: b.postponement.selectedDate, selectedTime: b.postponement.selectedTime } : b) }) };
@@ -387,8 +411,8 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   } else await persist(id, next);
   if (status === 'confirmed' && (confirm || (changed && isFuture(next)))) await sync(next, id, false);
   else if (cancel && (awaiting ? postponedCalendarRemoval(next) : next.calendarEventId || next.calendarSync)) await sync(next, id, true);
-  const entry = type ? await dispatch(next, id, type, version, input.sendEmail !== false,
-    next.notificationChange?.revision === next.revision ? next.notificationChange : {}) : undefined;
+  const entry = skipped ?? (type ? await dispatch(next, id, type, version,
+    next.notificationChange?.revision === next.revision ? next.notificationChange : {}) : undefined);
   return result(c, next, entry);
 }
 
@@ -539,7 +563,9 @@ export function registerBookingOperations(app: Hono, api: string) {
       };
       const startsAt = optionalTime(input.startsAt), endsAt = optionalTime(input.endsAt);
       if (startsAt && endsAt && endsAt <= startsAt) throw new Problem('The notice must expire after it starts.');
-      const settings = { bookingWindowDays: input.bookingWindowDays, noticeEnabled: input.noticeEnabled, noticeText, startsAt, endsAt, version: crypto.randomUUID() };
+      const gonMeeting = input.gonMeeting === undefined ? current.gonMeeting :
+        { address: trim(input.gonMeeting?.address, 280), instructions: trim(input.gonMeeting?.instructions, 600) };
+      const settings = { bookingWindowDays: input.bookingWindowDays, noticeEnabled: input.noticeEnabled, noticeText, startsAt, endsAt, gonMeeting, version: crypto.randomUUID() };
       await kv.set(SETTINGS_KEY, settings);
       return c.json({ settings });
     });
@@ -599,7 +625,7 @@ export function registerBookingOperations(app: Hono, api: string) {
       const booking = { ...draft, originalRequest: requestPreference(draft), bookingId: id, createdAt: timestamp(), status: 'pending', revision: 0, history: [], communications: [] };
       await persist(id, booking);
       await dispatch(booking, id, 'request-alert', 'intake');
-      await dispatch(booking, id, 'receipt', 'intake', true, { notice: activeNotice(settings) ?? undefined });
+      await dispatch(booking, id, 'receipt', 'intake', { notice: activeNotice(settings) ?? undefined });
       return c.json({ success: true, bookingId: id });
     });
   }));
@@ -663,6 +689,7 @@ export function registerBookingOperations(app: Hono, api: string) {
     if (typeof input.expectedVersion !== 'string') throw new Problem('Refresh this appointment before postponing it.', 409);
     checkVersion(b, input.expectedVersion);
     requireUpcoming(b);
+    const sendEmail = notificationRequested(input);
     if (b.outcome) throw new Problem('An appointment with a recorded outcome cannot be postponed.', 409);
     if (typeof input.reason !== 'string' || !Object.hasOwn(postponementReasons, input.reason)) throw new Problem('Choose a postponement reason.');
     const at = timestamp();
@@ -675,14 +702,16 @@ export function registerBookingOperations(app: Hono, api: string) {
     b.revision = revision;
     b.updatedAt = at;
     b.latestNotificationType = 'postponement';
+    b.latestNotificationRevision = revision;
     delete b.notificationChange;
     delete b.zoomSentRevision;
     if (!b.proposal?.applied) archiveProposal(b, 'withdrawn');
     logHistory(b, 'Appointment Postponed', `${prior.selectedDate} · ${prior.selectedTime} Eastern Time. Reason: ${postponementReasons[prior.reason]}.${prior.notes ? `\n${prior.notes}` : ''}${prior.calendarEventId ? ` Prior Calendar link: ${prior.calendarEventId}.` : ''}`);
+    const skipped = sendEmail ? undefined : recordSkippedEmail(b, 'postponement', String(revision));
     // Persist the incomplete removal before calling Google, including on a lost response.
     if (remove) await sync(b, id, true);
     else await persist(id, b);
-    return result(c, b, await dispatch(b, id, 'postponement', String(b.revision), input.sendEmail !== false));
+    return result(c, b, skipped ?? await dispatch(b, id, 'postponement', String(revision)));
   }));
   app.post(`${root}/:id/outcome`, mutate(async (c, id) => {
     const { booking: b } = await getBooking(id);
@@ -751,7 +780,7 @@ export function registerBookingOperations(app: Hono, api: string) {
     const input = await body(c);
     checkVersion(b, input.expectedVersion);
     let entry: Communication | undefined = b.communications?.find((item: Communication) => item.id === input.messageId);
-    const revision = (b.latestNotificationType === 'postponement' ? b.postponement?.revision : b.revision) ?? 0;
+    const revision = latestNotificationRevision(b);
     if (input.missing === true && b.latestNotificationType &&
       !b.communications?.some((item: Communication) => item.type === b.latestNotificationType &&
         (item.id.endsWith(`/${revision}`) || item.id.includes(`/${revision}/resend-`)))) {
@@ -776,10 +805,15 @@ export function registerBookingOperations(app: Hono, api: string) {
       b.status = 'cancelled'; b.revision = (b.revision ?? 0) + 1;
       b.closeType = before === 'confirmed' || before === AWAITING_RESCHEDULE ? 'cancellation' : 'decline';
       const canNotify = canNotifyClosure({ ...b, status: before });
-      if (canNotify) b.latestNotificationType = b.closeType;
+      const sendEmail = c.req.query('sendEmail') === 'true';
+      if (canNotify) {
+        b.latestNotificationType = b.closeType;
+        b.latestNotificationRevision = b.revision;
+        if (!sendEmail) entry = recordSkippedEmail(b, b.closeType, String(b.revision));
+      }
       archiveProposal(b, 'withdrawn');
       await persist(id, b);
-      if (canNotify) entry = await dispatch(b, id, b.closeType, String(b.revision), c.req.query('sendEmail') === 'true');
+      if (canNotify && sendEmail) entry = await dispatch(b, id, b.closeType, String(b.revision));
     }
     if (b.calendarEventId || b.calendarSync?.status === 'failed') await sync(b, id, true);
     b.deletedAt = timestamp();
@@ -926,7 +960,7 @@ export function registerBookingOperations(app: Hono, api: string) {
       throw new Problem('Check provider activity and mark the unverified attempt reviewed in Applicant Communications before sending another copy.', 409);
     }
     b.scenario = { draft, basis };
-    return result(c, b, await dispatch(b, id, 'scenario', actionId, true, { scenario: draft }));
+    return result(c, b, await dispatch(b, id, 'scenario', actionId, { scenario: draft }));
   }));
   app.post(`${root}/:id/proposal`, mutate(async (c, id) => {
     const { booking: b } = await getBooking(id);
@@ -941,6 +975,7 @@ export function registerBookingOperations(app: Hono, api: string) {
       return result(c, b);
     }
     if (input.action !== 'send' || !uuid.test(input.actionId ?? '')) throw new Problem('Select a valid proposal action.');
+    if (!notificationRequested(input)) throw new Problem('An alternate-airport proposal must be sent to the applicant for acceptance. No appointment changes were saved.', 409);
     if (b.proposal?.actionId === input.actionId) return result(c, b, lastMessage(b, b.proposal.version > 1 ? 'revised-proposal' : 'proposal'));
     if (adminService(b.serviceType)) throw new Problem('Administrative appointments do not use travel proposals.');
     const draft = applyFields(b, { ...input, serviceType: undefined, email: undefined, appointmentMode: undefined });
@@ -975,7 +1010,7 @@ export function registerBookingOperations(app: Hono, api: string) {
       status: 'awaiting', remarks, customDeadline, expiresAt: new Date(deadline).toISOString() };
     logHistory(b, 'Appointment Proposal Created', `Version ${version}; appointment status unchanged.`);
     await persist(id, b);
-    const entry = await dispatch(b, id, version > 1 ? 'revised-proposal' : 'proposal', String(version), true, {
+    const entry = await dispatch(b, id, version > 1 ? 'revised-proposal' : 'proposal', String(version), {
       proposal: b.proposal, reviewUrl: `${origin}/appointment-proposal#${id}.${version}.${token}`,
       previous: previousOffer?.recipient === b.email && previousOffer?.serviceType === b.serviceType ? mailTerms(previousOffer, true) : undefined,
     });
@@ -1008,7 +1043,7 @@ export function registerBookingOperations(app: Hono, api: string) {
       proposal.respondedAt = timestamp();
       logHistory(booking, proposal.status === 'accepted' ? 'Proposal Accepted' : 'Proposal Declined', `Applicant responded to version ${proposal.version}. Booking status unchanged.`);
       await persist(id, booking);
-      await dispatch(booking, id, proposal.status === 'accepted' ? 'proposal-accepted' : 'proposal-declined', String(proposal.version), true, { proposal });
+      await dispatch(booking, id, proposal.status === 'accepted' ? 'proposal-accepted' : 'proposal-declined', String(proposal.version), { proposal });
       return c.json({ proposal: proposalPublic(proposal) });
     });
   }));
@@ -1032,11 +1067,13 @@ export function registerBookingOperations(app: Hono, api: string) {
       if (candidate !== (b.zoomLink ?? '') || instructions !== (b.zoomInstructions ?? '')) {
         b.zoomLink = candidate; b.zoomInstructions = instructions; b.zoomVersion = (b.zoomVersion ?? 0) + 1;
         delete b.zoomSentRevision;
+        logHistory(b, 'Zoom Details Saved', 'Meeting details updated without sending an applicant email.');
         await persist(id, b);
       }
       return result(c, b);
     }
     if (input.action !== 'send' || !b.zoomLink) throw new Problem('Save a Zoom joining link before sending details.');
+    if (!notificationRequested(input)) throw new Problem('Use Save Zoom Details to update the record without sending an email.');
     const entry = await dispatch(b, id, 'zoom', `${b.revision ?? 0}-${b.zoomVersion ?? 0}`);
     if (entry.status === 'accepted' && b.zoomSentRevision !== (b.revision ?? 0)) { b.zoomSentRevision = b.revision ?? 0; await persist(id, b); }
     return result(c, b, entry);
@@ -1044,7 +1081,9 @@ export function registerBookingOperations(app: Hono, api: string) {
 
   app.post(`${root}/:id/resend`, mutate(async (c, id) => {
     const { booking: b, key } = await getBooking(id, true);
-    const { type, actionId, expectedVersion } = await body(c);
+    const input = await body(c);
+    const { type, actionId, expectedVersion } = input;
+    if (!notificationRequested(input)) throw new Problem('No email was sent. Confirm the resend action to send another copy.');
     checkVersion(b, expectedVersion);
     if (!uuid.test(actionId ?? '')) throw new Problem('A resend action ID is required.');
     const eligible: MessageType[] = key !== id || b.status === 'cancelled' ?
@@ -1055,8 +1094,9 @@ export function registerBookingOperations(app: Hono, api: string) {
     const latest = lastMessage(b, type);
     if (latest?.status === 'unverified' && !b.reviewedCommunications?.includes(latest.id)) throw new Problem('Review the unverified send before intentionally resending.', 409);
     const recentlyResent = latest?.id.includes('/resend-') && Date.now() - Date.parse(latest.at) < 30000;
-    const entry = recentlyResent ? latest : await dispatch(b, key, type, `${type === 'postponement' ? b.postponement.revision : b.revision ?? 0}/resend-${actionId}`, true,
-      { ...(b.notificationChange?.type === type && b.notificationChange?.revision === b.revision ? b.notificationChange : {}),
+    const revision = b.latestNotificationType === type ? latestNotificationRevision(b) : b.revision ?? 0;
+    const entry = recentlyResent ? latest : await dispatch(b, key, type, `${revision}/resend-${actionId}`,
+      { ...(b.notificationChange?.type === type && b.notificationChange?.revision === revision ? b.notificationChange : {}),
         notice: type === 'receipt' ? activeNotice(await getOperationsSettings()) ?? undefined : undefined });
     if (type === 'zoom' && entry?.status === 'accepted' && b.zoomSentRevision !== (b.revision ?? 0)) { b.zoomSentRevision = b.revision ?? 0; await persist(key, b); }
     return result(c, b, entry);

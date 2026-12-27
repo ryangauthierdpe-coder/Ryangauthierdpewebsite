@@ -29,7 +29,8 @@ export const PRACTICAL_TEST_PAYMENT = 'Cash is preferred; a certified cashier’
 export const FOLLOW_UP_EMAIL = 'If you have not received a response within two business days, please feel free to contact me.';
 export const requestedWithoutTravelFee = (airport: string) => /\b(?:[KP]?(?:WST|GON)|westerly state airport|groton(?:[– -]+new london)? airport)\b/i.test(airport);
 
-export type ApprovedLocation = { kind: 'WST' | 'GON' | 'other'; airport: string; address: string; instructions: string };
+export type GonMeeting = { address: string; instructions: string };
+export type ApprovedLocation = { kind: 'WST' | 'GON' | 'other'; airport: string; address: string; instructions: string; additionalInstructions?: string };
 export type ProposalTerms = { selectedDate: string; selectedTime: string; approvedLocation: ApprovedLocation; examFee: string; travelFeeCents: number };
 export type ProposalStatus = 'awaiting' | 'accepted' | 'declined' | 'withdrawn' | 'superseded';
 export type ProposalView = ProposalTerms & { version: number; status: ProposalStatus; remarks: string; expiresAt: string; respondedAt?: string };
@@ -41,6 +42,9 @@ export const postponedCalendarRemoval = (b: { status: string; postponement?: Pos
   (!!b.calendarEventId || b.calendarSync?.status === 'failed');
 export type MessageType = 'request-alert' | 'receipt' | 'proposal' | 'revised-proposal' | 'proposal-accepted' | 'proposal-declined' | 'confirmation' | 'pending-update' | 'reschedule' | 'postponement' | 'decline' | 'cancellation' | 'reminder' | 'zoom' | 'scenario';
 export type Communication = { id: string; type: MessageType; recipient: string; at: string; status: 'not-sent' | 'unverified' | 'accepted' | 'failed' | 'fallback' | 'external'; reason?: string; fallbackToRyan?: boolean; providerId?: string; scenario?: ScenarioSnapshot };
+export const EMAIL_SKIPPED = 'Email was not requested.';
+export const latestNotificationRevision = (b: { latestNotificationRevision?: number; latestNotificationType?: MessageType; postponement?: Postponement; revision?: number }) =>
+  b.latestNotificationRevision ?? (b.latestNotificationType === 'postponement' ? b.postponement?.revision : b.revision) ?? 0;
 export const messageLabels: Record<MessageType, string> = {
   'request-alert': 'Internal Request Alert', receipt: 'Request Acknowledgment', proposal: 'Appointment Proposal',
   'revised-proposal': 'Revised Appointment Proposal', 'proposal-accepted': 'Proposal Accepted', 'proposal-declined': 'Proposal Declined',
