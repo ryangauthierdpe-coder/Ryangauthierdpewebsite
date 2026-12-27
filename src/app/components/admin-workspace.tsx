@@ -69,7 +69,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   const [limit, setLimit] = useState(40);
   const [now, setNow] = useState(Date.now);
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
-  const [editor, setEditor] = useState<{ booking: Booking; mode?: 'edit' | 'reschedule' | 'reconfirm' }>();
+  const [editor, setEditor] = useState<{ booking: Booking; mode?: 'edit' | 'reschedule' | 'confirm' }>();
   const [postpone, setPostpone] = useState<{ booking: Booking; reason: string; notes: string; sendEmail: boolean }>();
   const [manual, setManual] = useState<CalendarSeed>();
   const [appointmentView, setAppointmentView] = useState(readCalendarView);
@@ -306,7 +306,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
         {canCloseOut(b, now) && <button className={primaryLink} onClick={() => openOutcome(true)}>Complete Appointment</button>}
         {upcoming && <><button className={primaryLink} disabled={busy} onClick={() => setEditor({ booking: b, mode: 'reschedule' })}>Reschedule Appointment</button>
           <button className={secondaryLink} disabled={busy} onClick={() => { setDialogError(''); setPostpone({ booking: b, reason: '', notes: '', sendEmail: true }); }}>Postpone Appointment</button></>}
-        {awaiting && !removalPending && <button className={primaryLink} disabled={busy} onClick={() => setEditor({ booking: b, mode: 'reconfirm' })}>Reconfirm Appointment</button>}
+        {awaiting && !removalPending && <button className={primaryLink} disabled={busy} onClick={() => setEditor({ booking: b, mode: 'confirm' })}>Confirm Appointment</button>}
         {(b.status === 'confirmed' || awaiting) && <button className={secondaryLink} disabled={busy} onClick={() => cancel(b)}>Cancel Appointment</button>}
         {removalPending ? review('calendar', 'Review Calendar Removal') : acceptedProposal ? review('location', 'Review and Confirm') :
           canCloseOut(b, now) ? null :
@@ -492,7 +492,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
       else focusBooking(b);
       notify('Manual request saved as pending. No email or Calendar event was created.');
     }} />}
-    {editor && <EditBooking {...editor} request={request} onClose={() => setEditor(undefined)} onLatest={replace} onSave={reply => { result(reply, editor.mode === 'reconfirm' ? 'Appointment reconfirmed.' : editor.mode === 'reschedule' ? 'Appointment rescheduled.' : 'Booking saved.'); setEditor(undefined); }} />}
+    {editor && <EditBooking {...editor} request={request} onClose={() => setEditor(undefined)} onLatest={replace} onSave={reply => { result(reply, editor.mode === 'confirm' ? 'Appointment confirmed.' : editor.mode === 'reschedule' ? 'Appointment rescheduled.' : 'Booking saved.'); setEditor(undefined); }} />}
     {postpone && <Modal title="Postpone Appointment" onClose={() => setPostpone(undefined)} busy={busy} footer={
       <button type="submit" form="postpone-appointment" className={primaryLink} disabled={busy || !postpone.reason}>Postpone Appointment</button>}>
       <form id="postpone-appointment" className="space-y-3" onSubmit={e => {

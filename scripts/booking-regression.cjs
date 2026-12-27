@@ -764,7 +764,7 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
     ['Private at WST', renderAppointmentMail('confirmation', sample, earlyMail), '/preparation/private-pilot'],
     ['Instrument at GON', renderAppointmentMail('confirmation', gonSample, shortMail), '/preparation/instrument'],
     ['Commercial at Alternate Airport', renderAppointmentMail('confirmation', alternateSample, earlyMail), '/preparation/commercial'],
-    ['Reconfirmed With an Issued Scenario', renderAppointmentMail('reschedule', issuedSample, { ...shortMail, reconfirmed: true }), '/preparation/private-pilot'],
+    ['Confirmed After Postponement With an Issued Scenario', renderAppointmentMail('confirmation', issuedSample, shortMail), '/preparation/private-pilot'],
     ['Practical Test Without a Required Scenario', renderAppointmentMail('confirmation', { ...sample, scenario: { notRequired: true } }, earlyMail), '/preparation/private-pilot'],
     ['Commercial Retest', renderAppointmentMail('confirmation', retestSample), '/preparation/commercial'],
     ['Legacy Instrument Continuation', renderAppointmentMail('confirmation', continuation), '/preparation/instrument'],
@@ -791,8 +791,11 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.match(rendered('Private at WST').html, /Practical Test Scenario<\/h2><p>You can expect to receive your personalized practical test scenario approximately 10 days before your scheduled practical test\. This scenario will outline any assigned planning requirements and additional preparation instructions specific to your appointment\. If you have not received your scenario by that time, please contact me directly\./);
   assert.match(rendered('Instrument at GON').html, /Practical Test Scenario<\/h2><p>.*as soon as practicable/);
   assert.doesNotMatch(rendered('Instrument at GON').html, /approximately 10 days/);
-  assert.match(rendered('Reconfirmed With an Issued Scenario').html, /Appointment Reconfirmed.*Practical Test Scenario<\/h2><p>Please keep the practical test scenario I’ve already provided/);
-  assert.doesNotMatch(rendered('Reconfirmed With an Issued Scenario').html, /as soon as practicable|approximately 10 days/);
+  const issuedConfirmation = rendered('Confirmed After Postponement With an Issued Scenario');
+  assert.match(issuedConfirmation.html, /Appointment Confirmed.*Practical Test Scenario<\/h2><p>Please keep the practical test scenario I’ve already provided/);
+  assert.doesNotMatch(issuedConfirmation.html, /as soon as practicable|approximately 10 days/);
+  assert.deepEqual(renderAppointmentMail('reschedule', issuedSample, { ...shortMail, reconfirmed: true, previous: mailTerms(alternateSample) }), issuedConfirmation,
+    'Retries using historical confirmation metadata also use the standard template.');
   for (const label of ['Practical Test Without a Required Scenario', 'In-Person Administrative', 'Remote Confirmation']) {
     assert.doesNotMatch(rendered(label).html, /Practical Test Scenario/);
   }
@@ -1113,6 +1116,7 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal(records.get(originalTest.bookingId).proposal, undefined);
   assert.equal(mailAttempts, beforeSuppressed);
   const movedTest = (await ok(actOn(originalTest, 'PUT', '', { selectedDate: '2027-01-13', sendEmail: true }))).booking;
+  assert.match(sent.at(-1).subject, /^Appointment Updated/);
   assert.equal(movedTest.status, 'confirmed');
   assert.equal(movedTest.calendarEventId, priorEvent);
   assert.equal(calendarWrites.at(-1).method, 'PATCH');
@@ -1160,13 +1164,51 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal((await actOn(paused, 'PUT', '', { status: 'confirmed', selectedDate: '2027-01-16', selectedTime: sample.selectedTime })).status, 409);
   calendarEvents = [];
   assert.ok((await ok(atAdmin('GET', '/bookings'))).bookings.some(b => b.bookingId === paused.bookingId && b.status === paused.status));
-  const reconfirmed = await ok(actOn(paused, 'PUT', '', { status: 'confirmed', selectedDate: movedTest.selectedDate, selectedTime: movedTest.selectedTime, sendEmail: false }));
-  assert.equal(reconfirmed.booking.bookingId, paused.bookingId);
-  assert.equal(reconfirmed.booking.status, 'confirmed');
-  assert.ok(linkedEvents.has(reconfirmed.booking.calendarEventId));
-  assert.equal(reconfirmed.notification.reason, 'Email was not requested.');
+  const beforeQuietConfirmation = mailAttempts;
+  const confirmedAgain = await ok(actOn(paused, 'PUT', '', { status: 'confirmed', selectedDate: '2027-01-19', selectedTime: movedTest.selectedTime, sendEmail: false }));
+  assert.equal(confirmedAgain.booking.bookingId, paused.bookingId);
+  assert.equal(confirmedAgain.booking.status, 'confirmed');
+  assert.equal(linkedEvents.get(confirmedAgain.booking.calendarEventId).start.dateTime, bookingRange('2027-01-19', movedTest.selectedTime).start);
+  assert.equal(confirmedAgain.notification.type, 'confirmation');
+  assert.equal(confirmedAgain.notification.reason, 'Email was not requested.');
+  assert.equal(mailAttempts, beforeQuietConfirmation);
   assert.equal(sent.length, emailCount + 1);
-  assert.equal(scenarioTask(reconfirmed.booking).needsReview, true, 'Even restoring the same date requires review of the issued scenario.');
+  assert.equal(scenarioTask(confirmedAgain.booking).due, '2027-01-09');
+  assert.equal(scenarioTask(confirmedAgain.booking).needsReview, true, 'Flag the issued scenario rather than resending it.');
+
+  const pendingWithEmail = makeScenarioBooking({ status: 'pending', selectedDate: '2027-01-25' });
+  const firstConfirmed = (await ok(actOn(pendingWithEmail, 'PUT', '', { status: 'confirmed', sendEmail: true }))).booking;
+  const pausedForEmail = (await ok(actOn(firstConfirmed, 'POST', '/postpone', { reason: 'weather', sendEmail: false }))).booking;
+  assert.ok(!linkedEvents.has(firstConfirmed.calendarEventId));
+  const eventsWhilePaused = linkedEvents.size;
+  const confirmInput = { status: 'confirmed', selectedDate: '2027-01-26', selectedTime: '10:00 AM - 4:00 PM', sendEmail: true, expectedVersion: pausedForEmail.recordVersion };
+  const existingKeys = [...records.keys()].filter(id => id.startsWith('booking_'));
+  const beforeConfirmationAttempts = mailAttempts;
+  const withEmail = await ok(actOn(pausedForEmail, 'PUT', '', confirmInput));
+  const updated = withEmail.booking;
+  assert.equal(withEmail.notification.type, 'confirmation');
+  assert.equal(withEmail.notification.status, 'accepted');
+  assert.equal(mailAttempts, beforeConfirmationAttempts + 1);
+  assert.deepEqual(sent.at(-1), JSON.parse(JSON.stringify(renderAppointmentMail('confirmation', updated, { now: testNow }))));
+  assert.match(sent.at(-1).html, /Appointment Confirmed.*Tuesday, January 26, 2027.*10:00 AM - 4:00 PM Eastern Time.*Practical Test Fee.*approximately 10 days.*please contact me directly.*Add to Google Calendar/);
+  assert.ok(sent.at(-1).html.includes(preparationHref('/preparation/private-pilot')));
+  assert.ok(sent.at(-1).html.includes(updated.location));
+  assert.equal(updated.bookingId, pausedForEmail.bookingId);
+  for (const field of ['postponement', 'approvedLocation', 'examFee', 'travelFeeCents']) assert.deepEqual(updated[field], pausedForEmail[field], field);
+  assert.deepEqual(updated.communications.slice(0, pausedForEmail.communications.length), pausedForEmail.communications);
+  assert.deepEqual(updated.history.slice(0, pausedForEmail.history.length), pausedForEmail.history);
+  assert.equal(updated.calendarSync.status, 'synced');
+  assert.equal(linkedEvents.get(updated.calendarEventId).start.dateTime, bookingRange(confirmInput.selectedDate, confirmInput.selectedTime).start);
+  assert.equal(linkedEvents.size, eventsWhilePaused + 1);
+  assert.equal(scenarioTask(updated).due, '2027-01-16');
+  assert.equal(scenarioTask(updated).visibleFrom, '2027-01-14');
+  const writesAfterConfirmation = calendarWrites.length;
+  assert.equal((await actOn(pausedForEmail, 'PUT', '', confirmInput)).status, 409);
+  assert.deepEqual([...records.keys()].filter(id => id.startsWith('booking_')), existingKeys);
+  assert.equal(mailAttempts, beforeConfirmationAttempts + 1);
+  assert.equal(calendarWrites.length, writesAfterConfirmation);
+  assert.equal((await ok(actOn(updated, 'POST', '/send-reminder'))).notification.status, 'accepted');
+  assert.match(sent.at(-1).html, /Appointment Reminder.*Tuesday, January 26, 2027/);
 
   const remotePending = makeScenarioBooking({ ...remoteSample, email: 'failed@example.test', status: 'pending', selectedDate: '2027-01-14', rtEligibilityVerified: true, zoomSentRevision: 1 });
   const remoteConfirmed = (await ok(actOn(remotePending, 'PUT', '', { status: 'confirmed', sendEmail: false }))).booking;
@@ -1193,10 +1235,10 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   const remoteAgain = await ok(actOn(remoteConfirmed, 'PUT', '', { status: 'confirmed', selectedDate: '2027-01-15', selectedTime: remoteSample.selectedTime, sendEmail: true }));
   assert.equal(remoteAgain.booking.zoomLink, remoteSample.zoomLink);
   assert.notEqual(remoteAgain.booking.zoomSentRevision, remoteAgain.booking.revision);
-  assert.match(sent.at(-1).subject, /^Appointment Reconfirmed/);
+  assert.match(sent.at(-1).subject, /^Appointment Confirmed/);
 
   const beforeQuietPostpone = mailAttempts;
-  const beforeCancel = await ok(actOn(reconfirmed.booking, 'POST', '/postpone', { reason: 'applicant', sendEmail: false }));
+  const beforeCancel = await ok(actOn(confirmedAgain.booking, 'POST', '/postpone', { reason: 'applicant', sendEmail: false }));
   assert.equal(mailAttempts, beforeQuietPostpone);
   const newOffer = await ok(actOn(beforeCancel.booking, 'POST', '/proposal', { action: 'send', actionId: randomUUID(),
     selectedDate: '2027-01-14', selectedTime: sample.selectedTime, approvedLocation: alternateSample.approvedLocation, examFee: '950', travelFeeCents: 15000 }));
@@ -1228,7 +1270,7 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   if (previewPath) {
     const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
     const examples = process.env.DPE_CONFIRMATION_PREVIEW_PATH ? renders.filter(([label]) => [
-      'Private at WST', 'Instrument at GON', 'Commercial at Alternate Airport', 'Reconfirmed With an Issued Scenario',
+      'Private at WST', 'Instrument at GON', 'Commercial at Alternate Airport', 'Confirmed After Postponement With an Issued Scenario',
       'Practical Test Without a Required Scenario', 'In-Person Administrative',
     ].includes(label)) : sent.map((mail, index) => [`${index + 1}. ${mail.subject}`, mail]);
     const captures = examples.map(([label, mail]) => {

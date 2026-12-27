@@ -388,7 +388,7 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   const notifyClosure = cancel && canNotifyClosure(b);
   if (notifyClosure) next.applicantCloseExplanation = trim(input.applicantCloseExplanation, 1200);
   else if (status !== 'cancelled') delete next.applicantCloseExplanation;
-  const type: MessageType | undefined = confirm ? (awaiting ? 'reschedule' : 'confirmation') : cancel ? (notifyClosure ? next.closeType : undefined) :
+  const type: MessageType | undefined = confirm ? 'confirmation' : cancel ? (notifyClosure ? next.closeType : undefined) :
     changed && status === 'confirmed' && isFuture(next) ? 'reschedule' : changed && status === 'pending' && !statusChanged ? 'pending-update' : undefined;
   // Record a Not Sent state before external calls so a timeout does not hide pending work.
   const version = String(next.revision ?? 0);
@@ -398,14 +398,14 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   }
   const skipped = type && !sendEmail ? recordSkippedEmail(next, type, version) : undefined;
   if (type === 'reschedule' || type === 'pending-update') {
-    next.notificationChange = { type, revision: next.revision, reconfirmed: awaiting && confirm,
-      ...(b.email === next.email && { previous: mailTerms(awaiting ? { ...b, selectedDate: b.postponement.selectedDate, selectedTime: b.postponement.selectedTime } : b) }) };
-  }
+    next.notificationChange = { type, revision: next.revision,
+      ...(b.email === next.email && { previous: mailTerms(b) }) };
+  } else if (confirm) delete next.notificationChange;
   if (status === 'confirmed' && (confirm || slotChanged)) {
     await lease(availabilityLease, async () => {
       const problem = await confirmationProblem(next, b.calendarEventId);
       if (problem) throw new Problem(problem.error, problem.status);
-      if (awaiting) logHistory(next, 'Appointment Reconfirmed', `${next.selectedDate} · ${next.selectedTime} Eastern Time.`);
+      if (awaiting) logHistory(next, 'Appointment Confirmed', `New date after postponement: ${next.selectedDate} · ${next.selectedTime} Eastern Time.`);
       await persist(id, next);
     });
   } else await persist(id, next);

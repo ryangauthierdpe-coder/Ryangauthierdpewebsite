@@ -103,11 +103,12 @@ function values(b: Booking) {
     appointmentMode: b.appointmentMode ?? '', rtEligibilityVerified: Boolean(b.rtEligibilityVerified) };
 }
 type Draft = ReturnType<typeof values>;
-export function EditBooking({ booking, mode = 'edit', request, onClose, onSave, onLatest }: { booking: Booking; mode?: 'edit' | 'reschedule' | 'reconfirm'; request: Api; onClose: () => void; onSave: (reply: any) => void; onLatest: (b: Booking) => void }) {
+export function EditBooking({ booking, mode = 'edit', request, onClose, onSave, onLatest }: { booking: Booking; mode?: 'edit' | 'reschedule' | 'confirm'; request: Api; onClose: () => void; onSave: (reply: any) => void; onLatest: (b: Booking) => void }) {
   const [base, setBase] = useState(booking);
   const [draft, setDraft] = useState<Draft>(() => values(booking));
   const [latest, setLatest] = useState<Booking>();
   const [stage, setStage] = useState(false);
+  const [notifyApplicant, setNotifyApplicant] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -137,14 +138,17 @@ export function EditBooking({ booking, mode = 'edit', request, onClose, onSave, 
   };
   const administrative = isAdministrative(booking.serviceType);
   const canNotify = scheduling || changed.some(k => ['selectedDate', 'selectedTime', 'examFee', 'appointmentMode'].includes(k));
-  const title = mode === 'reconfirm' ? 'Reconfirm Appointment' : mode === 'reschedule' ? 'Reschedule Appointment' : `Edit ${booking.name}`;
+  const title = mode === 'confirm' ? 'Confirm Appointment' : mode === 'reschedule' ? 'Reschedule Appointment' : `Edit ${booking.name}`;
   return <Modal title={stage && !scheduling ? 'Save Appointment Changes' : title} busy={busy}
     onClose={() => { if (stage) setStage(false); else if (!changed.length || window.confirm('Discard these unsaved changes?')) onClose(); }}
-    footer={stage ? <>
+    footer={stage && mode === 'confirm' ? <button className={primaryLink} disabled={busy} onClick={() => void save(notifyApplicant)}>Confirm Appointment</button> : stage ? <>
       <button className={secondaryLink} disabled={busy} onClick={() => void save(false)}>{scheduling ? 'Confirm Without Email' : 'Save Without Sending'}</button>
       {canNotify && <button className={primaryLink} disabled={busy} onClick={() => void save(true)}>{scheduling ? 'Confirm and Send Email' : 'Save and Send Notification'}</button>}
     </> : <button className={primaryLink} disabled={busy || !canReview || !!latest} form="admin-edit" type="submit">{scheduling ? 'Review New Date and Time' : 'Review Changes'}</button>}>
-    {stage ? <p>Save the changes to {changed.map(nameOf).join(', ')}. {scheduling ? 'The new time must pass availability and conflict checks before it can be confirmed.' : 'Calendar synchronization still applies. Notification is available only when the booking change calls for one.'}</p> : <>
+    {stage ? <>
+      <p>Save the changes to {changed.map(nameOf).join(', ')}. {scheduling ? 'The new time must pass availability and conflict checks before it can be confirmed.' : 'Calendar synchronization still applies. Notification is available only when the booking change calls for one.'}</p>
+      {mode === 'confirm' && <label className={`${labelClass} flex min-h-11 items-center gap-2`}><input type="checkbox" checked={notifyApplicant} disabled={busy} onChange={e => setNotifyApplicant(e.target.checked)} /> Notify Applicant</label>}
+    </> : <>
       {error && <p className="text-red-900" role="alert">{error}</p>}
       {latest && <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-amber-950">
         <p role="status"><strong>Newer Booking Found.</strong> Your draft is still here. Review the differences before applying your changes to the latest record.</p>
@@ -158,7 +162,7 @@ export function EditBooking({ booking, mode = 'edit', request, onClose, onSave, 
       <form id="admin-edit" className="space-y-3" onSubmit={e => {
         e.preventDefault();
         if (!canReview) return;
-        if ((changed.includes('selectedTime') || (changed.includes('selectedDate') && rangeOf(base))) && !bookingRange(draft.selectedDate, draft.selectedTime)) {
+        if ((mode === 'confirm' || changed.includes('selectedTime') || (changed.includes('selectedDate') && rangeOf(base))) && !bookingRange(draft.selectedDate, draft.selectedTime)) {
           setError('Enter a valid Eastern Time range.'); return;
         }
         setStage(true);
@@ -167,7 +171,7 @@ export function EditBooking({ booking, mode = 'edit', request, onClose, onSave, 
         {!scheduling && <div className="grid gap-3 sm:grid-cols-2">{contacts.filter(([k]) => k !== 'aircraftMakeModel' || !administrative || booking.aircraftMakeModel).map(([k, label, type]) =>
           <Field key={k} label={label}><input className={fieldClass} type={type} maxLength={180} required={k === 'name' || k === 'email'} value={draft[k]} onChange={e => set(k, e.target.value)} /></Field>)}</div>}
         <Field label="Appointment Date (Eastern)"><input className={fieldClass} type="date" required value={draft.selectedDate} onChange={e => set('selectedDate', e.target.value)} /></Field>
-        <TimeFields day={draft.selectedDate} time={draft.selectedTime} onChange={v => set('selectedTime', v)} />
+        <TimeFields day={draft.selectedDate} time={draft.selectedTime} onChange={v => set('selectedTime', v)} required={mode === 'confirm'} />
         {getService(base.serviceType)?.remote && <>
           <Select label="Appointment Format" value={draft.appointmentMode} placeholder="Not Recorded" onChange={v => v && set('appointmentMode', v)} options={[['in-person', 'In Person'], ['remote', ZOOM_LOCATION]]} />
           {draft.appointmentMode === 'remote' && <label className={`${labelClass} flex min-h-11 items-center gap-2`}><input type="checkbox" checked={draft.rtEligibilityVerified} onChange={e => set('rtEligibilityVerified', e.target.checked)} /> I verified IACRA and Remote Technology eligibility.</label>}

@@ -80,6 +80,9 @@ function confirmationPreparation(b: any, preparation: string, now: number) {
 }
 
 export function renderAppointmentMail(type: MessageType, b: any, options: BookingMailOptions = {}): Envelope {
+  // Older records keep their communication type and retry identity, but a
+  // retry of their postponed-appointment confirmation uses the current copy.
+  if (type === 'reschedule' && options.reconfirmed === true) type = 'confirmation';
   const internal = ['request-alert', 'proposal-accepted', 'proposal-declined'].includes(type);
   const admin = usesAdministrativeLocation(b.serviceType);
   const feeLabel = admin ? 'Administrative Service Fee' : 'Practical Test Fee';
@@ -156,8 +159,8 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
       break;
     case 'confirmation':
     case 'reschedule':
-      heading = options.reconfirmed ? 'Appointment Reconfirmed' : type === 'confirmation' ? 'Appointment Confirmed' : 'Appointment Updated';
-      body = `${greeting}<p>${options.reconfirmed ? 'I’ve confirmed the new date and time for your postponed appointment. The updated details are below.' : type === 'confirmation' ? 'I’ve confirmed your appointment. I look forward to meeting with you.' : 'I’ve updated your confirmed appointment. Please replace or update your previous personal calendar entry.'}</p>${type === 'reschedule' ? changes(options.previous, terms, feeLabel) : ''}${details}${fees}${showPayment ? `<p>${PRACTICAL_TEST_PAYMENT}</p>` : ''}${b.appointmentMode === 'remote' ? `<p>${type === 'confirmation' ? 'We’ll meet remotely via Zoom. I’ll send the meeting link and any joining instructions separately before your appointment.' : 'I’ll verify the Zoom joining details and send any changes separately before your appointment.'} The calendar link does not include Zoom joining credentials.</p>` : ''}${confirmationPreparation({ ...b, retestCertificationType: originalRating }, preparation, options.now ?? Date.now())}${calendarLink}${policies}`;
+      heading = type === 'confirmation' ? 'Appointment Confirmed' : 'Appointment Updated';
+      body = `${greeting}<p>${type === 'confirmation' ? 'I’ve confirmed your appointment. I look forward to meeting with you.' : 'I’ve updated your confirmed appointment. Please replace or update your previous personal calendar entry.'}</p>${type === 'reschedule' ? changes(options.previous, terms, feeLabel) : ''}${details}${fees}${showPayment ? `<p>${PRACTICAL_TEST_PAYMENT}</p>` : ''}${b.appointmentMode === 'remote' ? `<p>${type === 'confirmation' ? 'We’ll meet remotely via Zoom. I’ll send the meeting link and any joining instructions separately before your appointment.' : 'I’ll verify the Zoom joining details and send any changes separately before your appointment.'} The calendar link does not include Zoom joining credentials.</p>` : ''}${confirmationPreparation({ ...b, retestCertificationType: originalRating }, preparation, options.now ?? Date.now())}${calendarLink}${policies}`;
       break;
     case 'pending-update':
       heading = 'Pending Appointment Request Updated';
