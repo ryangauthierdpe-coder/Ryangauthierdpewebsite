@@ -5,6 +5,7 @@ import { civilLabel } from '../admin-calendar-data';
 import { Disclosure, Field, Modal, Select, fieldClass, panelClass } from './admin-controls';
 import type { Api } from './admin-booking-forms';
 import { primaryLink, secondaryLink } from './site-ui';
+import { TimeInput } from './time-input';
 
 const route = '/availability-settings';
 const dateLabel = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' } as const;
@@ -193,18 +194,21 @@ function AvailabilityEditor({ editor, policy, onChange, request, onClose, onSave
             <legend className="px-1 font-bold">{WEEKDAYS[index]}</legend>
             <div className="flex flex-wrap items-end justify-between gap-2"><Select label={`${WEEKDAYS[index]} Availability`} value={day.enabled ? day.audience ?? 'public' : 'unavailable'} options={[...audienceOptions, ['unavailable', AUDIENCE_LABELS.unavailable]]} placeholder={null} onChange={value => updateDay(index, { ...day, enabled: value !== 'unavailable', audience: value === 'examiner' ? 'examiner' : undefined })} />
               {model ? <button type="button" className={secondaryLink} onClick={() => updateDay(index, null)}>Reset {WEEKDAYS[index]}</button> : <span>Original Schedule</span>}</div>
-            {day.enabled && <div className="grid grid-cols-2 gap-2"><Field label="Opens (ET)"><input required type="time" className={fieldClass} value={day.start} onChange={e => updateDay(index, { ...day, start: e.target.value })} /></Field>
-              <Field label="Closes (ET)"><input required type="time" className={fieldClass} value={day.end} onChange={e => updateDay(index, { ...day, end: e.target.value })} /></Field></div>}
+            {day.enabled && <div className="grid gap-2 sm:grid-cols-2"><TimeInput label="Opens" required value={day.start} onChange={start => updateDay(index, { ...day, start })} />
+              <TimeInput label="Closes" required value={day.end} onChange={end => updateDay(index, { ...day, end })} /></div>}
           </fieldset>;
         })}
       </> : rule && <>
         <Select label="Rule Type" value={rule.kind} options={kindOptions} placeholder={null} onChange={kind => change({ kind: kind as RuleKind, ...(isTimed(kind as RuleKind) && !rule.start ? DEFAULT_HOURS : {}) })} />
         {['open', 'hours'].includes(rule.kind) && <Select label="Availability Type" value={rule.audience ?? 'public'} options={audienceOptions} placeholder={null} onChange={value => change({ audience: value === 'examiner' ? 'examiner' : 'public' })} />}
+        {rule.kind === 'open' && <button type="button" className={secondaryLink} onClick={() => change({
+          kind: 'hours', to: rule.from, ...(policy && dayPolicy(policy, rule.from).hours || DEFAULT_HOURS),
+        })}>Set Custom Hours for This Date</button>}
         <div className="grid gap-2 sm:grid-cols-2">
           <Field label={isRange(rule.kind) ? 'First Date (ET)' : 'Date (ET)'}><input required type="date" className={fieldClass} value={rule.from} onChange={e => change({ from: e.target.value, to: rule.to < e.target.value ? e.target.value : rule.to })} /></Field>
           {isRange(rule.kind) && <Field label="Last Date (Inclusive)"><input required type="date" min={rule.from} className={fieldClass} value={rule.to} onChange={e => change({ to: e.target.value })} /></Field>}
-          {isTimed(rule.kind) && <><Field label="Start (ET)"><input required type="time" className={fieldClass} value={rule.start} onChange={e => change({ start: e.target.value })} /></Field>
-            <Field label="End (ET)"><input required type="time" className={fieldClass} value={rule.end} onChange={e => change({ end: e.target.value })} /></Field></>}
+          {isTimed(rule.kind) && <><TimeInput label="Start Time" required value={rule.start} onChange={start => change({ start })} />
+            <TimeInput label="End Time" required value={rule.end} onChange={end => change({ end })} /></>}
         </div>
         <Field label="Private Description (Optional)"><textarea maxLength={300} rows={2} className={fieldClass} value={rule.description} onChange={e => change({ description: e.target.value })} /></Field>
         <p>{rule.kind === 'open' || rule.kind === 'hours' ? 'This overrides the weekly schedule only. Blocks, confirmed appointments and Google Calendar conflicts still apply.' : 'This hides overlapping availability without changing bookings, sending mail, or creating Calendar events.'}</p>

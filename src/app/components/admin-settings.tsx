@@ -3,6 +3,7 @@ import { easternDateTimeInput, GON_NAME, parseEasternDeadline, type GonMeeting }
 import { Field, fieldClass, Modal, panelClass } from './admin-controls';
 import { primaryLink, secondaryLink } from './site-ui';
 import { at, dayLabel, type Booking } from '../admin-data';
+import { DateAndTimeInput } from './time-input';
 
 type Settings = { bookingWindowDays: number; noticeEnabled: boolean; noticeText: string; startsAt: string; endsAt: string; version: string; gonMeeting?: GonMeeting };
 type Request = (path: string, method?: string, body?: object) => Promise<any>;
@@ -85,10 +86,8 @@ export function AdminSettings({ request, bookings, bookingsReady }: { request: R
           <h3 className="text-lg font-semibold">Response Notice</h3>
           <label className="flex min-h-11 items-center gap-3 font-semibold"><input type="checkbox" className="size-5 accent-emerald-800" checked={draft.noticeEnabled} onChange={e => setDraft({ ...draft, noticeEnabled: e.target.checked })} /> Enable Temporary Notice</label>
           <Field label="Notice Text"><textarea className={fieldClass} rows={4} maxLength={1200} required={draft.noticeEnabled} value={draft.noticeText} onChange={e => setDraft({ ...draft, noticeText: e.target.value })} /></Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Starts (Eastern, Optional)"><input className={fieldClass} type="datetime-local" value={draft.startsAt} onChange={e => setDraft({ ...draft, startsAt: e.target.value })} /></Field>
-            <Field label="Expires (Eastern, Optional)"><input className={fieldClass} type="datetime-local" value={draft.endsAt} onChange={e => setDraft({ ...draft, endsAt: e.target.value })} /></Field>
-          </div>
+          <DateAndTimeInput label="Notice Start" value={draft.startsAt} onChange={value => setDraft(current => current && { ...current, startsAt: value })} help="Optional. Leave blank to start immediately." />
+          <DateAndTimeInput label="Notice Expiration" value={draft.endsAt} onChange={value => setDraft(current => current && { ...current, endsAt: value })} help="Optional. Leave blank to keep the notice active until you turn it off." />
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
             <p className="font-semibold">Applicant Preview {preview && (activeNow ? '· Active Now if Saved' : '· Not Active Now')}</p>
             <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{preview || 'No temporary notice. Applicants see the standard scheduling and response messaging.'}</p>

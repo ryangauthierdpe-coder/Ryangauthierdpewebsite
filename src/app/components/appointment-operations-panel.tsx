@@ -4,6 +4,7 @@ import { bookingRange, getService } from '../supabase/functions/server/schedulin
 import { primaryLink, secondaryLink } from './site-ui';
 import { calendarIssue, slotStillRelevant } from '../../../supabase/functions/server/calendar-review';
 import { needsConfirmedLocationReview, needsZoomReview, recordedLocationOnly, savedMeetingLocation } from '../admin-data';
+import { AppointmentTimeRange, DateAndTimeInput } from './time-input';
 
 export interface AppointmentOperationsData {
   bookingId: string; email: string; status: string; serviceType: string; selectedDate: string; selectedTime: string;
@@ -232,11 +233,10 @@ export function AppointmentOperationsPanel({ booking: b, call, request, reveal, 
             <label className="block space-y-1 font-semibold sm:col-span-2">Meeting Instructions<textarea className={inputStyle} required={!address.trim()} rows={2} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
             <p className="sm:col-span-2">Sending a proposal emails the applicant for acceptance. The current appointment does not change unless you apply the accepted terms.</p>
             <label className="block space-y-1 font-semibold">Proposed Date<input type="date" className={inputStyle} required value={day} onChange={event => setDay(event.target.value)} /></label>
-            <label className="block space-y-1 font-semibold">Proposed Time (Eastern)<input className={inputStyle} required placeholder="9:00 AM - 11:00 AM" value={time} onChange={event => setTime(event.target.value)} /></label>
-            <label className="block space-y-1 font-semibold sm:col-span-2">Proposal Expiration (Eastern, optional)
-              <input type="datetime-local" className={inputStyle} max={Number.isFinite(proposedStart) ? easternDateTimeInput(proposedStart) : undefined} value={expirationEastern} onChange={event => setExpirationEastern(event.target.value)} />
-              <span className="block text-sm font-normal">Leave blank for 72 hours from sending, or the proposed start if sooner.{Number.isFinite(defaultDeadline) && ` If sent now: ${easternTimestamp(new Date(defaultDeadline).toISOString())}.`}</span>
-            </label>
+            <div className="sm:col-span-2"><AppointmentTimeRange prefix="Proposed " day={day} time={time} onChange={setTime} hours={getService(b.serviceType)?.hours} required /></div>
+            <div className="sm:col-span-2"><DateAndTimeInput label="Proposal Expiration" value={expirationEastern} onChange={setExpirationEastern}
+              maxDate={Number.isFinite(proposedStart) ? easternDateTimeInput(proposedStart).slice(0, 10) : undefined}
+              help={`Optional. Leave both fields blank for 72 hours from sending, or the proposed start if sooner.${Number.isFinite(defaultDeadline) ? ` If sent now: ${easternTimestamp(new Date(defaultDeadline).toISOString())}.` : ''}`} /></div>
             <label className="block space-y-1 font-semibold">Practical Test Fee ($)<input className={inputStyle} inputMode="decimal" required value={fee} onChange={event => setFee(event.target.value)} /></label>
             <label className="block space-y-1 font-semibold">Travel Fee ($)<input className={inputStyle} inputMode="decimal" required value={travel} onChange={event => setTravel(event.target.value)} /></label>
             <p className="sm:col-span-2">Total Appointment Fee: <strong>{base !== undefined && travelCents ? money(base + travelCents) : 'Enter both fees'}</strong></p>

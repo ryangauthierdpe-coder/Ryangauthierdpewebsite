@@ -9,6 +9,7 @@ import { primaryLink, secondaryLink } from './site-ui';
 import { AvailabilityManager, type useAvailabilityManager } from './availability-manager';
 import { AvailabilityGrid, availabilityLegend, availabilityVisibility, type LegendKey } from './availability-states';
 import { dayPolicy, RULE_LABELS } from '../../../supabase/functions/server/availability-policy';
+import { TimeInput } from './time-input';
 
 const filterOptions: [keyof CalendarFilters, string][] = [
   ['confirmed', 'Confirmed'], ['pending', 'Pending Requests'], ['practical', 'Practical Tests'], ['admin', 'Administrative Services'],
@@ -36,6 +37,7 @@ export function AdminCalendar({ mode, date, onDate, onDay, bookings, request, on
 }) {
   const [filters, setFilters] = useState(defaultCalendarFilters);
   const [proposed, setProposed] = useState('');
+  const [invalidQuickTime, setInvalidQuickTime] = useState(false);
   const [availabilityFilters, setAvailabilityFilters] = useState(availabilityVisibility);
   const [busyResult, setBusyResult] = useState<{ start: string; end: string; records: Booking[]; blocks?: BusyBlock[] }>();
   const requestRef = useRef(request);
@@ -118,9 +120,9 @@ export function AdminCalendar({ mode, date, onDate, onDay, bookings, request, on
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Go to Date (Eastern)"><input type="date" className={fieldClass} value={date} onChange={e => { if (isDate(e.target.value)) onDate(e.target.value); }} /></Field>
-        {mode === 'Day' && <Field label="Start Time for Quick Actions (Optional)"><input type="time" className={fieldClass} value={proposed} onChange={e => setProposed(e.target.value)} /></Field>}
-        <button type="button" className={primaryLink} onClick={() => onCreate({ date, ...(mode === 'Day' && { time: startDraftTime(proposed) }) })}><Plus aria-hidden="true" className="size-4" /> Request for This Date</button>
-        <button type="button" className={secondaryLink} disabled={manager.load !== 'ready'} onClick={() => manager.newRule(mode === 'Day' && proposed ? 'partial' : 'block', date, mode === 'Day' ? proposed : undefined)}>Block Time</button>
+        {mode === 'Day' && <TimeInput label="Quick Start Time (Optional)" value={proposed} onChange={setProposed} onInvalidChange={setInvalidQuickTime} />}
+        <button type="button" className={primaryLink} disabled={mode === 'Day' && invalidQuickTime} onClick={() => onCreate({ date, ...(mode === 'Day' && { time: startDraftTime(proposed) }) })}><Plus aria-hidden="true" className="size-4" /> Request for This Date</button>
+        <button type="button" className={secondaryLink} disabled={manager.load !== 'ready' || mode === 'Day' && invalidQuickTime} onClick={() => manager.newRule(mode === 'Day' && proposed ? 'partial' : 'block', date, mode === 'Day' ? proposed : undefined)}>Block Time</button>
         <button type="button" className={secondaryLink} disabled={manager.load !== 'ready'} onClick={() => manager.newRule('hours', date, undefined, 'examiner')}>Set Examiner-Only Hours</button>
         <button type="button" className={secondaryLink} disabled={manager.load !== 'ready'} onClick={() => manager.newRule('open', date, undefined, 'public')}>Open to Public Booking</button>
         <button type="button" className={secondaryLink} disabled={manager.load !== 'ready'} onClick={() => manager.newRule('hours', date)}>Adjust Operating Hours</button>

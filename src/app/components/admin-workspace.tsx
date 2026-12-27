@@ -291,7 +291,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
           {upcoming && <><button className={secondaryLink} disabled={busy || loading} onClick={() => setEditor({ booking: b, mode: 'reschedule' })}>Reschedule Appointment</button>
             <button className={secondaryLink} disabled={busy || loading} onClick={() => { setDialogError(''); setPostpone({ booking: b, reason: '', notes: '', sendEmail: true }); }}>Postpone Appointment</button></>}
           {(pending || b.status === 'confirmed' || awaiting) && <button className={secondaryLink} disabled={busy || loading} onClick={() => cancel(b)}>{pending ? 'Decline Request' : 'Cancel Appointment'}</button>}
-          {b.status === 'confirmed' && acceptedConfirmationProposal(b) && <button className={secondaryLink} disabled={busy || loading} onClick={() => setConfirmation(b)}>Apply Accepted Reschedule</button>}
+          {b.status === 'confirmed' && acceptedConfirmationProposal(b) && <button className={secondaryLink} disabled={busy || loading} onClick={() => setConfirmation(b)}>{b.proposal?.correctedService ? 'Apply Accepted Service Correction' : 'Apply Accepted Reschedule'}</button>}
           {scenario && review('scenario', scenario.needsReview ? 'Review Scenario' : scenario.issued ? 'View or Edit Scenario' : 'Prepare Scenario')}
           {upcoming && reminder}
         </div>
@@ -320,6 +320,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
         {requestedLocation(b) && <Item label="Requested Location">{requestedLocation(b)}</Item>}
         <Item label="Recorded Outcome">{outcomeLabel(b)}</Item>
       </dl></Disclosure>
+      {!scenario && b.history?.some(entry => entry.action === 'Scenario Needs Review') && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Review the prior scenario before reuse. It was retained when the service was corrected and was not resent.</p>}
       {follow && <Disclosure title="Original Test Linkage"><dl className="grid gap-3 text-sm sm:grid-cols-2">
         <Item label="Original Test">{[b.originalTestDate ? dayLabel(b.originalTestDate) : '', b.retestCertificationType ? serviceName(b.retestCertificationType) : ''].filter(Boolean).join(' · ')}</Item>
         <Item label="Original Record">{b.originalOutsideSystem ? 'Not in Website' : b.originalBookingId ? (bookings.find(x => x.bookingId === b.originalBookingId)?.name || 'Linked Record Not Available') : 'Not Linked'}</Item>
@@ -488,11 +489,16 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
       focusBooking(b);
       notify('Manual request saved as pending. No email or Calendar event was created.');
     }} />}
-    {editor && <EditBooking {...editor} request={request} onClose={() => setEditor(undefined)} onLatest={replace} onSave={reply => { result(reply, editor.mode === 'reschedule' ? 'Appointment rescheduled.' : 'Booking saved.'); setEditor(undefined); }} />}
+    {editor && <EditBooking {...editor} request={request} onClose={() => setEditor(undefined)} onLatest={replace} onSave={reply => {
+      result(reply, reply.booking?.proposal?.correctedService && reply.booking.proposal.version !== editor.booking.proposal?.version
+        ? 'Correction proposal recorded. The appointment is unchanged until the accepted terms are applied.'
+        : editor.mode === 'reschedule' ? 'Appointment rescheduled.' : 'Booking saved.');
+      setEditor(undefined);
+    }} />}
     {confirmation && <ConfirmBooking booking={confirmation} now={now} request={request} save={body => withBooking(confirmation)('', body, 'PUT')}
       onClose={() => setConfirmation(undefined)} onLatest={replace}
       onSave={(reply, notifyApplicant) => {
-        const message = confirmation.status === 'confirmed' ? 'Accepted reschedule applied.' : 'Appointment confirmed.';
+        const message = confirmation.status === 'confirmed' ? confirmation.proposal?.correctedService ? 'Accepted service correction applied.' : 'Accepted reschedule applied.' : 'Appointment confirmed.';
         result(reply, notifyApplicant ? message : `${message} No applicant email was requested.`);
         setConfirmation(undefined);
       }}

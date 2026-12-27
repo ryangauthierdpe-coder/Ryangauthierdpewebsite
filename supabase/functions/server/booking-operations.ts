@@ -85,7 +85,8 @@ async function lease<T>(id: string, run: () => Promise<T>) {
   finally { await client.rpc('dpe_booking_lease', { ...args, p_release: true }).then(() => {}, () => {}); }
 }
 
-type StoredProposal = ProposalView & { tokenHash: string; serviceType: string; recipient: string; applied?: boolean; customDeadline?: boolean };
+type StoredProposal = ProposalView & { tokenHash: string; serviceType: string; recipient: string; applied?: boolean; customDeadline?: boolean;
+  correction?: { from: string; originalTestDate?: string; retestCertificationType?: string; portionsRemaining?: string } };
 async function getBooking(id: string, allowTrash = false) {
   const active = await kv.get(id);
   const deleted = !active && allowTrash ? await kv.get(`deleted_${id}`) : null;
@@ -108,8 +109,8 @@ async function persist(key: string, b: any) {
 }
 function safeBooking(b: any) {
   const summarize = (proposal: StoredProposal) => {
-    const { tokenHash: _secret, recipient: _recipient, serviceType: _service, ...view } = proposal;
-    return view;
+    const { tokenHash: _secret, recipient: _recipient, serviceType, correction, ...view } = proposal;
+    return { ...view, ...(correction && { correctedService: serviceLabel(serviceType) }) };
   };
   const { proposal, proposalHistory, ...rest } = b;
   return { ...rest, recordVersion: versionOf(b), ...(proposal && { proposal: summarize(proposal) }), ...(proposalHistory && { proposalHistory: proposalHistory.map(summarize) }) };
@@ -247,9 +248,20 @@ function applyFields(b: any, input: Record<string, any>, gonMeeting?: GonMeeting
     next.email = email;
   }
   if (input.serviceType !== undefined && input.serviceType !== b.serviceType) {
-    if (!getService(input.serviceType) || b.status === 'confirmed' || b.status === AWAITING_RESCHEDULE) throw new Problem('Select a valid service. An existing appointment’s service cannot be changed directly.');
-    next.serviceType = input.serviceType;
-    if (input.examFee === undefined) throw new Problem('Set the booking-specific fee when changing services.');
+    const service = getService(input.serviceType);
+    if (!service || !['pending', 'confirmed', AWAITING_RESCHEDULE].includes(b.status) || (b.status === 'confirmed' && !isFuture(b))) {
+      throw new Problem('Select a valid service for a pending, upcoming confirmed, or postponed appointment.');
+    }
+    next.serviceType = service.id;
+    if (serviceFeeCents(input.examFee) === undefined) throw new Problem('Enter the booking-specific service fee, including $0 when applicable.');
+    if (service.hours === undefined && (!isDate(next.originalTestDate) || next.originalTestDate > easternDate() ||
+      !getService(next.retestCertificationType)?.hours || adminService(next.retestCertificationType) || !next.portionsRemaining)) {
+      throw new Problem('Enter the original practical test date, certificate or rating, and portions remaining.');
+    }
+    if (!service.remote || next.appointmentMode === 'remote') next.rtEligibilityVerified = false;
+    if (adminService(b.serviceType) && !adminService(service.id)) {
+      delete next.location; delete next.approvedLocation; delete next.verifiedLegacyLocation;
+    }
   }
   if (input.selectedDate !== undefined) {
     if (!isDate(input.selectedDate)) throw new Problem('Enter a valid appointment date.');
@@ -269,6 +281,7 @@ function applyFields(b: any, input: Record<string, any>, gonMeeting?: GonMeeting
   if (formatChanged && next.appointmentMode === 'remote' && (!getService(next.serviceType)?.remote ||
     (!next.remoteIacraAcknowledged && !next.rtEligibilityVerified && input.rtEligibilityVerified !== true))) throw new Problem('Remote Technology is not available or eligibility has not been verified.');
   if (input.rtEligibilityVerified === true) next.rtEligibilityVerified = true;
+  if (!getService(next.serviceType)?.remote && next.serviceType !== b.serviceType) next.rtEligibilityVerified = false;
   else if (input.rtEligibilityVerified === false && b.status === AWAITING_RESCHEDULE) next.rtEligibilityVerified = false;
   if (input.location && input.location !== b.location && input.approvedLocation === undefined) {
     // Legacy text is read-only; require explicit fields when approving a new location.
@@ -276,7 +289,7 @@ function applyFields(b: any, input: Record<string, any>, gonMeeting?: GonMeeting
   }
   if (adminService(next.serviceType)) {
     if (input.approvedLocation !== undefined) throw new Problem('Administrative appointment locations are assigned by format.');
-    if (formatChanged) {
+    if (next.appointmentMode !== b.appointmentMode || !adminService(b.serviceType)) {
       next.location = next.appointmentMode === 'remote' ? ZOOM_LOCATION : ADMIN_OFFICE;
       delete next.verifiedLegacyLocation;
       delete next.approvedLocation;
@@ -334,7 +347,12 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   if (input.applyProposal === true) {
     const p: StoredProposal | undefined = b.proposal;
     if (!p || p.status !== 'accepted' || p.applied || input.proposalVersion !== p.version) throw new Problem('This proposal has not been accepted or is no longer current.', 409);
-    input = { ...input, selectedDate: p.selectedDate, selectedTime: p.selectedTime, approvedLocation: p.approvedLocation,
+    if (p.correction && (p.correction.from !== b.serviceType || b.email !== p.recipient)) throw new Problem('The service correction proposal is no longer current.', 409);
+    input = { ...input, ...(p.correction && {
+      serviceType: p.serviceType, originalTestDate: p.correction.originalTestDate,
+      retestCertificationType: p.correction.retestCertificationType, portionsRemaining: p.correction.portionsRemaining,
+      approveServiceCorrection: true,
+    }), selectedDate: p.selectedDate, selectedTime: p.selectedTime, approvedLocation: p.approvedLocation,
       examFee: p.examFee, travelFeeCents: p.travelFeeCents };
   }
   const settings = input.approvedLocation?.kind === 'GON' ? await getOperationsSettings() : undefined;
@@ -342,6 +360,24 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
     throw new Problem('The GON meeting settings changed. Reload them before saving.', 409);
   }
   const next = applyFields(b, input, settings?.gonMeeting);
+  const serviceChanged = next.serviceType !== b.serviceType;
+  if (serviceChanged) {
+    if (input.approveServiceCorrection !== true || status !== b.status && !input.applyProposal) throw new Problem('Review and approve the service correction before saving.', 409);
+    if ((requiresProposal(b) && b.status === 'confirmed' || b.proposal?.status === 'accepted' && !b.proposal.applied) && !input.applyProposal) {
+      throw new Problem('An accepted proposal for the corrected service is required before changing these agreed alternate-airport terms.', 409);
+    }
+    if (b.status === 'confirmed' && !locationReady(next)) throw new Problem('Verify an eligible meeting location for the corrected service.');
+    if (next.appointmentMode === 'remote' && (!next.rtEligibilityVerified || !next.iacraFtn)) throw new Problem('Verify IACRA and Remote Technology eligibility for the corrected service.');
+    next.originalSubmittedServiceType = b.originalSubmittedServiceType ?? b.serviceType;
+    next.serviceCorrections = [...(b.serviceCorrections || []), {
+      at: timestamp(), previousService: b.serviceType, updatedService: next.serviceType,
+      previousFee: b.examFee, updatedFee: next.examFee, previousTravelFeeCents: b.travelFeeCents, updatedTravelFeeCents: next.travelFeeCents,
+    }];
+    logHistory(next, 'Appointment Service Corrected', `${serviceLabel(b.serviceType)} → ${serviceLabel(next.serviceType)}. Service fee: ${b.examFee ?? 'not recorded'} → ${next.examFee}.`);
+    if (b.scenario?.draft || scenarioMessages(b).length) {
+      logHistory(next, 'Scenario Needs Review', 'Service changed. The existing scenario and communications were retained; no scenario was resent.');
+    }
+  }
   if (input.name !== undefined && !next.name) throw new Problem('Enter the applicant’s name.');
   if (input.phone !== undefined && !next.phone) throw new Problem('Enter the applicant’s phone number.');
   if (input.selectedTime !== undefined && next.selectedTime !== b.selectedTime && next.selectedTime !== FOLLOW_UP_TIME && !bookingRange(next.selectedDate, next.selectedTime)) throw new Problem('Enter a valid Eastern Time range.');
@@ -350,7 +386,7 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   next.status = status;
   const statusChanged = status !== b.status;
   const contactChanged = b.email !== next.email || b.serviceType !== next.serviceType;
-  if (contactChanged && input.applyProposal) throw new Problem('Correct applicant contact information separately before applying a proposal.');
+  if ((b.email !== next.email || serviceChanged && !b.proposal?.correction) && input.applyProposal) throw new Problem('Correct applicant contact information separately before applying a proposal.');
   const confirm = statusChanged && status === 'confirmed';
   const cancel = statusChanged && status === 'cancelled';
   if (confirm && !next.location && next.requestedLocationChoice === 'wst') {
@@ -369,7 +405,7 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
     if ((confirm || requiresProposal(next)) && serviceFeeCents(next.examFee) === undefined) throw new Problem('Set the booking-specific service fee before confirming.');
     if (requiresProposal(next) && !matchingProposal(next, next.proposal)) throw new Problem('An accepted proposal matching this location, date, time, and fees is required.', 409);
   }
-  if (next.proposal && (cancel || contactChanged || (changed && !matchingProposal(next, next.proposal)))) {
+  if (next.proposal && !input.applyProposal && (cancel || contactChanged || (changed && !matchingProposal(next, next.proposal)))) {
     if (contactChanged || status !== 'confirmed' || !requiresProposal(next)) archiveProposal(next, cancel ? 'withdrawn' : 'superseded');
   }
   if (next.approvedLocation && matchingProposal(next, next.proposal) && status === 'confirmed' && (confirm || changed || input.applyProposal)) {
@@ -389,7 +425,7 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   if (notifyClosure) next.applicantCloseExplanation = trim(input.applicantCloseExplanation, 1200);
   else if (status !== 'cancelled') delete next.applicantCloseExplanation;
   const type: MessageType | undefined = confirm ? 'confirmation' : cancel ? (notifyClosure ? next.closeType : undefined) :
-    changed && status === 'confirmed' && isFuture(next) ? 'reschedule' : changed && status === 'pending' && !statusChanged ? 'pending-update' : undefined;
+    changed && status === 'confirmed' && isFuture(next) ? 'reschedule' : changed && (status === 'pending' || serviceChanged && awaiting) && !statusChanged ? 'pending-update' : undefined;
   // Record a Not Sent state before external calls so a timeout does not hide pending work.
   const version = String(next.revision ?? 0);
   if (type) {
@@ -403,6 +439,8 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   } else if (confirm) delete next.notificationChange;
   if (status === 'confirmed' && (confirm || slotChanged)) {
     await lease(availabilityLease, async () => {
+      const time = bookingRange(next.selectedDate, next.selectedTime), hours = getService(next.serviceType)?.hours;
+      if (serviceChanged && slotChanged && hours && time && Date.parse(time.end) - Date.parse(time.start) < hours * 3600000) throw new Problem('The new time must accommodate the corrected service’s standard duration.');
       const problem = await confirmationProblem(next, b.calendarEventId);
       if (problem) throw new Problem(problem.error, problem.status);
       if (awaiting) logHistory(next, 'Appointment Confirmed', `New date after postponement: ${next.selectedDate} · ${next.selectedTime} Eastern Time.`);
@@ -1002,10 +1040,25 @@ export function registerBookingOperations(app: Hono, api: string) {
     if (!notificationRequested(input)) throw new Problem('An alternate-airport proposal must be sent to the applicant for acceptance. No appointment changes were saved.', 409);
     if (b.proposal?.actionId === input.actionId) return result(c, b, lastMessage(b, b.proposal.version > 1 ? 'revised-proposal' : 'proposal'));
     if (adminService(b.serviceType)) throw new Problem('Administrative appointments do not use travel proposals.');
-    const draft = applyFields(b, { ...input, serviceType: undefined, email: undefined, appointmentMode: undefined });
+    const correction = input.approveServiceCorrection === true && input.serviceType !== undefined && input.serviceType !== b.serviceType;
+    if (correction && typeof input.expectedVersion !== 'string') throw new Problem('Refresh the booking before proposing a service correction.', 409);
+    const priorLocation = b.approvedLocation ?? b.proposal?.approvedLocation;
+    if (correction && (priorLocation?.kind !== 'other' || input.approvedLocation !== undefined)) {
+      throw new Problem('A service correction proposal must use the recorded alternate airport.');
+    }
+    const draft = applyFields(b, correction ? {
+      serviceType: input.serviceType, examFee: input.examFee, originalTestDate: input.originalTestDate,
+      retestCertificationType: input.retestCertificationType, portionsRemaining: input.portionsRemaining,
+      selectedDate: input.selectedDate, selectedTime: input.selectedTime,
+      approvedLocation: priorLocation, travelFeeCents: b.travelFeeCents ?? b.proposal?.travelFeeCents,
+    } : { ...input, serviceType: undefined, email: undefined, appointmentMode: undefined });
     if (!requiresProposal(draft) || !draft.travelFeeCents || serviceFeeCents(draft.examFee) === undefined) throw new Problem('Enter the alternate airport, service fee, and positive travel fee before proposing.');
-    const appointmentStart = Date.parse(bookingRange(draft.selectedDate, draft.selectedTime)?.start ?? '');
+    const proposedRange = bookingRange(draft.selectedDate, draft.selectedTime);
+    const appointmentStart = Date.parse(proposedRange?.start ?? '');
     if (!(appointmentStart > Date.now())) throw new Problem('Enter a future date and an explicit start and end time.');
+    const hours = getService(draft.serviceType)?.hours;
+    if (correction && hours && proposedRange && (draft.selectedDate !== b.selectedDate || draft.selectedTime !== b.selectedTime) &&
+      Date.parse(proposedRange.end) - appointmentStart < hours * 3600000) throw new Problem('The new time must accommodate the corrected service’s standard duration.');
     const customDeadline = input.expirationEastern !== undefined && input.expirationEastern !== '';
     const deadline = customDeadline ? parseEasternDeadline(input.expirationEastern) : Math.min(Date.now() + PROPOSAL_VALIDITY_MS, appointmentStart);
     if (!(deadline > Date.now() && deadline <= appointmentStart)) throw new Problem('Enter a valid, unambiguous Eastern expiration after now and no later than the proposed start time.');
@@ -1013,6 +1066,10 @@ export function registerBookingOperations(app: Hono, api: string) {
     const previousOffer: StoredProposal | undefined = b.proposal;
     const remarks = trim(input.remarks, 1200);
     if (previousOffer?.status === 'awaiting' && Date.parse(previousOffer.expiresAt) > Date.now() &&
+      previousOffer.serviceType === draft.serviceType &&
+      (!correction || previousOffer.correction?.originalTestDate === draft.originalTestDate &&
+        previousOffer.correction?.retestCertificationType === draft.retestCertificationType &&
+        previousOffer.correction?.portionsRemaining === draft.portionsRemaining) &&
       termsSignature(previousOffer) === termsSignature(draft) && remarks === previousOffer.remarks &&
       (customDeadline ? Date.parse(previousOffer.expiresAt) === deadline : !previousOffer.customDeadline)) {
       const prior = lastMessage(b, previousOffer.version > 1 ? 'revised-proposal' : 'proposal');
@@ -1030,7 +1087,9 @@ export function registerBookingOperations(app: Hono, api: string) {
     const terms: ProposalTerms = { selectedDate: draft.selectedDate, selectedTime: draft.selectedTime, approvedLocation: draft.approvedLocation,
       examFee: draft.examFee, travelFeeCents: draft.travelFeeCents };
     archiveProposal(b, 'superseded');
-    b.proposal = { ...terms, version, tokenHash: await digest(token), serviceType: b.serviceType, recipient: b.email, actionId: input.actionId,
+    b.proposal = { ...terms, version, tokenHash: await digest(token), serviceType: draft.serviceType, recipient: b.email, actionId: input.actionId,
+      ...(correction && { correction: { from: b.serviceType, originalTestDate: draft.originalTestDate,
+        retestCertificationType: draft.retestCertificationType, portionsRemaining: draft.portionsRemaining } }),
       status: 'awaiting', remarks, customDeadline, expiresAt: new Date(deadline).toISOString() };
     logHistory(b, 'Appointment Proposal Created', `Version ${version}; appointment status unchanged.`);
     await persist(id, b);
@@ -1053,7 +1112,7 @@ export function registerBookingOperations(app: Hono, api: string) {
       const booking = await kv.get(id);
       const proposal: StoredProposal | undefined = booking?.proposal;
       if (!proposal || !canReviewProposal(booking) || (booking.status === AWAITING_RESCHEDULE && proposal.applied) || proposal.version !== input.version ||
-        proposal.tokenHash !== tokenHash || proposal.serviceType !== booking.serviceType || proposal.recipient !== booking.email ||
+        proposal.tokenHash !== tokenHash || (proposal.correction?.from ?? proposal.serviceType) !== booking.serviceType || proposal.recipient !== booking.email ||
         !['awaiting', 'accepted', 'declined'].includes(proposal.status) ||
         !(Date.parse(proposal.expiresAt) > Date.now()) || !isFuture(proposal)) throw new Problem('This proposal link has expired or is no longer current. Contact Ryan if you need an updated link.', 410);
       return { booking, proposal };
@@ -1112,7 +1171,7 @@ export function registerBookingOperations(app: Hono, api: string) {
     if (!uuid.test(actionId ?? '')) throw new Problem('A resend action ID is required.');
     const eligible: MessageType[] = key !== id || b.status === 'cancelled' ?
       (b.closeType && b.latestNotificationType === b.closeType && (b.closeType === 'decline' || isFuture(b) || (b.postponement && !b.selectedDate)) ? [b.closeType] : []) :
-      b.status === AWAITING_RESCHEDULE ? ['postponement'] : b.status === 'pending' ? ['receipt', 'pending-update', 'request-alert'] : b.status === 'confirmed' && isFuture(b) ?
+      b.status === AWAITING_RESCHEDULE ? ['postponement', ...(b.latestNotificationType === 'pending-update' ? ['pending-update' as const] : [])] : b.status === 'pending' ? ['receipt', 'pending-update', 'request-alert'] : b.status === 'confirmed' && isFuture(b) ?
         ['confirmation', 'reschedule', 'reminder', ...(b.appointmentMode === 'remote' && b.zoomLink ? ['zoom' as const] : [])] : [];
     if (!eligible.includes(type)) throw new Problem('That message is not applicable to the current booking.', 409);
     const latest = lastMessage(b, type);

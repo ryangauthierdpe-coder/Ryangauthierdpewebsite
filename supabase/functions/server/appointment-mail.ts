@@ -1,5 +1,5 @@
 import { applicantPreparationEmail, MEETING_LOCATION, resolvePracticalRating } from './applicant-resources.ts';
-import { scenarioGuide, scenarioKind, scenarioMessages, scenarioRating, scenarioWording, type ScenarioDraft } from './scenario-policy.ts';
+import { initialScenarios, scenarioGuide, scenarioKind, scenarioMessages, scenarioWording, type ScenarioDraft } from './scenario-policy.ts';
 import { addCivilDays } from './availability-policy.ts';
 import { ADMIN_OFFICE, applicantCalendarUrl, appointmentDate, easternTimestamp, FOLLOW_UP_EMAIL, locationReady, money, POLICY_PATH, PRACTICAL_TEST_PAYMENT, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, ZOOM_LOCATION, type MessageType, type Postponement, type ProposalView } from './appointment-policy.ts';
 import { bookingRange, easternDate, FOLLOW_UP_TIME, getService, isDate } from './scheduling.ts';
@@ -79,6 +79,96 @@ function confirmationPreparation(b: any, preparation: string, now: number) {
   return `<h2 style="font-size:18px">Practical Test Scenario</h2><p>${timing}</p>${preparation}`;
 }
 
+const scenarioCertificates = {
+  'private-pilot': ['Private Pilot', 'Be prepared to explain your route selection, airspace considerations, diversion options, and associated risk management decisions.'],
+  instrument: ['Instrument Rating', 'Be prepared to explain your departure and arrival procedures, approach options, alternate requirements, and associated risk management decisions.'],
+  commercial: ['Commercial Pilot', 'Be prepared to explain your operational decisions, aircraft limitations, contingency planning, and associated risk management considerations.'],
+} as const;
+
+// FAA NASR display names for the standard departure fields and built-in
+// destinations. Other airport selections retain the examiner's saved text.
+const standardAirportLabels = [
+  [/^(?:K?WST|Westerly State Airport(?: Terminal)?\s*(?:\(K?WST\))?)$/i, 'WST – Westerly State Airport, Westerly, RI'],
+  [/^(?:K?GON|Groton[–-]New London Airport\s*(?:\(K?GON\))?)$/i, 'GON – Groton–New London Airport, Groton (New London), CT'],
+  [/^(?:K?MVY|Martha['’]s Vineyard Airport\s*\(K?MVY\))$/i, "MVY – Martha's Vineyard Airport, Vineyard Haven, MA"],
+  [/^(?:K?BDL|Bradley International Airport\s*\(K?BDL\))$/i, 'BDL – Bradley International Airport, Windsor Locks, CT'],
+  [/^(?:K?LEB|LEB\s*[–-]\s*Lebanon Muni,\s*Lebanon,\s*NH)$/i, 'LEB – Lebanon Municipal Airport, Lebanon, NH'],
+] as const;
+function scenarioAirportLabel(value: string, meeting?: { kind: string; airport: string; address: string }) {
+  // A legacy departure can contain the meeting address. Remove only the
+  // recorded address or a recognizable street-address line, not custom names.
+  const address = meeting?.address;
+  const airportText = meeting && address && value.trim() === address.trim()
+    ? (meeting.kind === 'WST' || meeting.kind === 'GON' ? meeting.kind : meeting.airport || '')
+    : address ? value.replace(address, '') : value;
+  const withoutAddress = airportText
+    .replace(/(?:^|[,;\n]|[–—]|\s+-)\s*\d+[A-Z]?\s+[^,;\n]*?\b(?:road|rd|street|st|avenue|ave|boulevard|blvd|drive|dr|lane|ln|highway|hwy|way|parkway|pkwy|court|ct|place|pl|terrace|ter)\b\.?(?=\s*[,;\n]|\s*$)/gi, '')
+    .replace(/^[\s,;–—]+|[\s,;–—]+$/g, '');
+  const directlyMatched = standardAirportLabels.find(([pattern]) => pattern.test(withoutAddress));
+  if (directlyMatched) return directlyMatched[1];
+  if (/^Westerly State Airport Terminal,\s*Westerly,\s*RI(?:\s+\d{5})?$/i.test(withoutAddress)) return standardAirportLabels[0][1];
+  return withoutAddress.replace(/^(.*?\s[–—]\s[^,]+?) (Muni|Intl)(?=,|$)/, (_, name, suffix) =>
+    `${name} ${suffix === 'Muni' ? 'Municipal' : 'International'} Airport`);
+}
+
+const scenarioSection = (title: string, content: string) =>
+  `<h2 style="margin:22px 0 6px;font-size:18px;line-height:1.3;color:#0e2035">${escapeHtml(title)}</h2>${content}`;
+const scenarioPounds = (weight: string) => Number(weight) === 1 ? `${weight} lb` : `${weight} lbs`;
+function scenarioLoading(s: ScenarioDraft, pilotWeight?: string) {
+  const cell = 'padding:7px 6px;text-align:left;vertical-align:top;border-bottom:1px solid #dce5e2;overflow-wrap:anywhere';
+  const combined = s.baggageMode === 'combined' && s.passengers.length > 0;
+  const rows = [
+    ['Pilot', pilotWeight ? scenarioPounds(pilotWeight) : 'Your actual weight', scenarioPounds(s.pilotBaggage)],
+    ...s.passengers.map(({ weight, baggage }, i) =>
+      [`Passenger ${i + 1}`, scenarioPounds(weight), combined ? 'Combined' : scenarioPounds(baggage)]),
+  ].map(([occupant, weight, baggage]) =>
+    `<tr><th scope="row" style="${cell};font-weight:600">${escapeHtml(occupant)}</th><td style="${cell}">${escapeHtml(weight)}</td><td style="${cell}">${escapeHtml(baggage)}</td></tr>`).join('');
+  return `<table width="100%" cellpadding="0" cellspacing="0" aria-label="Scenario Aircraft Loading" style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;line-height:1.45"><thead><tr>${['Occupant', 'Weight', 'Baggage'].map(label => `<th scope="col" style="${cell};background-color:#eaf2ef;color:#0e2035">${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>${combined ? `<p style="margin:8px 0 0;font-size:14px">${row('Combined Passenger Baggage', scenarioPounds(s.baggage))}</p>` : ''}`;
+}
+
+function renderPracticalTestScenario(b: any, s: ScenarioDraft, terms: MailTerms, fees: string): Envelope {
+  const kind = scenarioKind(b);
+  const certificate = kind ? scenarioCertificates[kind] : undefined;
+  const heading = certificate ? `${certificate[0]} Practical Test Scenario` : 'Practical Test Scenario';
+  const guide = scenarioGuide(b);
+  const wording = scenarioWording(s);
+  const meetingLink = b.approvedLocation?.kind === 'WST' ? `<p>${link('Westerly Meeting Instructions', `https://dperyan.com${MEETING_LOCATION}`)}</p>` : '';
+  const travel = terms.travelFee ?? 0;
+  const scenarioFee = terms.serviceFee === 0 && !travel ? '<p>No fee due.</p>' : `${fees}<p>${PRACTICAL_TEST_PAYMENT}</p>`;
+  const departure = scenarioAirportLabel(wording.departure, b.approvedLocation);
+  const destination = s.chooseAirport ? wording.destination : scenarioAirportLabel(wording.destination, b.approvedLocation);
+  // The unchanged built-in instructions are covered by the shared planning
+  // section. Preserve examiner-entered wording, including edited defaults.
+  const instructionLines = wording.instructions.split(/\r?\n/);
+  // Respect an explicitly assigned load in existing free text without guessing
+  // from surrounding prose or adding a new field to the composer.
+  const assigned = instructionLines.flatMap((line, index) => {
+    const match = /^\s*(?:(?:hypothetical|scenario) )?pilot(?:'s)? weight:\s*(\d{1,5}(?:\.\d{1,2})?)\s+lbs?\.?\s*$/i.exec(line);
+    return match && Number(match[1]) > 0 ? [{ index, weight: match[1] }] : [];
+  });
+  const pilotAssignment = assigned.length === 1 ? assigned[0] : undefined;
+  const extraInstructions = instructionLines.filter((_, index) => index !== pilotAssignment?.index).join('\n').trim();
+  const additional = extraInstructions && (!kind || extraInstructions !== initialScenarios[kind].instructions)
+    ? `<p>${plainLines(extraInstructions)}</p>` : '';
+  const airportChoice = s.chooseAirport
+    ? '<p>Choose an appropriate destination airport for the assigned area. Be prepared to justify your choice based on runway suitability, services, and ground transportation.</p>' : '';
+  const planning = `<p>Prepare ${s.rules === 'IFR' ? 'an IFR' : 'a VFR'} cross-country flight plan, including navigation, weather, fuel requirements, weight and balance, and takeoff and landing performance.${certificate ? ` ${certificate[1]}` : ''}</p>${airportChoice}${additional}`;
+  const body = [
+    `<p>${applicantGreeting(b.name)}</p><p>Here is your assigned cross-country scenario and what to prepare for your practical test.</p>`,
+    scenarioSection('Appointment Details', `<p>${row('Appointment Date', dateLabel(terms.selectedDate))}${row('Appointment Time', timeLabel(terms.selectedDate, terms.selectedTime))}${row('Practical Test Meeting Location', terms.location)}${row('Meeting Instructions', terms.instructions)}${row('Aircraft', b.aircraftMakeModel)}</p>${meetingLink}`),
+    scenarioSection(`Assigned ${s.rules} Cross-Country Scenario`, `<p>${plainLines(wording.purpose)}</p>${wording.event || wording.arrival ? `<p>${row('Event Start Time', wording.event)}${row('Arrival or Event Details', wording.arrival)}</p>` : ''}`),
+    scenarioSection('Departure and Destination Airports', `<p>${row('Departure Airport', departure || 'Not specified')}${row(s.chooseAirport ? 'Destination Venue or Area' : 'Destination Airport', destination || 'Not specified')}</p>`),
+    scenarioSection('Scenario Aircraft Loading', scenarioLoading(s, pilotAssignment?.weight)),
+    scenarioSection('Flight Planning', planning),
+    `<div style="padding:1px 12px 3px;background-color:#f0f5f3;border-left:3px solid #4c7a69">${scenarioSection('Actual Test Flight Planning', '<p>Prepare separate weight and balance and performance calculations using the actual aircraft loading and conditions. I weigh 225 lbs and will bring only a headset. The assigned scenario passengers and baggage may differ from the actual test flight loading.</p>')}</div>`,
+    scenarioSection('Practical Test Fee and Payment Information', scenarioFee),
+    scenarioSection('Preparation Guide and Payment Policies', `<p>${link(guide.label, `https://dperyan.com${guide.href}`)}<br>${link('Payment and Cancellation Policies', `https://dperyan.com${POLICY_PATH}`)}</p>`),
+    `<p>You do not need to submit your flight planning in advance. Please reply to confirm receipt of this scenario.</p><p>All the best,</p><p>Ryan Gauthier<br>Designated Pilot Examiner<br>${link(RYAN, `mailto:${RYAN}`)}<br>860-912-3283</p>`,
+  ].join('');
+  return { from: 'Ryan Gauthier DPE <noreply@dperyan.com>', to: [b.email], reply_to: RYAN,
+    subject: cleanSubject([heading, dateLabel(terms.selectedDate)].filter(Boolean).join(' — ')), html: wrap(heading, body) };
+}
+
 export function renderAppointmentMail(type: MessageType, b: any, options: BookingMailOptions = {}): Envelope {
   // Older records keep their communication type and retry identity, but a
   // retry of their postponed-appointment confirmation uses the current copy.
@@ -93,8 +183,10 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
   const preference = b.originalRequest ?? requestPreference(b);
   const detailsData = ['receipt', 'request-alert', 'decline'].includes(type) ? preference : terms;
   const date = dateLabel(detailsData.selectedDate);
-  const originalRating = resolvePracticalRating(b.retestCertificationType, b.retestCertType, b.linkedOriginalService);
-  const service = serviceLabel(resolvePracticalRating(b.serviceType) ?? b.serviceType);
+  const originalRating = currentProposal?.correction ? resolvePracticalRating(currentProposal.correction.retestCertificationType) :
+    resolvePracticalRating(b.retestCertificationType, b.retestCertType, b.linkedOriginalService);
+  const serviceId = currentProposal?.correction ? currentProposal.serviceType : b.serviceType;
+  const service = serviceLabel(resolvePracticalRating(serviceId) ?? serviceId);
   const preparation = applicantPreparationEmail({ serviceType: b.serviceType, retestCertificationType: originalRating }, type === 'reminder' || type === 'receipt');
   const location = type === 'pending-update' ? terms.location || requestLocation({ ...b, requestedAppointmentMode: b.appointmentMode }) :
     pending ? (internal && !admin && b.requestedLocationChoice === 'alternate' ? 'Alternate airport requested; see appointment record.' : preference.location) : terms.location;
@@ -123,22 +215,8 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
   let body: string;
   switch (type) {
     case 'scenario': {
-      const s = options.scenario;
-      if (!s) throw new Error('A scenario is required.');
-      const wording = scenarioWording(s);
-      const guide = scenarioGuide(b);
-      const rating = scenarioRating(b);
-      const passengers = s.passengers.map(({ weight, baggage }, i) =>
-        row(`Passenger ${i + 1}`, `${weight} lb${s.baggageMode === 'individual' ? `; ${baggage} lb baggage` : ''}`)).join('');
-      const loading = row('Passenger Count', s.passengers.length) + passengers +
-        (s.baggageMode === 'combined' && s.passengers.length ? row('Combined Passenger Baggage', `${s.baggage} lb`) : '') +
-        row('Pilot Baggage', `${s.pilotBaggage} lb`);
-      const meetingLink = b.approvedLocation?.kind === 'WST' ? `<p>${link('Westerly Meeting Instructions', `https://dperyan.com${MEETING_LOCATION}`)}</p>` : '';
-      const scenarioFee = terms.serviceFee === 0 && !travel ? '<p>No fee due.</p>' : `${fees}<p>${PRACTICAL_TEST_PAYMENT}</p>`;
-      const body = `${greeting}<p>Here’s the cross-country planning scenario for your practical test.</p>${details}${b.aircraftMakeModel ? `<p>${row('Aircraft', b.aircraftMakeModel)}</p>` : ''}${meetingLink}<h2 style="font-size:18px">Your ${s.rules} Planning Scenario</h2><p>${plainLines(wording.purpose)}</p><p>${row('Departure', wording.departure)}${row(s.chooseAirport ? 'Venue or Area' : 'Destination Airport', wording.destination)}${row('Event Start Time', wording.event)}${row('Arrival or Event Details', wording.arrival)}</p>${s.chooseAirport ? '<p>Choose an appropriate destination airport for the location above and be ready to explain your choice.</p>' : ''}<p><strong>Hypothetical Loading</strong><br>${loading}</p><p>Prepare your navigation plan, weight and balance, and takeoff and landing performance for the assigned scenario.</p>${wording.instructions ? `<p>${plainLines(wording.instructions)}</p>` : ''}<p><strong>Actual Practical Test Flight:</strong> Plan separately using actual conditions and loading. I weigh 225 lb and bring only a headset.</p>${scenarioFee}<p>${link(guide.label, `https://dperyan.com${guide.href}`)} · ${link('Payment and Cancellation Policies', `https://dperyan.com${POLICY_PATH}`)}</p><p>You don’t need to submit your flight planning in advance. Please reply to confirm you received this scenario.</p>`;
-      return { from: 'Ryan Gauthier DPE <noreply@dperyan.com>', to: [b.email], reply_to: RYAN,
-        subject: cleanSubject(['Practical Test Scenario', service, date].filter(Boolean).join(' — ')),
-        html: wrap(rating ? `Practical Test Scenario — ${serviceLabel(rating)}` : 'Practical Test Scenario', body + signature) };
+      if (!options.scenario) throw new Error('A scenario is required.');
+      return renderPracticalTestScenario(b, options.scenario, terms, fees);
     }
     case 'request-alert':
       heading = 'New Appointment Request';
@@ -165,7 +243,7 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
       break;
     case 'pending-update':
       heading = 'Pending Appointment Request Updated';
-      body = `${greeting}<p>I’m reviewing revised details for your request.</p>${wait}${priorRequest ? `<h2 style="font-size:18px">${b.originalRequest ? 'Original Applicant Preferences' : 'Previously Under Consideration'}</h2><p>${row('Date and Time', timeAndDate(priorRequest.selectedDate, priorRequest.selectedTime))}${row('Location or Format', priorRequest.location)}</p>` : ''}<h2 style="font-size:18px">Revised Details Under Consideration</h2>${details}`;
+      body = `${greeting}<p>I’m reviewing revised details for your request.</p>${wait}${priorRequest ? `<h2 style="font-size:18px">${b.originalRequest ? 'Original Applicant Preferences' : 'Previously Under Consideration'}</h2><p>${row('Date and Time', timeAndDate(priorRequest.selectedDate, priorRequest.selectedTime))}${row('Location or Format', priorRequest.location)}</p>` : ''}<h2 style="font-size:18px">Revised Details Under Consideration</h2>${details}${options.previous && options.previous.service !== terms.service ? fees + preparation : ''}`;
       break;
     case 'decline':
       heading = 'Appointment Request Declined';

@@ -993,7 +993,7 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   };
   const kit = makeScenarioBooking();
   const draftScenario = { ...initialScenarios['private-pilot'], departure: 'WST', purpose: 'Visit a friend <em>fictional</em>.' };
-  const scenarioCount = () => sent.filter(mail => mail.subject.startsWith('Practical Test Scenario —')).length;
+  const scenarioCount = () => sent.filter(mail => /^(?:Private Pilot|Instrument Rating|Commercial Pilot) Practical Test Scenario —/.test(mail.subject)).length;
   const beforeScenario = scenarioCount();
   const { readAirportDirectory, searchAirportDirectory } = load('../../../src/app/airport-directory.ts');
   const airports = readAirportDirectory(fs.readFileSync('src/app/faa-airports.tsv', 'utf8'));
@@ -1005,6 +1005,53 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal(searchAirportDirectory(airports, 'NO4MATCH').suggestions.length, 0);
   const { icao, ...destinationAirport } = mvy;
   const destinationDraft = { ...draftScenario, destinationAirport };
+  const cases = [
+    { service: 'pp-initial-asel', kind: 'private-pilot', title: 'Private Pilot', rules: 'VFR', count: 2,
+      draft: { ...draftScenario, departure: 'Westerly State Airport Terminal, 56 Airport Road, Westerly, RI 02891', destination: 'LEB – Lebanon Muni, Lebanon, NH',
+        baggageMode: 'individual', passengers: [{ weight: '225', baggage: '20' }, { weight: '180', baggage: '25' }] } },
+    { service: 'ir-airplane', kind: 'instrument', title: 'Instrument Rating', rules: 'IFR', count: 0,
+      draft: { ...initialScenarios.instrument, departure: 'KGON', passengers: [] } },
+    { service: 'cp-initial-asel', kind: 'commercial', title: 'Commercial Pilot', rules: 'IFR', count: 2,
+      draft: { ...initialScenarios.commercial, departure: 'WST', rules: 'IFR', instructions: 'Scenario Pilot Weight: 175 lbs\nUse the training aircraft’s current performance data.' } },
+  ];
+  for (const { service, kind, title, rules, count, draft } of cases) {
+    const booking = { ...kit, serviceType: service, name: 'Avery Example', aircraftMakeModel: 'Fictional Aircraft',
+      location: 'Westerly State Airport Terminal, 56 Airport Road, Westerly, RI 02891',
+      approvedLocation: { ...kit.approvedLocation, kind: 'WST', instructions: 'Meet by the information desk.' } };
+    const before = JSON.stringify({ booking, draft });
+    const { html, subject } = renderAppointmentMail('scenario', booking, { scenario: draft });
+    assert.equal(JSON.stringify({ booking, draft }), before, 'Rendering is read-only.');
+    assert.ok(subject.startsWith(`${title} Practical Test Scenario —`));
+    assert.match(html, new RegExp(`<h1[^>]*>${title} Practical Test Scenario</h1>`));
+    assert.match(html, /Hi Avery,/);
+    const headers = [...html.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map(([, label]) => label);
+    assert.deepEqual(headers, ['Appointment Details', `Assigned ${rules} Cross-Country Scenario`, 'Departure and Destination Airports',
+      'Scenario Aircraft Loading', 'Flight Planning', 'Actual Test Flight Planning', 'Practical Test Fee and Payment Information', 'Preparation Guide and Payment Policies']);
+    assert.match(html, /Appointment Date:.*Appointment Time:.*Practical Test Meeting Location:<\/strong> Westerly State Airport Terminal, 56 Airport Road.*Meet by the information desk.*Aircraft:<\/strong> Fictional Aircraft/);
+    assert.equal((html.match(/56 Airport Road/g) ?? []).length, 1, 'Street address belongs only in appointment details.');
+    assert.doesNotMatch(html, /Confirmed Location or Format|Hypothetical Loading|<strong>Service:/);
+    assert.match(html, /<table width="100%"[^>]+>.*<thead>.*Occupant.*Weight.*Baggage/);
+    assert.equal((html.match(/>Passenger \d+<\/th>/g) ?? []).length, count);
+    assert.match(html, /I weigh 225 lbs and will bring only a headset/);
+    assert.match(html, new RegExp(`https://dperyan.com/preparation/${kind}"`));
+    assert.match(html, /https:\/\/dperyan.com\/faq#booking-policies/);
+    assert.match(html, /You do not need to submit your flight planning in advance. Please reply to confirm receipt of this scenario\.<\/p><p>All the best,/);
+    if (kind === 'private-pilot') {
+      assert.match(html, /WST – Westerly State Airport, Westerly, RI.*LEB – Lebanon Municipal Airport, Lebanon, NH/);
+      assert.match(html, /Your actual weight.*Passenger 1<\/th>.*225 lbs.*20 lbs.*Passenger 2<\/th>.*180 lbs.*25 lbs/);
+      assert.doesNotMatch(html, /Combined Passenger Baggage|Plan a VFR route/);
+      assert.match(html, /airspace considerations/);
+    } else if (kind === 'instrument') {
+      assert.match(html, /GON – Groton–New London Airport.*BDL – Bradley International Airport/);
+      assert.doesNotMatch(html, /Combined Passenger Baggage|Plan an IFR route/);
+      assert.match(html, /alternate requirements/);
+    } else {
+      assert.match(html, /Combined Passenger Baggage:<\/strong> 40 lbs/);
+      assert.match(html, /Destination Venue or Area:<\/strong> Downtown Portland, Maine/);
+      assert.match(html, /Pilot<\/th><td[^>]*>175 lbs/);
+      assert.match(html, /aircraft limitations.*runway suitability.*Use the training aircraft’s current performance data/);
+    }
+  }
   assert.equal(tripPurposes.length, 6);
   const expectedCommitments = {
     wedding: /wedding.*ceremony.*secure the aircraft/,
@@ -1069,8 +1116,8 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal((await ok(atAdmin('GET', '/bookings/scenario-presets'))).items.find(item => item.id === 'default:private-pilot').draft.eventStartTime, '16:30');
   const prepScenario = await ok(callScenario(kit, { action: 'preview', draft: editedPresets.items[0].draft }));
   assert.match(prepScenario.mail.html, /\$987\.50/);
-  assert.match(prepScenario.mail.html, /225 lb.*headset/);
-  assert.match(prepScenario.mail.html, /don’t need to submit your flight planning in advance/);
+  assert.match(prepScenario.mail.html, /225 lbs.*headset/);
+  assert.match(prepScenario.mail.html, /do not need to submit your flight planning in advance/);
   assert.match(prepScenario.mail.html, /&lt;em&gt;fictional&lt;\/em&gt;/);
   assert.doesNotMatch(prepScenario.mail.html, /PRIVATE-MARKER|FTN-MARKER/);
   assert.equal(scenarioCount(), beforeScenario, 'Drafts, presets and previews do not send.');
@@ -1433,6 +1480,84 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal(cancelledPostponement.booking.selectedDate, '');
   assert.equal((await actOn(fromOffer.booking, 'PUT', '', { status: 'confirmed', selectedDate: '2027-01-18', selectedTime: sample.selectedTime })).status, 409);
   testNow = undefined;
+  }
+  {
+    testNow = Date.parse('2027-01-01T17:00:00Z');
+    const change = (b, method, suffix, data) => atAdmin(method, `/bookings/${b.bookingId}${suffix}`,
+      { ...data, expectedVersion: records.get(b.bookingId).recordVersion });
+    const ok = async pending => {
+      const response = await pending, payload = await response.json();
+      assert.ok(response.ok, JSON.stringify(payload));
+      return payload;
+    };
+    const mock = (fields = {}) => {
+      const bookingId = `booking_${randomUUID()}`;
+      const b = { ...sample, bookingId, status: 'pending', history: [], communications: [],
+        selectedDate: '2027-03-09', selectedTime: '9:00 AM - 3:00 PM', recordVersion: randomUUID(), ...fields };
+      records.set(bookingId, b);
+      return b;
+    };
+    const correction = (b, fields) => change(b, 'PUT', '', { approveServiceCorrection: true, sendEmail: false, ...fields });
+    const retest = { originalTestDate: '2026-12-20', retestCertificationType: 'pp-initial-asel', portionsRemaining: 'Selected flight tasks' };
+    const pending = mock({ serviceType: 'pp-initial-asel', examFee: '950' });
+    const beforeQuiet = mailAttempts;
+    assert.equal((await correction(pending, { serviceType: 'retest-flight-only', examFee: '500' })).status, 400);
+    const flight = (await ok(correction(pending, { ...retest, serviceType: 'retest-flight-only', examFee: '500' }))).booking;
+    assert.equal(flight.bookingId, pending.bookingId);
+    assert.equal(flight.originalSubmittedServiceType, 'pp-initial-asel');
+    assert.equal(flight.serviceCorrections.at(-1).previousFee, '950');
+    assert.equal(flight.serviceCorrections.at(-1).updatedFee, '500');
+    assert.equal(flight.selectedTime, pending.selectedTime);
+    const ground = (await ok(correction(flight, { serviceType: 'retest-ground-flight', examFee: '600' }))).booking;
+    assert.equal(ground.retestCertificationType, 'pp-initial-asel');
+    assert.equal(mailAttempts, beforeQuiet);
+    const initial = mock({ serviceType: 'cp-initial-asel', examFee: '1000', approvedLocation: sample.approvedLocation });
+    const confirmed = (await ok(change(initial, 'PUT', '', { status: 'confirmed', sendEmail: false }))).booking;
+    const scenario = { basis: 'previous-scenario-basis', draft: { destination: 'LEB' } };
+    records.set(confirmed.bookingId, { ...records.get(confirmed.bookingId), scenario, outcome: 'discontinued' });
+    const eventId = confirmed.calendarEventId, eventCount = linkedEvents.size;
+    const preserved = (await ok(correction(confirmed, { serviceType: 'cp-added-class', examFee: '1000' }))).booking;
+    assert.equal(preserved.examFee, '1000');
+    assert.equal(preserved.selectedTime, confirmed.selectedTime);
+    assert.equal(preserved.calendarEventId, eventId);
+    assert.equal(linkedEvents.size, eventCount);
+    assert.match(linkedEvents.get(eventId).summary, /Commercial Pilot - Added Category or Class Rating/);
+    assert.deepEqual(preserved.scenario, scenario);
+    assert.equal(preserved.outcome, 'discontinued');
+    assert.ok(preserved.history.some(row => row.action === 'Scenario Needs Review'));
+    calendarEvents = [{ start: { dateTime: `${preserved.selectedDate}T15:00:00Z` }, end: { dateTime: `${preserved.selectedDate}T16:00:00Z` } }];
+    assert.equal((await correction(preserved, { ...retest, serviceType: 'continuation', examFee: '250', selectedTime: '9:00 AM - 12:00 PM' })).status, 409);
+    calendarEvents = [];
+    const beforePause = mock({ serviceType: 'pp-initial-asel', examFee: '950', selectedDate: '2027-03-11' });
+    const confirmedToPause = (await ok(change(beforePause, 'PUT', '', { status: 'confirmed', sendEmail: false }))).booking;
+    const paused = (await ok(change(confirmedToPause, 'POST', '/postpone', { reason: 'weather', sendEmail: false }))).booking;
+    const continued = (await ok(correction(paused, { ...retest, serviceType: 'continuation', examFee: '250' }))).booking;
+    assert.equal(continued.status, 'awaiting-reschedule');
+    assert.equal(continued.selectedDate, '');
+    assert.deepEqual(continued.postponement, paused.postponement);
+    const admin = mock({ serviceType: 'military', appointmentMode: 'remote', location: ZOOM_LOCATION, rtEligibilityVerified: true, examFee: '250' });
+    assert.equal((await correction(admin, { serviceType: 'foreign', examFee: '200' })).status, 400);
+    const correctedAdmin = (await ok(correction(admin, { serviceType: 'foreign', appointmentMode: 'in-person', examFee: String(load('scheduling.ts').getService('foreign').fee) }))).booking;
+    assert.equal(correctedAdmin.rtEligibilityVerified, false);
+    assert.equal(correctedAdmin.appointmentMode, 'in-person');
+    assert.equal(mailAttempts, beforeQuiet);
+
+    const alternate = mock({ serviceType: 'cp-initial-asel', examFee: '1000', selectedDate: '2027-03-10',
+      approvedLocation: alternateSample.approvedLocation, location: alternateSample.location, travelFeeCents: alternateSample.travelFeeCents });
+    records.set(alternate.bookingId, { ...alternate, status: 'confirmed' });
+    assert.equal((await correction(alternate, { serviceType: 'cp-added-class', examFee: '850' })).status, 409);
+    const send = { serviceType: 'cp-added-class', examFee: '850', action: 'send', actionId: randomUUID(), approveServiceCorrection: true };
+    assert.equal((await change(alternate, 'POST', '/proposal', { ...send, sendEmail: false })).status, 409);
+    const offer = (await ok(change(alternate, 'POST', '/proposal', { ...send, sendEmail: true }))).booking;
+    assert.equal(offer.serviceType, 'cp-initial-asel');
+    assert.match(sent.at(-1).html, /Added Category or Class Rating/);
+    const [, version, token] = /#booking_[\w-]+\.(\d+)\.([a-f\d]{64})/.exec(sent.at(-1).html);
+    assert.ok((await request('POST', '/appointment-proposal', { bookingId: alternate.bookingId, version: Number(version), token, action: 'accept' })).ok);
+    const applied = (await ok(change(alternate, 'PUT', '', { applyProposal: true, proposalVersion: Number(version), sendEmail: false }))).booking;
+    assert.equal(applied.serviceType, 'cp-added-class');
+    assert.equal(applied.travelFeeCents, alternate.travelFeeCents);
+    assert.equal(applied.proposal.applied, true);
+    testNow = undefined;
   }
   if (process.env.DPE_PRINT_COMMUNICATIONS) {
     for (const [label, { subject, html }] of renders) {

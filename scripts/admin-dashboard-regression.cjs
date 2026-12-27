@@ -20,6 +20,28 @@ const { attention, attentionGroups, blankFilters, calendarIssue, compareAgenda, 
   operationalCsv, outcomeLabel, recordedAmounts, scheduledHours, submissionDate, waiting, recentCloseOut, category,
   confirmedConflicts, serviceName, savedMeetingLocation, confirmationIssues, confirmationTerms } = load('admin-data.ts');
 const { bookedRange, busyOnDay, calendarMatch, calendarPeriod, calendarLocation, moveDate, defaultCalendarFilters, shortService, startDraftTime, timelineLanes } = load('admin-calendar-data.ts');
+const { displayTime, parseTimeEntry, quarterHours, suggestedRange, timeRangeLabel } = load('time-entry.ts');
+for (const entry of ['1300', '13:00', '1:00 PM', '1pm', ' 1:00 pm ']) {
+  assert.equal(parseTimeEntry(entry), '13:00');
+  assert.equal(displayTime(parseTimeEntry(entry)), '1:00 PM');
+}
+assert.equal(parseTimeEntry('9:07 AM'), '09:07');
+assert.equal(parseTimeEntry('947'), '09:47');
+assert.equal(parseTimeEntry('12am'), '00:00');
+assert.equal(parseTimeEntry('12pm'), '12:00');
+assert.equal(displayTime('23:59'), '11:59 PM');
+for (const invalid of ['24:00', '2360', '13 PM', '00am', '9:7', '9:60', '12345', 'noon', '']) assert.equal(parseTimeEntry(invalid), undefined);
+assert.equal(quarterHours.length, 96);
+assert.deepEqual(quarterHours.slice(0, 5), ['00:00', '00:15', '00:30', '00:45', '01:00']);
+assert.equal(quarterHours.at(-1), '23:45');
+assert.equal(suggestedRange('2027-01-12', '09:07', 6), '9:07 AM - 3:07 PM');
+assert.equal(suggestedRange('2027-01-12', '09:07', 4), '9:07 AM - 1:07 PM');
+assert.equal(suggestedRange('2027-01-12', '09:07', 1), '9:07 AM - 10:07 AM');
+assert.equal(suggestedRange('2027-01-12', '09:07'), '', 'Follow-up duration is not guessed.');
+assert.equal(suggestedRange('2027-01-12', '21:00', 4), '', 'Do not wrap onto another appointment date.');
+assert.equal(suggestedRange('2027-03-14', '01:30', 1), '', 'Do not suggest a nonexistent DST time.');
+assert.equal(suggestedRange('2027-11-07', '01:30', 1), '', 'Do not suggest an ambiguous DST time.');
+assert.equal(timeRangeLabel('09:07', '11:22'), '9:07 AM - 11:22 AM');
 const future = '2026-12-22', now = Date.parse('2026-12-21T16:00:00Z');
 const fixture = { bookingId: 'booking_fixture_example', name: 'Fictional Applicant', serviceType: 'pp-initial-asel', status: 'confirmed',
   email: 'fixture@example.test', iacraFtn: '09999999', phone: '555-0102', aircraftMakeModel: 'Cessna 172S', selectedDate: future,

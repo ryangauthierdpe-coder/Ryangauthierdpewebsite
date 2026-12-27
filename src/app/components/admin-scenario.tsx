@@ -8,6 +8,7 @@ import { locationReady, money, PRACTICAL_TEST_PAYMENT, serviceFeeCents } from '.
 import { easternDate } from '../supabase/functions/server/scheduling';
 import { Field, fieldClass, Modal, panelClass, Select } from './admin-controls';
 import { primaryLink, secondaryLink, textLink } from './site-ui';
+import { TimeInput } from './time-input';
 
 type Call = (path: string, body: object) => Promise<any>;
 type Request = (path: string, method?: string, body?: object) => Promise<any>;
@@ -133,7 +134,9 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
     catch (error) { setNotice({ text: (error as Error).message, error: true }); }
     finally { lock.current = false; setBusy(false); }
   };
+  const [invalidEventTime, setInvalidEventTime] = useState(false);
   const action = (action: string, extra: object = {}) => {
+    if (invalidEventTime && (action === 'draft' || action === 'preview')) throw new Error('Enter a valid Event Start Time or clear the field.');
     if (['draft', 'preview', 'send', 'external'].includes(action)) touched.current = true;
     return call('/scenario', { action, ...extra });
   };
@@ -145,11 +148,13 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
     if (seed) {
       setDraft({ ...seed, departure: builtIn ? departure : seed.departure || departure });
       setDestinationReset(value => value + 1);
+      setInvalidEventTime(false);
     }
     setPresetName(custom?.label ?? '');
   };
   const savePreset = (id = '', remove = false) => void run(async () => {
     if (!presets) return;
+    if (invalidEventTime && !remove) throw new Error('Enter a valid Event Start Time or clear the field.');
     const builtIn = kinds.find(key => id === `default:${key}`);
     const label = builtIn ? labels[builtIn] : presetName.trim() || presets.items.find(item => item.id === id)?.label;
     if (!label) throw new Error('Enter a preset name.');
@@ -218,7 +223,8 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
               setDraft(d => ({ ...d, purposeTemplate: id, purpose: template?.[2] ?? d.purpose }));
             }} />
           <Field label="Scenario Wording (Editable)"><textarea className={fieldClass} rows={3} maxLength={1000} value={draft.purpose} onChange={e => set('purpose', e.target.value)} /></Field>
-          <Field label="Event Start Time (Destination Local Time)"><input className={`${fieldClass} sm:max-w-56`} type="time" aria-required={eventTimeRequired} aria-describedby="scenario-event-time-help" value={draft.eventStartTime ?? ''} onChange={e => set('eventStartTime', e.target.value)} /></Field>
+          <div className="sm:max-w-72"><TimeInput key={destinationReset} label="Event Start Time" zone="Destination Local Time" focusTime="16:30" quickTimes={['16:30', '17:00']}
+            describedBy="scenario-event-time-help" value={draft.eventStartTime ?? ''} onChange={value => set('eventStartTime', value)} onInvalidChange={setInvalidEventTime} /></div>
           <p id="scenario-event-time-help" className="text-sm text-slate-700">{eventTimeRequired ? 'Required before previewing or sending. You can save the draft without a time.' : 'Optional for custom wording unless it uses the event time placeholder.'} Use <strong>{eventTimeToken}</strong> to insert the time into the wording. Otherwise, an entered time appears on its own line.</p>
         </div>
         <div className="space-y-3 rounded-lg border border-slate-200 p-3">
@@ -259,7 +265,7 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
         </details>}
       </fieldset>}
       {!preview && !external && message}
-      <button type="button" className={secondaryLink + disabledStyle} disabled={busy} onClick={() => setOpened(false)}>Close Composer</button>
+      <button type="button" className={secondaryLink + disabledStyle} disabled={busy} onClick={() => { setOpened(false); setInvalidEventTime(false); }}>Close Composer</button>
     </>}
     {preview && <Modal title="Preview Scenario Email" busy={busy} onClose={() => { setPreview(undefined); setNotice(undefined); }} footer={
       <><button type="button" className={secondaryLink} disabled={busy} onClick={() => { setPreview(undefined); setNotice(undefined); }}>Edit Scenario</button>
