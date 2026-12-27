@@ -3,6 +3,7 @@ import { bookingRange, easternDate, easternTime, isDate, overlaps, type BusyRang
 import { bookingPage } from './booking-storage.ts';
 import { addCivilDays, policyAllowsAppointment } from './availability-policy.ts';
 import { getAvailabilityPolicy } from './availability-storage.ts';
+import { postponedCalendarRemoval } from './appointment-policy.ts';
 
 export async function calendarBusy(start: Date, end: Date): Promise<BusyRange[]> {
   const calendar = Deno.env.get('GOOGLE_CALENDAR_ID');
@@ -41,17 +42,17 @@ export async function calendarBusy(start: Date, end: Date): Promise<BusyRange[]>
   return busy;
 }
 
-export async function combinedBusy(start: Date, end: Date, bookingId?: string, calendarEventId?: string) {
-  const stored = async () => {
+async function storedBusy(start: Date, end: Date, postponedHolds: boolean, bookingId?: string) {
     const confirmed: BusyRange[] = [];
     let cursor = '';
-    const scope = { from: easternDate(start), to: easternDate(end) };
+    const scope = { from: easternDate(start), to: easternDate(end), postponedHolds };
     do {
       const page = await bookingPage(false, cursor, scope);
       for (const booking of page.values) {
-        if (booking.bookingId === bookingId) continue;
-        const date = booking.selectedDate;
-        const range = bookingRange(date, booking.selectedTime);
+        if (booking.bookingId === bookingId || (postponedHolds && !postponedCalendarRemoval(booking))) continue;
+        const slot = postponedHolds ? booking.postponement : booking;
+        const date = slot.selectedDate;
+        const range = bookingRange(date, slot.selectedTime);
         if (range) confirmed.push(range);
         else if (isDate(date)) {
           confirmed.push({ start: new Date(easternTime(date)).toISOString(), end: new Date(easternTime(date, 24 * 60)).toISOString() });
@@ -60,13 +61,19 @@ export async function combinedBusy(start: Date, end: Date, bookingId?: string, c
       cursor = page.next ?? '';
     } while (cursor);
     return confirmed;
-  };
-  const [events, confirmed] = await Promise.all([calendarBusy(start, end), stored()]);
-  return [...events.filter(event => !calendarEventId || event.id !== calendarEventId), ...confirmed];
+}
+
+export async function combinedBusy(start: Date, end: Date, bookingId?: string, calendarEventId?: string) {
+  // Read confirmed records first so a transition to a removal hold cannot fall between both reads.
+  const [events, stored] = await Promise.all([calendarBusy(start, end), storedBusy(start, end, false, bookingId)
+    .then(async confirmed => [...confirmed, ...await storedBusy(start, end, true)])]);
+  return [...events.filter(event => !calendarEventId || event.id !== calendarEventId), ...stored];
 }
 
 export async function adminCalendarBlocks(start: Date, end: Date) {
-  const events = await calendarBusy(start, end);
+  const [calendarEvents, holds] = await Promise.all([calendarBusy(start, end), storedBusy(start, end, true)]);
+  const events = [...calendarEvents, ...holds.filter(hold => !calendarEvents.some(event => overlaps(hold, event) &&
+    Date.parse(event.start) <= Date.parse(hold.start) && Date.parse(event.end) >= Date.parse(hold.end)))];
   if (!events.length) return [];
   // Only suppress an event when the linked, confirmed booking represents the exact
   // same interval. A stale or orphaned link can still block the live calendar.

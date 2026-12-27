@@ -1,5 +1,5 @@
 import { getGoogleAccessToken } from './google-auth.tsx';
-import { calendarInstructions, calendarTitle, locationReady } from './appointment-policy.ts';
+import { calendarInstructions, calendarTitle, locationReady, postponedCalendarRemoval } from './appointment-policy.ts';
 import { bookingRange, ZONE } from './scheduling.ts';
 
 async function calendarRoot(bookingId: string) {
@@ -52,6 +52,9 @@ export async function synchronizeCalendar(booking: any, remove: boolean) {
   if (remove) {
     const response = await request(url, 'DELETE');
     if (!response.ok && ![404, 410].includes(response.status)) throw new Error('Google Calendar did not remove the event.');
+    if (!response.ok && postponedCalendarRemoval(booking) && (await inspectLinkedEvent(id, Date.now())) !== 'not-found') {
+      throw new Error('Calendar event removal could not be verified.');
+    }
     delete booking.calendarEventId;
     booking.calendarSync = { status: 'synced', at: now };
     return;

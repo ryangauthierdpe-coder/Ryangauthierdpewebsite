@@ -3,7 +3,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as kv from './kv_store.tsx';
 import { inspectLinkedEvent, stableCalendarId, synchronizeCalendar } from './appointment-calendar.ts';
 import { calendarIssue, calendarReviewSignature } from './calendar-review.ts';
-import { ADMIN_OFFICE, boundedText, GON_NAME, locationReady, parseEasternDeadline, PROPOSAL_VALIDITY_MS, serviceFeeCents, serviceLabel, usesAdministrativeLocation as adminService, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type ProposalTerms, type ProposalView } from './appointment-policy.ts';
+import { ADMIN_OFFICE, AWAITING_RESCHEDULE, boundedText, GON_NAME, locationReady, parseEasternDeadline, postponedCalendarRemoval, postponementReasons, PROPOSAL_VALIDITY_MS, serviceFeeCents, serviceLabel, usesAdministrativeLocation as adminService, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type Postponement, type ProposalTerms, type ProposalView } from './appointment-policy.ts';
 import { fallbackEnvelope, mailbox, mailTerms, renderAppointmentMail, renderScenarioDigest, renderWebsiteMessage, requestPreference, sendEnvelope } from './appointment-mail.ts';
 import { resolvePracticalRating } from './applicant-resources.ts';
 import { busyForDay, confirmationProblem } from './live-availability.ts';
@@ -179,7 +179,9 @@ async function sync(b: any, key: string, remove: boolean) {
   b.calendarSync = { status: 'failed', at: timestamp(), reason: 'Calendar change has not been verified. Retry synchronization.' };
   await persist(key, b);
   try { await synchronizeCalendar(b, remove); }
-  catch { b.calendarSync.reason = 'Google Calendar could not be synchronized. Retry from the booking record.'; }
+  catch { b.calendarSync.reason = postponedCalendarRemoval(b)
+    ? 'The previous Calendar event could not be removed. The old slot is still held. Retry Calendar removal from this record.'
+    : 'Google Calendar could not be synchronized. Retry from the booking record.'; }
   await persist(key, b);
 }
 
@@ -199,7 +201,8 @@ function approvedLocation(input: any): ApprovedLocation {
 const approvedLabel = (location: ApprovedLocation) => location.kind === 'WST' ? WST_TERMINAL : [location.airport, location.address].filter(Boolean).join(', ');
 const isFuture = (b: any) => Date.parse(bookingRange(b.selectedDate, b.selectedTime)?.start ?? '') > Date.now();
 const canNotifyClosure = (b: any) => b.status === 'pending' ? isDate(b.selectedDate) && b.selectedDate >= easternDate() :
-  b.status === 'confirmed' && isFuture(b);
+  b.status === AWAITING_RESCHEDULE || (b.status === 'confirmed' && isFuture(b));
+const canReviewProposal = (b: any) => ['pending', 'confirmed', AWAITING_RESCHEDULE].includes(b?.status);
 function requireUpcoming(b: any) {
   if (b.status !== 'confirmed' || !isFuture(b) || b.deletedAt) throw new Problem('This action is only available for confirmed, upcoming appointments.', 409);
 }
@@ -229,7 +232,7 @@ function applyFields(b: any, input: Record<string, any>) {
     next.email = email;
   }
   if (input.serviceType !== undefined && input.serviceType !== b.serviceType) {
-    if (!getService(input.serviceType) || b.status === 'confirmed') throw new Problem('Select a valid service. A confirmed service cannot be changed directly.');
+    if (!getService(input.serviceType) || b.status === 'confirmed' || b.status === AWAITING_RESCHEDULE) throw new Problem('Select a valid service. An existing appointment’s service cannot be changed directly.');
     next.serviceType = input.serviceType;
     if (input.examFee === undefined) throw new Problem('Set the booking-specific fee when changing services.');
   }
@@ -251,6 +254,7 @@ function applyFields(b: any, input: Record<string, any>) {
   if (formatChanged && next.appointmentMode === 'remote' && (!getService(next.serviceType)?.remote ||
     (!next.remoteIacraAcknowledged && !next.rtEligibilityVerified && input.rtEligibilityVerified !== true))) throw new Problem('Remote Technology is not available or eligibility has not been verified.');
   if (input.rtEligibilityVerified === true) next.rtEligibilityVerified = true;
+  else if (input.rtEligibilityVerified === false && b.status === AWAITING_RESCHEDULE) next.rtEligibilityVerified = false;
   if (input.location && input.location !== b.location && input.approvedLocation === undefined) {
     // Legacy text is read-only; require explicit fields when approving a new location.
     throw new Problem('Use Examiner-Approved Testing Location to change the location.');
@@ -296,7 +300,18 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   if (typeof input.expectedVersion !== 'string') throw new Problem('Refresh the dashboard to load the record version before saving.', 409);
   checkVersion(b, input.expectedVersion);
   const status = input.status ?? b.status;
-  if (!['pending', 'confirmed', 'completed', 'cancelled'].includes(status)) throw new Problem('Choose a valid booking status.');
+  const awaiting = b.status === AWAITING_RESCHEDULE;
+  if (!['pending', 'confirmed', 'completed', 'cancelled'].includes(status) && !(awaiting && status === AWAITING_RESCHEDULE)) throw new Problem('Choose a valid booking status.');
+  if (awaiting && status !== 'confirmed' && (['pending', 'completed'].includes(status) || input.selectedDate !== undefined || input.selectedTime !== undefined || input.applyProposal)) {
+    throw new Problem('Confirm a new date or cancel this postponed appointment. An unconfirmed date cannot be saved as its active slot.', 409);
+  }
+  if (awaiting && status === 'confirmed' && postponedCalendarRemoval(b)) {
+    throw new Problem('Retry removal of the previous Calendar event before confirming a new date.', 409);
+  }
+  if (b.status === 'cancelled' && b.postponement && !b.selectedDate &&
+    (status !== 'cancelled' || input.selectedDate !== undefined || input.selectedTime !== undefined || input.applyProposal)) {
+    throw new Problem('This postponed appointment was permanently cancelled.', 409);
+  }
   if ((b.status === 'confirmed' && status === 'pending') || (b.status === 'pending' && status === 'completed')) {
     throw new Problem('Use cancellation for a confirmed appointment, or decline a pending request.');
   }
@@ -347,32 +362,33 @@ async function update(c: Context, id: string, b: any, input: Record<string, any>
   if (['name', 'email', 'phone', 'iacraFtn', 'aircraftMakeModel', 'notes'].some(key => b[key] !== next[key])) {
     logHistory(next, 'Booking Record Corrected', 'Applicant details or booking notes updated.');
   }
-  if (status === 'cancelled' && cancel) next.closeType = b.status === 'confirmed' || b.status === 'completed' ? 'cancellation' : 'decline';
+  if (status === 'cancelled' && cancel) next.closeType = awaiting || b.status === 'confirmed' || b.status === 'completed' ? 'cancellation' : 'decline';
   else if (status !== 'cancelled') delete next.closeType;
   next.updatedAt = timestamp();
   const notifyClosure = cancel && canNotifyClosure(b);
   if (notifyClosure) next.applicantCloseExplanation = trim(input.applicantCloseExplanation, 1200);
   else if (status !== 'cancelled') delete next.applicantCloseExplanation;
-  const type: MessageType | undefined = confirm ? 'confirmation' : cancel ? (notifyClosure ? next.closeType : undefined) :
+  const type: MessageType | undefined = confirm ? (awaiting ? 'reschedule' : 'confirmation') : cancel ? (notifyClosure ? next.closeType : undefined) :
     changed && status === 'confirmed' && isFuture(next) ? 'reschedule' : changed && status === 'pending' && !statusChanged ? 'pending-update' : undefined;
   // Record a Not Sent state before external calls so a timeout does not hide pending work.
   const version = String(next.revision ?? 0);
   if (type) next.latestNotificationType = type;
   if (type === 'reschedule' || type === 'pending-update') {
-    if (b.email === next.email) next.notificationChange = { type, revision: next.revision, previous: mailTerms(b) };
-    else delete next.notificationChange;
+    next.notificationChange = { type, revision: next.revision, reconfirmed: awaiting && confirm,
+      ...(b.email === next.email && { previous: mailTerms(awaiting ? { ...b, selectedDate: b.postponement.selectedDate, selectedTime: b.postponement.selectedTime } : b) }) };
   }
   if (status === 'confirmed' && (confirm || slotChanged)) {
     await lease(availabilityLease, async () => {
       const problem = await confirmationProblem(next, b.calendarEventId);
       if (problem) throw new Problem(problem.error, problem.status);
+      if (awaiting) logHistory(next, 'Appointment Reconfirmed', `${next.selectedDate} · ${next.selectedTime} Eastern Time.`);
       await persist(id, next);
     });
   } else await persist(id, next);
   if (status === 'confirmed' && (confirm || (changed && isFuture(next)))) await sync(next, id, false);
-  else if ((cancel || (b.status === 'confirmed' && status === 'pending')) && (next.calendarEventId || next.calendarSync)) await sync(next, id, true);
+  else if (cancel && (awaiting ? postponedCalendarRemoval(next) : next.calendarEventId || next.calendarSync)) await sync(next, id, true);
   const entry = type ? await dispatch(next, id, type, version, input.sendEmail !== false,
-    { previous: next.notificationChange?.revision === next.revision ? next.notificationChange?.previous : undefined }) : undefined;
+    next.notificationChange?.revision === next.revision ? next.notificationChange : {}) : undefined;
   return result(c, next, entry);
 }
 
@@ -641,6 +657,33 @@ export function registerBookingOperations(app: Hono, api: string) {
   }));
   app.put(`${root}/:id`, revise);
   app.put(`${root}/:id/update-full`, revise);
+  app.post(`${root}/:id/postpone`, mutate(async (c, id) => {
+    const { booking: b } = await getBooking(id);
+    const input = await body(c);
+    if (typeof input.expectedVersion !== 'string') throw new Problem('Refresh this appointment before postponing it.', 409);
+    checkVersion(b, input.expectedVersion);
+    requireUpcoming(b);
+    if (b.outcome) throw new Problem('An appointment with a recorded outcome cannot be postponed.', 409);
+    if (typeof input.reason !== 'string' || !Object.hasOwn(postponementReasons, input.reason)) throw new Problem('Choose a postponement reason.');
+    const at = timestamp();
+    const revision = (b.revision ?? 0) + 1;
+    const prior: Postponement = { at, revision, reason: input.reason as Postponement['reason'], notes: trim(input.notes, 1200), selectedDate: b.selectedDate, selectedTime: b.selectedTime, calendarEventId: b.calendarEventId };
+    const remove = !!(b.calendarEventId || b.calendarSync);
+    b.postponement = prior;
+    b.status = AWAITING_RESCHEDULE;
+    b.selectedDate = b.selectedTime = '';
+    b.revision = revision;
+    b.updatedAt = at;
+    b.latestNotificationType = 'postponement';
+    delete b.notificationChange;
+    delete b.zoomSentRevision;
+    if (!b.proposal?.applied) archiveProposal(b, 'withdrawn');
+    logHistory(b, 'Appointment Postponed', `${prior.selectedDate} · ${prior.selectedTime} Eastern Time. Reason: ${postponementReasons[prior.reason]}.${prior.notes ? `\n${prior.notes}` : ''}${prior.calendarEventId ? ` Prior Calendar link: ${prior.calendarEventId}.` : ''}`);
+    // Persist the incomplete removal before calling Google, including on a lost response.
+    if (remove) await sync(b, id, true);
+    else await persist(id, b);
+    return result(c, b, await dispatch(b, id, 'postponement', String(b.revision), input.sendEmail !== false));
+  }));
   app.post(`${root}/:id/outcome`, mutate(async (c, id) => {
     const { booking: b } = await getBooking(id);
     const input = await body(c);
@@ -695,7 +738,7 @@ export function registerBookingOperations(app: Hono, api: string) {
       const service = getService(original.serviceType);
       const sameApplicant = b.iacraFtn && original.iacraFtn ? String(b.iacraFtn).trim() === String(original.iacraFtn).trim() :
         !!mailbox(b.email) && mailbox(b.email)?.toLowerCase() === mailbox(original.email)?.toLowerCase();
-      if ((!service?.hours && !/^checkride(?:-|$)/.test(original.serviceType)) || !sameApplicant || adminService(original.serviceType) || !isDate(original.selectedDate) || original.selectedDate > b.selectedDate ||
+      if ((!service?.hours && !/^checkride(?:-|$)/.test(original.serviceType)) || !sameApplicant || adminService(original.serviceType) || !isDate(original.selectedDate) || original.selectedDate > (b.selectedDate || b.postponement?.selectedDate || '') ||
         !['confirmed', 'completed'].includes(original.status)) throw new Problem('Select an earlier practical test record.');
       b.originalBookingId = original.bookingId; delete b.originalOutsideSystem;
     }
@@ -708,10 +751,11 @@ export function registerBookingOperations(app: Hono, api: string) {
     const input = await body(c);
     checkVersion(b, input.expectedVersion);
     let entry: Communication | undefined = b.communications?.find((item: Communication) => item.id === input.messageId);
+    const revision = (b.latestNotificationType === 'postponement' ? b.postponement?.revision : b.revision) ?? 0;
     if (input.missing === true && b.latestNotificationType &&
       !b.communications?.some((item: Communication) => item.type === b.latestNotificationType &&
-        (item.id.endsWith(`/${b.revision ?? 0}`) || item.id.includes(`/${b.revision ?? 0}/resend-`)))) {
-      entry = { id: `${id}/${b.latestNotificationType}/${b.revision ?? 0}`, type: b.latestNotificationType, recipient: b.email, at: timestamp(),
+        (item.id.endsWith(`/${revision}`) || item.id.includes(`/${revision}/resend-`)))) {
+      entry = { id: `${id}/${b.latestNotificationType}/${revision}`, type: b.latestNotificationType, recipient: b.email, at: timestamp(),
         status: 'not-sent', reason: 'No attempt was recorded for this version. Examiner reviewed the outstanding issue.' };
       (b.communications ??= []).push(entry);
     }
@@ -726,10 +770,11 @@ export function registerBookingOperations(app: Hono, api: string) {
     if (key !== id) return result(c, b);
     checkVersion(b, c.req.query('version'));
     const before = b.status;
+    if (postponedCalendarRemoval(b)) throw new Problem('Retry the previous Calendar event removal before moving this record to Trash.', 409);
     let entry: Communication | undefined;
     if (before !== 'cancelled' && before !== 'completed') {
       b.status = 'cancelled'; b.revision = (b.revision ?? 0) + 1;
-      b.closeType = before === 'confirmed' ? 'cancellation' : 'decline';
+      b.closeType = before === 'confirmed' || before === AWAITING_RESCHEDULE ? 'cancellation' : 'decline';
       const canNotify = canNotifyClosure({ ...b, status: before });
       if (canNotify) b.latestNotificationType = b.closeType;
       archiveProposal(b, 'withdrawn');
@@ -795,7 +840,10 @@ export function registerBookingOperations(app: Hono, api: string) {
     const input = await body(c, true);
     checkVersion(b, input.expectedVersion);
     const closed = key !== id || b.status === 'cancelled';
-    if (closed) {
+    if (key === id && postponedCalendarRemoval(b)) {
+      if (typeof input.expectedVersion !== 'string') throw new Problem('Refresh the appointment before retrying Calendar removal.', 409);
+      await sync(b, key, true);
+    } else if (closed) {
       if (input.action !== 'remove-linked' || !b.calendarEventId) {
         throw new Problem('Check the linked Calendar event before requesting removal.', 409);
       }
@@ -882,7 +930,7 @@ export function registerBookingOperations(app: Hono, api: string) {
   }));
   app.post(`${root}/:id/proposal`, mutate(async (c, id) => {
     const { booking: b } = await getBooking(id);
-    if (!['pending', 'confirmed'].includes(b.status)) throw new Problem('This booking cannot receive a new proposal.', 409);
+    if (!canReviewProposal(b)) throw new Problem('This booking cannot receive a new proposal.', 409);
     const input = await body(c);
     checkVersion(b, input.expectedVersion);
     if (input.action === 'withdraw') {
@@ -914,7 +962,7 @@ export function registerBookingOperations(app: Hono, api: string) {
       }
       if (prior?.status === 'accepted' || (prior && Date.now() - Date.parse(prior.at) < 30000)) return result(c, b, prior);
     }
-    const problem = await confirmationProblem(draft, b.calendarEventId);
+    const problem = await confirmationProblem(draft, b.status === AWAITING_RESCHEDULE ? undefined : b.calendarEventId);
     if (problem) throw new Problem(problem.error, problem.status);
     if (deadline <= Date.now()) throw new Problem('The proposal deadline has already passed. Choose a later expiration.');
     const origin = publicOrigin();
@@ -945,7 +993,7 @@ export function registerBookingOperations(app: Hono, api: string) {
     const verify = async () => {
       const booking = await kv.get(id);
       const proposal: StoredProposal | undefined = booking?.proposal;
-      if (!proposal || !['pending', 'confirmed'].includes(booking.status) || proposal.version !== input.version ||
+      if (!proposal || !canReviewProposal(booking) || (booking.status === AWAITING_RESCHEDULE && proposal.applied) || proposal.version !== input.version ||
         proposal.tokenHash !== tokenHash || proposal.serviceType !== booking.serviceType || proposal.recipient !== booking.email ||
         !['awaiting', 'accepted', 'declined'].includes(proposal.status) ||
         !(Date.parse(proposal.expiresAt) > Date.now()) || !isFuture(proposal)) throw new Problem('This proposal link has expired or is no longer current. Contact Ryan if you need an updated link.', 410);
@@ -1000,16 +1048,16 @@ export function registerBookingOperations(app: Hono, api: string) {
     checkVersion(b, expectedVersion);
     if (!uuid.test(actionId ?? '')) throw new Problem('A resend action ID is required.');
     const eligible: MessageType[] = key !== id || b.status === 'cancelled' ?
-      (b.closeType && b.latestNotificationType === b.closeType && (b.closeType === 'decline' || isFuture(b)) ? [b.closeType] : []) :
-      b.status === 'pending' ? ['receipt', 'pending-update', 'request-alert'] : b.status === 'confirmed' && isFuture(b) ?
+      (b.closeType && b.latestNotificationType === b.closeType && (b.closeType === 'decline' || isFuture(b) || (b.postponement && !b.selectedDate)) ? [b.closeType] : []) :
+      b.status === AWAITING_RESCHEDULE ? ['postponement'] : b.status === 'pending' ? ['receipt', 'pending-update', 'request-alert'] : b.status === 'confirmed' && isFuture(b) ?
         ['confirmation', 'reschedule', 'reminder', ...(b.appointmentMode === 'remote' && b.zoomLink ? ['zoom' as const] : [])] : [];
     if (!eligible.includes(type)) throw new Problem('That message is not applicable to the current booking.', 409);
     const latest = lastMessage(b, type);
     if (latest?.status === 'unverified' && !b.reviewedCommunications?.includes(latest.id)) throw new Problem('Review the unverified send before intentionally resending.', 409);
     const recentlyResent = latest?.id.includes('/resend-') && Date.now() - Date.parse(latest.at) < 30000;
-    const entry = recentlyResent ? latest : await dispatch(b, key, type, `${b.revision ?? 0}/resend-${actionId}`, true,
-      { notice: type === 'receipt' ? activeNotice(await getOperationsSettings()) ?? undefined : undefined,
-        previous: b.notificationChange?.type === type && b.notificationChange?.revision === b.revision ? b.notificationChange?.previous : undefined });
+    const entry = recentlyResent ? latest : await dispatch(b, key, type, `${type === 'postponement' ? b.postponement.revision : b.revision ?? 0}/resend-${actionId}`, true,
+      { ...(b.notificationChange?.type === type && b.notificationChange?.revision === b.revision ? b.notificationChange : {}),
+        notice: type === 'receipt' ? activeNotice(await getOperationsSettings()) ?? undefined : undefined });
     if (type === 'zoom' && entry?.status === 'accepted' && b.zoomSentRevision !== (b.revision ?? 0)) { b.zoomSentRevision = b.revision ?? 0; await persist(key, b); }
     return result(c, b, entry);
   }));

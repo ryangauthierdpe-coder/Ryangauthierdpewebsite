@@ -1,4 +1,4 @@
-import { category, formatLabel, locationName, requestedLocation, serviceName, statusLabel, type Booking } from './admin-data';
+import { category, displayServiceId, formatLabel, locationName, requestedLocation, savedMeetingLocation, serviceName, statusLabel, type Booking } from './admin-data';
 import { bookingRange, easternTime, isDate, ZONE } from './supabase/functions/server/scheduling';
 
 export const calendarViews = ['Day', 'Week', 'Month', 'List'] as const;
@@ -14,12 +14,12 @@ const shortNames: Record<string, string> = {
   'retest-flight-only': 'Retest', 'retest-ground-flight': 'Retest', continuation: 'Continuation',
   'cfi-renewal': 'Flight Instructor Renewal', military: 'Military Competency',
 };
-export const shortService = (b: Booking) => shortNames[b.serviceType] || serviceName(b.serviceType);
+export const shortService = (b: Booking) => shortNames[displayServiceId(b.serviceType)] || serviceName(b.serviceType);
 export const serviceKind = (b: Booking) => category(b) === 'Administrative' ? 'admin' : ['Retest', 'Continuation'].includes(category(b)) ? 'follow' : 'practical';
 export const closed = (b: Booking) => ['completed', 'cancelled'].includes(b.status);
 export const remote = (b: Booking) => formatLabel(b) === 'Remote Technology' || (b.status === 'pending' && b.requestedAppointmentMode === 'remote');
 export const calendarLocation = (b: Booking) => remote(b) ? (b.status === 'pending' ? 'Zoom requested' : 'Remote Technology · Zoom') :
-  locationName(b) !== 'Unknown' ? locationName(b) : b.status === 'pending' && requestedLocation(b) ? `Requested: ${requestedLocation(b)}` : 'Location not verified';
+  locationName(b) !== 'Unknown' ? locationName(b) : savedMeetingLocation(b) || (b.status === 'pending' && requestedLocation(b) ? `Requested: ${requestedLocation(b)}` : 'Location not recorded');
 export const calendarMatch = (b: Booking, f: CalendarFilters) => !b.deletedAt &&
   (b.status === 'confirmed' ? f.confirmed : b.status === 'pending' ? f.pending : closed(b) && f.closed) && f[serviceKind(b)] && (!remote(b) || f.remote);
 

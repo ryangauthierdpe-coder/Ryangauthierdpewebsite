@@ -1,6 +1,6 @@
 import { applicantPreparationEmail, MEETING_LOCATION, resolvePracticalRating } from './applicant-resources.ts';
 import { scenarioGuide, scenarioRating, type ScenarioDraft } from './scenario-policy.ts';
-import { ADMIN_OFFICE, applicantCalendarUrl, appointmentDate, easternTimestamp, FOLLOW_UP_EMAIL, locationReady, money, POLICY_PATH, PRACTICAL_TEST_PAYMENT, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, ZOOM_LOCATION, type MessageType, type ProposalView } from './appointment-policy.ts';
+import { ADMIN_OFFICE, applicantCalendarUrl, appointmentDate, easternTimestamp, FOLLOW_UP_EMAIL, locationReady, money, POLICY_PATH, PRACTICAL_TEST_PAYMENT, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, ZOOM_LOCATION, type MessageType, type Postponement, type ProposalView } from './appointment-policy.ts';
 import { bookingRange, FOLLOW_UP_TIME, getService, isDate } from './scheduling.ts';
 
 export const RYAN = 'RyanGauthierDPE@gmail.com';
@@ -28,7 +28,7 @@ const signature = `<p>Best,<br>Ryan Gauthier<br>Designated Pilot Examiner<br>${l
 const policies = `<p>${link('Payment and Cancellation Policies', `https://dperyan.com${POLICY_PATH}`)}</p>`;
 const wrap = (heading: string, body: string) => `<div style="max-width:640px;margin:auto;padding:20px;font:16px/1.55 Arial,sans-serif;color:#172d30"><p style="color:#065f46;font-weight:700">Ryan Gauthier · Designated Pilot Examiner</p><h1 style="font-size:24px;line-height:1.25">${escapeHtml(heading)}</h1>${body}</div>`;
 export type Envelope = { from: string; to: string[]; cc?: string[]; reply_to?: string; subject: string; html: string };
-type BookingMailOptions = { proposal?: ProposalView; reviewUrl?: string; notice?: string; previous?: MailTerms; scenario?: ScenarioDraft };
+type BookingMailOptions = { proposal?: ProposalView; reviewUrl?: string; notice?: string; previous?: MailTerms; scenario?: ScenarioDraft; reconfirmed?: boolean };
 const adminUrl = (id: string) => `https://dperyan.com/admin#appointment=${encodeURIComponent(id)}`;
 const dateLabel = (value: unknown) => isDate(value) ? appointmentDate(value) : '';
 const timeLabel = (day: string, time: string) => time === FOLLOW_UP_TIME ? time : bookingRange(day, time) ? `${time} Eastern Time` : '';
@@ -144,8 +144,8 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
       break;
     case 'confirmation':
     case 'reschedule':
-      heading = type === 'confirmation' ? 'Appointment Confirmed' : 'Appointment Updated';
-      body = `${greeting}<p>${type === 'confirmation' ? 'I’ve confirmed your appointment. I look forward to meeting with you.' : 'I’ve updated your confirmed appointment. Please replace or update your previous personal calendar entry.'}</p>${type === 'reschedule' ? changes(options.previous, terms, feeLabel) : ''}${details}${fees}${showPayment ? `<p>${PRACTICAL_TEST_PAYMENT}</p>` : ''}${b.appointmentMode === 'remote' ? `<p>${type === 'confirmation' ? 'We’ll meet remotely via Zoom. I’ll send the meeting link and any joining instructions separately before your appointment.' : 'I’ll verify the Zoom joining details and send any changes separately before your appointment.'} The calendar link does not include Zoom joining credentials.</p>` : ''}${preparation}${calendarLink}${policies}`;
+      heading = options.reconfirmed ? 'Appointment Reconfirmed' : type === 'confirmation' ? 'Appointment Confirmed' : 'Appointment Updated';
+      body = `${greeting}<p>${options.reconfirmed ? 'I’ve confirmed the new date and time for your postponed appointment. The updated details are below.' : type === 'confirmation' ? 'I’ve confirmed your appointment. I look forward to meeting with you.' : 'I’ve updated your confirmed appointment. Please replace or update your previous personal calendar entry.'}</p>${type === 'reschedule' ? changes(options.previous, terms, feeLabel) : ''}${details}${fees}${showPayment ? `<p>${PRACTICAL_TEST_PAYMENT}</p>` : ''}${b.appointmentMode === 'remote' ? `<p>${type === 'confirmation' ? 'We’ll meet remotely via Zoom. I’ll send the meeting link and any joining instructions separately before your appointment.' : 'I’ll verify the Zoom joining details and send any changes separately before your appointment.'} The calendar link does not include Zoom joining credentials.</p>` : ''}${preparation}${calendarLink}${policies}`;
       break;
     case 'pending-update':
       heading = 'Pending Appointment Request Updated';
@@ -157,8 +157,17 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
       break;
     case 'cancellation':
       heading = 'Appointment Cancelled';
-      body = `${greeting}<p>I’ve cancelled the confirmed appointment below. Please remove any personal calendar entry you created. If you’d like to reschedule, please get in touch.</p>${explanation}${details}${policies}`;
+      body = !b.selectedDate && b.postponement
+        ? `${greeting}<p>I’ve closed the postponed ${escapeHtml(service)} appointment. No replacement date is scheduled.</p>${explanation}${policies}`
+        : `${greeting}<p>I’ve cancelled the confirmed appointment below. Please remove any personal calendar entry you created. If you’d like to reschedule, please get in touch.</p>${explanation}${details}${policies}`;
       break;
+    case 'postponement': {
+      const prior: Postponement = b.postponement;
+      heading = 'Appointment Postponed';
+      const reason = { weather: 'weather', aircraft: 'an aircraft or maintenance issue', applicant: 'an applicant request', examiner: 'examiner availability', other: 'a scheduling change' }[prior.reason];
+      body = `${greeting}<p>Your appointment originally scheduled for ${escapeHtml(timeAndDate(prior.selectedDate, prior.selectedTime))} has been postponed due to ${reason}.</p><p>No replacement date has been set. Your appointment information remains on file; you do not need to submit a new booking request. Please remove any personal calendar entry you created for the old date.</p><p>Please ${link('check my availability at DPERyan.com', 'https://dperyan.com/schedule')} and reply to coordinate a new date. I’ll send an updated confirmation once we’ve agreed on the new appointment.</p>${prior.notes ? `<p>${plainLines(prior.notes)}</p>` : ''}`;
+      break;
+    }
     case 'reminder':
       heading = 'Appointment Reminder';
       body = `${greeting}<p>A quick reminder about your upcoming appointment.</p>${details}${b.appointmentMode === 'remote' ? '<p>Use the joining link and instructions in your separate Zoom email. Please contact me if you haven’t received them.</p>' : ''}${!admin ? '<p>Please review the weather and aircraft suitability before departure. Let me know if conditions may prevent a safe practical test.</p>' : ''}${preparation}`;

@@ -17,7 +17,8 @@ function load(name) {
   return result;
 }
 const { attention, attentionGroups, blankFilters, calendarIssue, compareAgenda, csvCell, formatLabel, locationName, match,
-  operationalCsv, outcomeLabel, recordedAmounts, scheduledHours, submissionDate, waiting, recentCloseOut, legacyLocationCandidate } = load('admin-data.ts');
+  operationalCsv, outcomeLabel, recordedAmounts, scheduledHours, submissionDate, waiting, recentCloseOut, category,
+  confirmedConflicts, serviceName, savedMeetingLocation } = load('admin-data.ts');
 const { bookedRange, busyOnDay, calendarMatch, calendarPeriod, calendarLocation, moveDate, defaultCalendarFilters, shortService, startDraftTime, timelineLanes } = load('admin-calendar-data.ts');
 const future = '2026-12-22', now = Date.parse('2026-12-21T16:00:00Z');
 const fixture = { bookingId: 'booking_fixture_example', name: 'Fictional Applicant', serviceType: 'pp-initial-asel', status: 'confirmed',
@@ -56,9 +57,35 @@ assert.equal(recentCloseOut(concluded, now), true);
 for (const record of [old, fixture, { ...concluded, status: 'completed' }, { ...concluded, status: 'pending' }, { ...concluded, selectedTime: 'Unknown' }]) {
   assert.equal(recentCloseOut(record, now), false);
 }
-assert.equal(legacyLocationCandidate(old, now), true);
-assert.equal(legacyLocationCandidate({ ...old, appointmentMode: 'remote' }, now), false);
-assert.equal(legacyLocationCandidate({ ...old, location: 'Example Airport', verifiedLegacyLocation: true }, now), false);
+const imported = Object.freeze({ ...fixture, serviceType: 'checkride-ppasel', location: 'Example Airport', calendarEventId: 'existing-event' });
+assert.deepEqual(codes(imported), []);
+assert.equal(savedMeetingLocation(imported), 'Example Airport');
+assert.equal(locationName(imported), 'Unknown', 'Recorded text is not automatically verified');
+assert.equal(calendarLocation(imported), 'Example Airport');
+assert.equal(serviceName(imported.serviceType), serviceName(fixture.serviceType));
+assert.equal(serviceName('checkride-unmapped'), 'checkride-unmapped');
+assert.equal(category(imported), 'Initial Test');
+assert.ok(match(imported, { ...blankFilters, service: fixture.serviceType, location: 'Example Airport' }, now));
+assert.equal(calendarIssue(imported, now), undefined);
+assert.equal(imported.calendarEventId, 'existing-event');
+assert.equal(imported.serviceType, 'checkride-ppasel');
+assert.ok(codes({ ...imported, status: 'pending' }).includes('pending'));
+for (const location of ['', 'TBD', 'Zoom']) assert.ok(codes({ ...imported, location }).includes('location'));
+assert.ok(codes({ ...imported, requestedLocationChoice: 'alternate' }).includes('location'));
+assert.ok(codes({ ...imported, calendarSync: { status: 'failed' } }).includes('calendar'));
+for (const change of [{ selectedDate: '' }, { selectedTime: 'Unknown' }, { serviceType: '' }]) {
+  assert.ok(codes({ ...imported, ...change }).includes('missing-details'));
+}
+const savedZoom = { ...imported, serviceType: 'military', appointmentMode: 'remote', location: 'Remote Technology — Zoom', zoomLink: 'https://example.test/meeting' };
+assert.ok(!codes(savedZoom).includes('zoom-review'));
+assert.ok(codes({ ...savedZoom, zoomLink: undefined }).includes('zoom-needed'));
+const overlapping = { ...imported, bookingId: 'booking_overlap', selectedTime: '3:00 PM - 5:00 PM' };
+const adjacent = { ...imported, bookingId: 'booking_adjacent', selectedTime: '5:00 PM - 6:00 PM' };
+const overlappingPending = { ...overlapping, bookingId: 'booking_pending', status: 'pending' };
+const conflicts = confirmedConflicts([imported, overlapping, adjacent, overlappingPending, old], now);
+assert.deepEqual([...conflicts].sort(), [imported.bookingId, overlapping.bookingId].sort());
+assert.ok(match(imported, { ...blankFilters, issue: 'queue:conflict' }, now, conflicts));
+assert.equal(attentionGroups([imported, overlapping, adjacent], now)[0].list.length, 2);
 for (const status of ['confirmed', 'completed', 'cancelled']) {
   const historic = { ...old, status };
   assert.deepEqual(codes(historic), []);
@@ -66,6 +93,12 @@ for (const status of ['confirmed', 'completed', 'cancelled']) {
   assert.equal(calendarIssue(historic, now), 'historical');
   assert.ok(match(historic, { ...blankFilters, issue: 'historical-calendar' }, now));
 }
+const historicalImport = { ...imported, status: 'completed', selectedDate: old.selectedDate, calendarSync: old.calendarSync };
+assert.deepEqual(attentionGroups([historicalImport], now), []);
+assert.ok(match(historicalImport, { ...blankFilters, status: 'Completed', from: old.selectedDate, to: old.selectedDate }, now));
+const historicalCsv = operationalCsv([historicalImport]);
+assert.match(historicalCsv, /"Satisfactory","Unknown",[\s\S]*"900\.50","125\.50","1026\.00","6\.5"/);
+assert.ok(!historicalCsv.includes('Example Airport'), 'Unverified location text remains in details, not the verified export column.');
 const staleTrash = { ...old, deletedAt: '2026-12-20T12:00:00Z' };
 const currentTrash = { ...staleTrash, selectedDate: future, status: 'cancelled' };
 assert.equal(calendarIssue(staleTrash, now), 'historical');
@@ -74,6 +107,17 @@ assert.equal(calendarIssue({ ...currentTrash, calendarEventId: undefined }, now)
 assert.deepEqual(codes(currentTrash), ['calendar-linked']);
 const currentCancelled = { ...currentTrash, deletedAt: undefined, bookingId: 'booking_cancelled_fixture' };
 assert.equal(attentionGroups([currentTrash, currentCancelled], now)[0].list.length, 2);
+const postponed = { ...fixture, status: 'awaiting-reschedule', selectedDate: '', selectedTime: '', outcome: undefined,
+  postponement: { selectedDate: fixture.selectedDate, selectedTime: fixture.selectedTime, reason: 'weather', at: '2026-12-21T15:00:00Z', revision: 2 } };
+const postponedHold = { ...postponed, calendarEventId: 'fixture-postponed', calendarSync: { status: 'failed' } };
+assert.deepEqual(codes(postponed), ['awaiting-reschedule']);
+assert.deepEqual(codes(postponedHold), ['awaiting-reschedule', 'calendar']);
+assert.equal(attentionGroups([postponedHold], now)[0].list.length, 1);
+assert.ok(match(postponed, { ...blankFilters, status: 'Awaiting Reschedule' }, now));
+assert.ok(!match(postponed, { ...blankFilters, status: 'Pending Request' }, now));
+assert.equal(calendarMatch(postponed, defaultCalendarFilters), false);
+assert.equal(recentCloseOut(postponed, now), false);
+assert.ok(!codes({ ...postponed, status: 'cancelled' }).includes('awaiting-reschedule'));
 for (const b of [currentTrash, currentCancelled]) assert.ok(match(b, { ...blankFilters, issue: 'queue:calendar-linked' }, now));
 assert.ok(codes(fixture).includes('location'));
 const overdue = { ...old, bookingId: 'booking_overdue_fixture', status: 'pending', calendarSync: undefined, calendarEventId: undefined };

@@ -33,13 +33,19 @@ export type ApprovedLocation = { kind: 'WST' | 'GON' | 'other'; airport: string;
 export type ProposalTerms = { selectedDate: string; selectedTime: string; approvedLocation: ApprovedLocation; examFee: string; travelFeeCents: number };
 export type ProposalStatus = 'awaiting' | 'accepted' | 'declined' | 'withdrawn' | 'superseded';
 export type ProposalView = ProposalTerms & { version: number; status: ProposalStatus; remarks: string; expiresAt: string; respondedAt?: string };
-export type MessageType = 'request-alert' | 'receipt' | 'proposal' | 'revised-proposal' | 'proposal-accepted' | 'proposal-declined' | 'confirmation' | 'pending-update' | 'reschedule' | 'decline' | 'cancellation' | 'reminder' | 'zoom' | 'scenario';
+export const AWAITING_RESCHEDULE = 'awaiting-reschedule';
+export const postponementReasons = { weather: 'Weather', aircraft: 'Aircraft / Maintenance', applicant: 'Applicant Request', examiner: 'Examiner Availability', other: 'Other' } as const;
+export type Postponement = { at: string; reason: keyof typeof postponementReasons; notes: string; selectedDate: string; selectedTime: string; calendarEventId?: string; revision: number };
+export const postponedCalendarRemoval = (b: { status: string; postponement?: Postponement; selectedDate: string; calendarEventId?: string; calendarSync?: { status: string } }) =>
+  !!b.postponement && (b.status === AWAITING_RESCHEDULE || (b.status === 'cancelled' && !b.selectedDate)) &&
+  (!!b.calendarEventId || b.calendarSync?.status === 'failed');
+export type MessageType = 'request-alert' | 'receipt' | 'proposal' | 'revised-proposal' | 'proposal-accepted' | 'proposal-declined' | 'confirmation' | 'pending-update' | 'reschedule' | 'postponement' | 'decline' | 'cancellation' | 'reminder' | 'zoom' | 'scenario';
 export type Communication = { id: string; type: MessageType; recipient: string; at: string; status: 'not-sent' | 'unverified' | 'accepted' | 'failed' | 'fallback' | 'external'; reason?: string; fallbackToRyan?: boolean; providerId?: string; scenario?: ScenarioSnapshot };
 export const messageLabels: Record<MessageType, string> = {
   'request-alert': 'Internal Request Alert', receipt: 'Request Acknowledgment', proposal: 'Appointment Proposal',
   'revised-proposal': 'Revised Appointment Proposal', 'proposal-accepted': 'Proposal Accepted', 'proposal-declined': 'Proposal Declined',
   confirmation: 'Appointment Confirmation', 'pending-update': 'Pending Request Update', reschedule: 'Appointment Update',
-  decline: 'Request Decline', cancellation: 'Cancellation', reminder: 'Appointment Reminder', zoom: 'Zoom Meeting Details', scenario: 'Practical Test Scenario',
+  postponement: 'Appointment Postponement', decline: 'Request Decline', cancellation: 'Cancellation', reminder: 'Appointment Reminder', zoom: 'Zoom Meeting Details', scenario: 'Practical Test Scenario',
 };
 
 export const boundedText = (value: unknown, max = 180) => typeof value === 'string' ? value.trim().slice(0, max) : '';

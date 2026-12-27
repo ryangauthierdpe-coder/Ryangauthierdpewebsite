@@ -1,5 +1,6 @@
-import { appointmentDate, locationReady, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, type Communication } from './appointment-policy';
+import { AWAITING_RESCHEDULE, appointmentDate, locationReady, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, type Communication } from './appointment-policy';
 import { bookingRange, easternDate, getService, isDate } from './supabase/functions/server/scheduling';
+import { resolvePracticalRating } from '../../supabase/functions/server/applicant-resources';
 import type { AppointmentOperationsData } from './components/appointment-operations-panel';
 import { calendarIssue, slotStillRelevant } from '../../supabase/functions/server/calendar-review';
 import type { ScenarioRecord } from '../../supabase/functions/server/scenario-policy';
@@ -15,17 +16,28 @@ export type Booking = AppointmentOperationsData & {
 export const outcomes = { satisfactory: 'Satisfactory', unsatisfactory: 'Unsatisfactory', discontinued: 'Discontinued', 'administrative-completed': 'Administrative Service Completed', '': 'Not Recorded' };
 export const outcomeLabel = (b: Booking) => outcomes[b.outcome as keyof typeof outcomes] ?? outcomes[''];
 export const statusLabel = (b: Booking) => b.status === 'cancelled' ? (b.closeType === 'decline' ? 'Declined' : b.closeType === 'cancellation' ? 'Cancelled' : 'Closed (Type Unknown)') :
-  ({ pending: 'Pending Request', confirmed: 'Confirmed', completed: 'Completed' }[b.status] ?? b.status);
+  ({ pending: 'Pending Request', confirmed: 'Confirmed', completed: 'Completed', [AWAITING_RESCHEDULE]: 'Awaiting Reschedule' }[b.status] ?? b.status);
 export const formatLabel = (b: Booking) => b.appointmentMode === 'remote' ? 'Remote Technology' : b.appointmentMode === 'in-person' ? 'In Person' : 'Unknown';
-const legacyNames: Record<string, string> = { 'checkride-ppasel': 'Private Pilot – ASEL (Legacy)', 'checkride-ppamel': 'Private Pilot – AMEL (Legacy)', 'checkride-ir': 'Instrument Rating (Legacy)', 'checkride-cpasel': 'Commercial Pilot – ASEL (Legacy)', 'checkride-cpamel': 'Commercial Pilot – AMEL (Legacy)', checkride: 'Private Pilot – ASEL (Legacy)' };
-export const serviceName = (id: string) => legacyNames[id] ?? (id ? serviceLabel(id) : 'Unknown Service');
+export const displayServiceId = (id: string) => /^checkride(?:-|$)/.test(id) ? resolvePracticalRating(id) ?? id : id;
+export const serviceName = (id: string) => id ? serviceLabel(displayServiceId(id)) : 'Unknown Service';
 export const locationName = (b: Booking) => b.approvedLocation?.airport || (locationReady(b) ? b.location : undefined) || 'Unknown';
+export const savedMeetingLocation = (b: AppointmentOperationsData) => b.location?.trim() || '';
+export const recordedLocationOnly = (b: AppointmentOperationsData) => !b.approvedLocation && !b.requestedLocationChoice && !b.requestedAppointmentMode;
+function hasUsableRecordedLocation(b: AppointmentOperationsData) {
+  const saved = savedMeetingLocation(b);
+  return recordedLocationOnly(b) && b.status === 'confirmed' && b.appointmentMode !== 'remote' &&
+    Boolean(saved) && !/^(?:unknown|not recorded|not verified|not applicable|none|n\/?a|tbd|tba|to be (?:confirmed|determined|announced|arranged)|[-–—]+)$/i.test(saved) &&
+    !/\bzoom\b|remote technology/i.test(saved);
+}
+export const needsConfirmedLocationReview = (b: AppointmentOperationsData) => !locationReady(b) && !hasUsableRecordedLocation(b);
+export const needsZoomReview = (b: AppointmentOperationsData) => Boolean(b.zoomLink) && b.zoomSentRevision !== (b.revision ?? 0) &&
+  (!recordedLocationOnly(b) || b.zoomSentRevision !== undefined || (b.revision ?? 0) > 1 || Boolean(b.postponement));
 export const requestedLocation = (b: Booking) => b.requestedAirport || (b.requestedLocationChoice === 'wst' ? WST_NAME : '');
-export const locationFilter = (b: Booking) => locationName(b) !== 'Unknown' ? locationName(b) : requestedLocation(b) || 'Unknown';
+export const locationFilter = (b: Booking) => locationName(b) !== 'Unknown' ? locationName(b) : savedMeetingLocation(b) || requestedLocation(b) || 'Unknown';
 export const dayLabel = (day: string) => isDate(day) ? appointmentDate(day) : 'Date Not Recorded';
 export const category = (b: Booking) => usesAdministrativeLocation(b.serviceType) ? 'Administrative' :
   b.serviceType === 'continuation' ? 'Continuation' : /^retest-/.test(b.serviceType) ? 'Retest' : /-added-class$/.test(b.serviceType) ? 'Added Category or Class' :
-    /^(?:pp-initial-|cp-initial-|ir-airplane$)/.test(b.serviceType) ? 'Initial Test' : 'Unknown Type';
+    /^(?:pp-initial-|cp-initial-|ir-airplane$)/.test(displayServiceId(b.serviceType)) ? 'Initial Test' : 'Unknown Type';
 export const rangeOf = (b: Booking) => bookingRange(b.selectedDate, b.selectedTime);
 export const at = (b: Booking) => Date.parse(rangeOf(b)?.start ?? '') || Number.POSITIVE_INFINITY;
 export const compareAgenda = (a: Booking, b: Booking, reverse = false) =>
@@ -39,21 +51,34 @@ export const canRecordOutcome = (b: Booking, now: number) =>
 export const canCloseOut = (b: Booking, now: number) => !b.deletedAt && b.status === 'confirmed' && canRecordOutcome(b, now);
 export const recentCloseOut = (b: Booking, now: number) => canCloseOut(b, now) &&
   Date.parse(rangeOf(b)?.end ?? '') >= now - 14 * 86400000;
-export const legacyLocationCandidate = (b: Booking, now: number) => !b.deletedAt &&
-  ['confirmed', 'completed'].includes(b.status) && Date.parse(rangeOf(b)?.end ?? '') <= now &&
-  b.appointmentMode !== 'remote' && !b.approvedLocation && !b.requestedLocationChoice &&
-  !b.requestedAppointmentMode && !locationReady(b);
+export function confirmedConflicts(bookings: Booking[], now: number) {
+  const ranges = bookings.flatMap(b => {
+    if (b.deletedAt || b.status !== 'confirmed') return [];
+    const range = rangeOf(b);
+    if (!range || Date.parse(range.end) <= now) return [];
+    return [{ id: b.bookingId, start: Date.parse(range.start), end: Date.parse(range.end) }];
+  }).sort((a, b) => a.start - b.start);
+  const ids = new Set<string>();
+  let latest: typeof ranges[number] | undefined;
+  for (const range of ranges) {
+    if (latest && range.start < latest.end) { ids.add(latest.id); ids.add(range.id); }
+    if (!latest || range.end > latest.end) latest = range;
+  }
+  return ids;
+}
 
 export type Section = 'location' | 'zoom' | 'communications' | 'calendar' | 'summary' | 'scenario';
 export const issues = [
+  [AWAITING_RESCHEDULE, 'Awaiting Reschedule', 'summary'],
   ['accepted', 'Accepted Proposal', 'location'], ['calendar-linked', 'Check Linked Calendar Event', 'calendar'],
   ['notification', 'Communication Needs Review', 'communications'],
   ['pending', 'Pending Request', 'summary'], ['expired', 'Proposal Expired', 'location'], ['declined', 'Proposal Declined', 'location'],
   ['calendar', 'Calendar Sync Failed', 'calendar'], ['zoom-review', 'Review Rescheduled Zoom Details', 'zoom'],
+  ['conflict', 'Overlapping Confirmed Appointments', 'summary'], ['missing-details', 'Missing Appointment Details', 'summary'],
   ['zoom-needed', 'Zoom Details Needed', 'zoom'],
   ['location', 'Verify Meeting Location', 'location'], ['overdue', 'Requested Time Has Passed', 'summary'],
 ] as const satisfies readonly (readonly [string, string, Section])[];
-export const waiting = (b: Booking, now: number) => !b.deletedAt && ['pending', 'confirmed'].includes(b.status) &&
+export const waiting = (b: Booking, now: number) => !b.deletedAt && ['pending', 'confirmed', AWAITING_RESCHEDULE].includes(b.status) &&
   b.proposal?.status === 'awaiting' && !b.proposal.applied && Date.parse(b.proposal.expiresAt) > now;
 export function communicationIssues(b: Booking) {
   const latest = new Map<string, Communication>();
@@ -62,33 +87,40 @@ export function communicationIssues(b: Booking) {
     (!['proposal', 'revised-proposal'].includes(entry.type) ||
       (b.proposal?.status === 'awaiting' && !b.proposal.applied && entry.id.endsWith(`/${b.proposal.version}`))));
 }
-export function attention(b: Booking, now: number) {
+export function attention(b: Booking, now: number, conflicts?: ReadonlySet<string>) {
   const pending = !b.deletedAt && b.status === 'pending';
+  const awaiting = !b.deletedAt && b.status === AWAITING_RESCHEDULE;
   const overdue = pending && isHistorical(b, now);
-  const current = !b.deletedAt && b.status === 'confirmed' && slotStillRelevant(b, now);
+  const current = !b.deletedAt && b.status === 'confirmed' && (slotStillRelevant(b, now) || !isDate(b.selectedDate));
   const future = current && at(b) > now && Number.isFinite(at(b));
-  const proposal = (pending || current) && !b.proposal?.applied ? b.proposal : undefined;
+  const proposal = (pending || current || awaiting) && !b.proposal?.applied ? b.proposal : undefined;
   const calendar = calendarIssue(b, now);
   const important = (type: string) => pending || (current && ['confirmation', 'reschedule', 'reminder', 'zoom', 'proposal', 'revised-proposal', 'proposal-accepted', 'proposal-declined', 'scenario'].includes(type)) ||
+    (awaiting && ['postponement', 'proposal', 'revised-proposal', 'proposal-accepted', 'proposal-declined'].includes(type)) ||
     (['decline', 'cancellation'].includes(type) && type === b.closeType);
+  const version = (b.latestNotificationType === 'postponement' ? b.postponement?.revision : b.revision) ?? 0;
   const missingLatest = b.latestNotificationType && !(b.communications ?? []).some(entry => entry.type === b.latestNotificationType &&
-    (entry.id.endsWith(`/${b.revision ?? 0}`) || entry.id.includes(`/${b.revision ?? 0}/resend-`)));
+    (entry.id.endsWith(`/${version}`) || entry.id.includes(`/${version}/resend-`)));
   return issues.filter(([id]) => ({
+    [AWAITING_RESCHEDULE]: awaiting,
     accepted: proposal?.status === 'accepted', pending: pending && (overdue || !['accepted', 'declined', 'awaiting'].includes(proposal?.status ?? '')),
     calendar: calendar === 'active', 'calendar-linked': calendar === 'linked',
-    'zoom-review': future && b.appointmentMode === 'remote' && !!b.zoomLink && b.zoomSentRevision !== (b.revision ?? 0),
+    conflict: current && conflicts?.has(b.bookingId),
+    'missing-details': current && (!rangeOf(b) || !b.name?.trim() || !b.serviceType?.trim()),
+    'zoom-review': future && b.appointmentMode === 'remote' && needsZoomReview(b),
     'zoom-needed': future && b.appointmentMode === 'remote' && !b.zoomLink,
     notification: Boolean((missingLatest && b.latestNotificationType && important(b.latestNotificationType)) || communicationIssues(b).some(entry => important(entry.type) && entry.reason !== 'Email was not requested.')),
-    location: ((pending && !overdue) || current) && !locationReady(b) && (!pending || b.requestedLocationChoice !== 'wst') && !waiting(b, now) && proposal?.status !== 'accepted',
+    location: ((pending && !overdue && !locationReady(b) && b.requestedLocationChoice !== 'wst') ||
+      (current && needsConfirmedLocationReview(b))) && !waiting(b, now) && proposal?.status !== 'accepted',
     expired: proposal?.status === 'awaiting' && Date.parse(proposal.expiresAt) <= now, declined: proposal?.status === 'declined',
     overdue,
   }[id]));
 }
 
-export function attentionGroups(bookings: Booking[], now: number) {
+export function attentionGroups(bookings: Booking[], now: number, conflicts = confirmedConflicts(bookings, now)) {
   const groups = new Map<typeof issues[number][0], { issue: typeof issues[number]; list: { booking: Booking; flags: ReturnType<typeof attention> }[] }>();
   for (const booking of bookings) {
-    const flags = attention(booking, now);
+    const flags = attention(booking, now, conflicts);
     const issue = flags[0];
     if (!issue) continue;
     if (!groups.has(issue[0])) groups.set(issue[0], { issue, list: [] });
@@ -97,7 +129,8 @@ export function attentionGroups(bookings: Booking[], now: number) {
   return issues.flatMap(([id]) => {
     const group = groups.get(id);
     if (!group) return [];
-    group.list.sort((a, b) => Number(b.flags.some(([key]) => key === 'overdue')) - Number(a.flags.some(([key]) => key === 'overdue')) ||
+    group.list.sort((a, b) => (id === AWAITING_RESCHEDULE ? (a.booking.postponement?.at ?? '').localeCompare(b.booking.postponement?.at ?? '') : 0) ||
+      Number(b.flags.some(([key]) => key === 'overdue')) - Number(a.flags.some(([key]) => key === 'overdue')) ||
       compareAgenda(a.booking, b.booking));
     return [group];
   });
@@ -107,20 +140,20 @@ export const blankFilters = { search: '', from: '', to: '', status: '', service:
 export type Filters = typeof blankFilters;
 export const inRange = (value: string, from: string, to: string) => (!from && !to) || (isDate(value) && (!from || value >= from) && (!to || value <= to));
 export const submissionDate = (b: Booking) => Number.isFinite(Date.parse(b.createdAt)) ? easternDate(new Date(b.createdAt)) : '';
-export function matchesIssue(b: Booking, issue: string, now: number) {
+export function matchesIssue(b: Booking, issue: string, now: number, conflicts?: ReadonlySet<string>) {
   if (!issue) return true;
   if (issue === 'historical-calendar') return calendarIssue(b, now) === 'historical';
   if (issue === 'awaiting-applicant') return waiting(b, now);
-  const flags = attention(b, now);
+  const flags = attention(b, now, conflicts);
   return issue.startsWith('queue:') ? flags[0]?.[0] === issue.slice(6) : flags.some(([id]) => issue === 'any' || issue === id);
 }
-export function match(b: Booking, f: Filters, now: number) {
+export function match(b: Booking, f: Filters, now: number, conflicts?: ReadonlySet<string>) {
   const search = [b.name, b.email, b.iacraFtn, b.aircraftMakeModel, b.serviceType, serviceName(b.serviceType)].join(' ').toLowerCase();
   return f.search.trim().toLowerCase().split(/\s+/).every(part => search.includes(part)) &&
     inRange(b.selectedDate, f.from, f.to) && (!f.status || b.status === f.status || statusLabel(b) === f.status) &&
-    (!f.service || b.serviceType === f.service) && (!f.category || category(b) === f.category) &&
+    (!f.service || displayServiceId(b.serviceType) === displayServiceId(f.service)) && (!f.category || category(b) === f.category) &&
     (!f.location || locationFilter(b) === f.location) && (!f.format || formatLabel(b) === f.format) &&
-    (!f.outcome || outcomeLabel(b) === f.outcome) && matchesIssue(b, f.issue, now);
+    (!f.outcome || outcomeLabel(b) === f.outcome) && matchesIssue(b, f.issue, now, conflicts);
 }
 export function recordedAmounts(b: Booking) {
   const service = serviceFeeCents(b.examFee);

@@ -22,6 +22,7 @@ type ScenarioBooking = {
   approvedLocation?: ApprovedLocation; verifiedLegacyLocation?: boolean; examFee?: string; travelFeeCents?: number;
   retestCertificationType?: string; retestCertType?: string; scenario?: ScenarioRecord; communications?: Communication[];
   history?: { timestamp: string; action: string; details: string }[];
+  postponement?: { at: string };
 };
 
 export function scenarioRating(b: ScenarioBooking) {
@@ -41,6 +42,7 @@ export const scenarioBasis = (b: ScenarioBooking) => JSON.stringify([
   b.selectedDate, b.selectedTime, b.serviceType, scenarioRating(b), b.aircraftMakeModel ?? '', b.location ?? '',
   b.approvedLocation?.kind, b.approvedLocation?.airport, b.approvedLocation?.address, b.approvedLocation?.instructions,
   b.name, b.email, b.examFee, b.travelFeeCents ?? 0,
+  ...(b.postponement ? [b.postponement.at] : []),
 ]);
 
 export function scenarioTask(b: ScenarioBooking, now = Date.now()) {

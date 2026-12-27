@@ -1,8 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { appointmentDate, easternDateTimeInput, easternTimestamp, GON_NAME, locationReady, messageLabels, money, PROPOSAL_VALIDITY_MS, serviceFeeCents, usesAdministrativeLocation, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type ProposalView } from '../appointment-policy';
+import { AWAITING_RESCHEDULE, appointmentDate, easternDateTimeInput, easternTimestamp, GON_NAME, locationReady, messageLabels, money, postponedCalendarRemoval, PROPOSAL_VALIDITY_MS, serviceFeeCents, usesAdministrativeLocation, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type MessageType, type Postponement, type ProposalView } from '../appointment-policy';
 import { bookingRange, getService } from '../supabase/functions/server/scheduling';
 import { primaryLink, secondaryLink } from './site-ui';
 import { calendarIssue, slotStillRelevant } from '../../../supabase/functions/server/calendar-review';
+import { needsConfirmedLocationReview, needsZoomReview, recordedLocationOnly, savedMeetingLocation } from '../admin-data';
 
 export interface AppointmentOperationsData {
   bookingId: string; email: string; status: string; serviceType: string; selectedDate: string; selectedTime: string;
@@ -13,6 +14,7 @@ export interface AppointmentOperationsData {
   communications?: Communication[]; latestNotificationType?: MessageType; revision?: number; closeType?: 'decline' | 'cancellation';
   calendarEventId?: string; calendarSync?: { status: 'synced' | 'failed'; at?: string; reason?: string }; calendarReview?: { signature: string; at: string; confirmedPast?: boolean }; zoomLink?: string; zoomInstructions?: string; reviewedCommunications?: string[];
   zoomSentRevision?: number; deletedAt?: string; rtEligibilityVerified?: boolean; remoteIacraAcknowledged?: boolean;
+  postponement?: Postponement;
 }
 type Inspection = 'current' | 'past' | 'not-found' | 'unresolved';
 const inspectionLabel: Record<Inspection, string> = {
@@ -37,8 +39,12 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
   const p = b.proposal;
   const proposed = p && !p.applied ? p : undefined;
   const admin = usesAdministrativeLocation(b.serviceType);
-  const legacy = !b.approvedLocation && !b.requestedLocationChoice && !b.requestedAppointmentMode;
-  const canReview = !b.deletedAt && ['pending', 'confirmed'].includes(b.status);
+  const recordedOnly = recordedLocationOnly(b);
+  const awaiting = b.status === AWAITING_RESCHEDULE;
+  const removalPending = !b.deletedAt && postponedCalendarRemoval(b);
+  const canReview = !b.deletedAt && (b.status === 'pending' || awaiting ||
+    (b.status === 'confirmed' && (slotStillRelevant(b, Date.now()) || !b.selectedDate)));
+  const canVerifyRecordedLocation = canReview && (b.status !== 'confirmed' || needsConfirmedLocationReview(b));
   const upcoming = b.status === 'confirmed' && Date.parse(bookingRange(b.selectedDate, b.selectedTime)?.start ?? '') > Date.now() && !b.deletedAt;
   const canZoom = upcoming && b.appointmentMode === 'remote' && getService(b.serviceType)?.remote;
   const [kind, setKind] = useState<ApprovedLocation['kind'] | ''>(proposed?.approvedLocation.kind ?? b.approvedLocation?.kind ?? (b.requestedLocationChoice === 'wst' && !b.location ? 'WST' : ''));
@@ -64,8 +70,9 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
   const base = serviceFeeCents(fee);
   const travelCents = serviceFeeCents(travel);
   const entries = [...(b.communications || [])].reverse();
+  const notificationRevision = (b.latestNotificationType === 'postponement' ? b.postponement?.revision : b.revision) ?? 0;
   const latest = entries.find(entry => entry.type === b.latestNotificationType &&
-    (entry.id.endsWith(`/${b.revision ?? 0}`) || entry.id.includes(`/${b.revision ?? 0}/resend-`)));
+    (entry.id.endsWith(`/${notificationRevision}`) || entry.id.includes(`/${notificationRevision}/resend-`)));
   const notificationAlert = b.latestNotificationType && latest?.reason !== 'Email was not requested.' && latest?.status !== 'accepted' && (!latest || !b.reviewedCommunications?.includes(latest.id));
   const zoomDirty = zoomLink !== (b.zoomLink ?? '') || zoomInstructions !== (b.zoomInstructions ?? '');
   const proposedStart = Date.parse(bookingRange(day, time)?.start ?? '');
@@ -103,8 +110,8 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
     } else void run('Approved location saved.', '', { approvedLocation, sendEmail }, 'PUT');
   }
   const canResend = (type: MessageType) => (b.deletedAt || b.status === 'cancelled') ? type === b.closeType && b.latestNotificationType === type &&
-    (type === 'decline' || Date.parse(bookingRange(b.selectedDate, b.selectedTime)?.start ?? '') > Date.now()) :
-    b.status === 'pending' ? ['receipt', 'pending-update', 'request-alert'].includes(type) :
+    (type === 'decline' || Boolean(b.postponement && !b.selectedDate) || Date.parse(bookingRange(b.selectedDate, b.selectedTime)?.start ?? '') > Date.now()) :
+    awaiting ? type === 'postponement' : b.status === 'pending' ? ['receipt', 'pending-update', 'request-alert'].includes(type) :
     upcoming && ['confirmation', 'reschedule', 'reminder', ...(canZoom && b.zoomLink ? ['zoom'] : [])].includes(type);
   const resendTypes = [...new Set([
     ...(b.latestNotificationType ? [b.latestNotificationType] : []),
@@ -115,14 +122,15 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
   return <div className="mb-4 space-y-4">
     {status && <p role={status.warning ? 'alert' : 'status'} className={`rounded-lg p-3 ${status.warning ? 'bg-amber-50 text-amber-950' : 'bg-emerald-50 text-emerald-950'}`}>{status.text}</p>}
     <details key={`calendar-${reveal === 'calendar' ? revealKey : ''}`} data-operation="calendar" open={reveal === 'calendar' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
-      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Calendar Sync · {calendar === 'active' ? 'Needs Attention' : calendar === 'linked' ? 'Check Linked Event' : calendar === 'historical' ? 'Historical Discrepancy' : calendar === 'reviewed' ? 'Historical Discrepancy Reviewed' : b.calendarSync?.status === 'synced' ? 'Verified' : 'Not Recorded'}</summary>
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Calendar Sync · {calendar === 'active' ? 'Needs Attention' : calendar === 'linked' ? 'Check Linked Event' : calendar === 'historical' ? 'Historical Sync Record' : calendar === 'reviewed' ? 'Historical Discrepancy Reviewed' : b.calendarSync?.status === 'synced' ? 'Verified' : b.calendarEventId ? 'Linked Event' : 'Not Recorded'}</summary>
       <div className="space-y-2 pb-4 text-sm">
         <p>The system manages the booking’s linked Google Calendar event. An applicant’s separate Add to Google Calendar link creates an independent copy, which the system cannot update or remove.</p>
-        {calendar && <p className="text-amber-950">{b.calendarSync?.reason || 'This closed record still has a linked Calendar event.'}</p>}
-        {calendar === 'active' && <button type="button" className={textAction} disabled={!!pending} onClick={() => run('Calendar synchronization verified.', '/calendar-sync', {})}>Retry Calendar Sync</button>}
+        {calendar && <p className={calendar === 'active' || calendar === 'linked' ? 'text-amber-950' : 'text-slate-700'}>{b.calendarSync?.reason || (closed && b.calendarEventId ? 'This closed record still has a linked Calendar event.' : 'A Calendar sync failure was recorded.')}</p>}
+        {removalPending && <p className="font-semibold text-amber-950">The previous slot is still held until Calendar removal is verified.</p>}
+        {calendar === 'active' && <button type="button" className={textAction} disabled={!!pending} onClick={() => run(removalPending ? 'Calendar removal verified. The previous slot is no longer held by this appointment.' : 'Calendar synchronization verified.', '/calendar-sync', {})}>{removalPending ? 'Retry Calendar Removal' : 'Retry Calendar Sync'}</button>}
         {(calendar === 'linked' || calendar === 'historical' || calendar === 'reviewed') && <>
           {calendar === 'linked' ? <p>The booking is closed, but its linked event could still block availability. Check the event before taking action.</p> :
-            <p>{calendar === 'reviewed' ? 'Acknowledged for review. The original sync result was not changed.' : 'Acknowledgment removes this item from the historical review list. It does not change the saved result or any Calendar event.'}</p>}
+            <p>{calendar === 'reviewed' ? 'Acknowledged for review. The original sync result was not changed.' : 'Retained for reference. Acknowledgment is optional and does not change the saved result or any Calendar event.'}</p>}
           {b.calendarEventId && <button type="button" className={textAction} disabled={!!pending} onClick={() => { setInspection(undefined); void run('Calendar check complete.', '/calendar-review', { action: 'inspect' }); }}>Check Linked Event</button>}
           {checked && <p role="status">{inspectionLabel[checked]}</p>}
           {closed && (checked === 'current' || (calendar === 'linked' && checked === 'not-found')) &&
@@ -136,10 +144,10 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
         </>}
       </div>
     </details>
-    {legacy && <details key={`legacy-${reveal === 'location' ? revealKey : ''}`} data-operation="location" open={reveal === 'location' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
-      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Legacy Meeting Location</summary>
-      <p className="whitespace-pre-wrap break-words"><strong>Saved Location:</strong> {b.location?.trim() ? b.location : 'Not recorded'}</p>
-      {canReview && (b.status === 'pending' || slotStillRelevant(b, Date.now())) && <form className="space-y-3 pb-4 pt-2" onSubmit={event => {
+    {recordedOnly && <details key={`recorded-${reveal === 'location' ? revealKey : ''}`} data-operation="location" open={reveal === 'location' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Recorded Meeting Location</summary>
+      <p className="whitespace-pre-wrap break-words pb-3"><strong>Saved Location:</strong> {savedMeetingLocation(b) || 'Not recorded'}</p>
+      {canVerifyRecordedLocation && <form className="space-y-3 pb-4 pt-2" onSubmit={event => {
         event.preventDefault();
         void run('Meeting location verified. No applicant email was sent.', '', { legacyMeetingLocation, sendEmail: false }, 'PUT');
       }}>
@@ -150,7 +158,7 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
         <button type="submit" className={secondaryLink} disabled={!!pending}>Save Verified Location</button>
       </form>}
     </details>}
-    {!admin && <details key={`location-${reveal === 'location' ? revealKey : ''}`} data-operation={legacy ? undefined : 'location'} open={reveal === 'location' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
+    {!admin && <details key={`location-${reveal === 'location' ? revealKey : ''}`} data-operation={recordedOnly ? undefined : 'location'} open={reveal === 'location' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
       <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">Testing Location {p && !p.applied && (kind === 'other' || p.status === 'awaiting') && `· ${proposalLabels[p.status]}`}</summary>
       <div className="space-y-4 pb-4">
         <dl className="grid gap-3 sm:grid-cols-2">
@@ -166,7 +174,7 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
             {p.status === 'awaiting' && Date.parse(p.expiresAt) <= Date.now() && <p>Link expired; send a revised proposal.</p>}
           </div>
           <div className="flex flex-wrap gap-3">
-            {p.status === 'accepted' && <button type="button" className={primaryLink} disabled={!!pending}
+            {p.status === 'accepted' && <button type="button" className={primaryLink} disabled={!!pending || removalPending}
               onClick={() => run('Accepted proposal applied.', '', { status: 'confirmed', applyProposal: true, proposalVersion: p.version, sendEmail }, 'PUT')}>
               {b.status === 'confirmed' ? 'Apply Accepted Reschedule' : 'Confirm Accepted Proposal'}</button>}
             {['awaiting', 'accepted', 'declined'].includes(p.status) && <button type="button" className={secondaryLink} disabled={!!pending} onClick={() => run('Proposal withdrawn.', '/proposal', { action: 'withdraw' })}>Withdraw Proposal</button>}
@@ -214,9 +222,9 @@ export function AppointmentOperationsPanel({ booking: b, call, reveal, revealKey
         </form>}
       </div>
     </details>}
-    {admin && canReview && !legacy && <p><strong>Administrative Location:</strong> {b.location || 'Not recorded'}</p>}
+    {admin && !recordedOnly && <p><strong>Administrative Location:</strong> {b.location || 'Not recorded'}</p>}
     {canZoom && <details key={`zoom-${reveal === 'zoom' ? revealKey : ''}`} data-operation="zoom" open={reveal === 'zoom' || undefined} className="rounded-lg border border-stone-200 bg-white px-4">
-      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">{b.zoomSentRevision === (b.revision ?? 0) ? 'Zoom Details Sent to Provider' : 'Zoom Details Not Sent for This Appointment Version'}</summary>
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">{b.zoomSentRevision === (b.revision ?? 0) ? 'Zoom Details Sent to Provider' : needsZoomReview(b) || !b.zoomLink ? 'Zoom Details Not Sent for This Appointment Version' : 'Recorded Zoom Details'}</summary>
       <div className="space-y-3 pb-4">
         <p className="text-sm">After rescheduling, verify the link and send updated details. Saving does not send email.</p>
         <label className="block space-y-1 font-semibold">Zoom Meeting Link<input type="url" className={inputStyle} value={zoomLink} onChange={event => setZoomLink(event.target.value)} /></label>

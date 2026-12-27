@@ -33,6 +33,7 @@ const store = {
   del: async key => records.delete(key),
   getByPrefix: async prefix => [...records.entries()].filter(([key]) => key.startsWith(prefix)).map(([, value]) => structuredClone(value)),
 };
+const jsonValue = (data, path) => path.split(/->>?/).slice(1).reduce((value, key) => value?.[key], data);
 const mockFetch = async (input, options) => {
   const url = new URL(input);
   if (url.hostname === 'api.resend.com') {
@@ -102,9 +103,9 @@ function load(file) {
           const filters = [];
           return { select() { return this; }, like(_key, pattern) { prefix = pattern.replaceAll('\\_', '_').slice(0, -1); return this; },
             gt(_key, cursor) { after = cursor; return this; }, order() { return this; },
-            eq(key, value) { filters.push(b => b[key.split('->>')[1]] === value); return this; },
-            gte(key, value) { filters.push(b => b[key.split('->>')[1]] >= value); return this; },
-            lte(key, value) { filters.push(b => b[key.split('->>')[1]] <= value); return this; },
+            eq(key, value) { filters.push(b => jsonValue(b, key) === value); return this; },
+            gte(key, value) { filters.push(b => jsonValue(b, key) >= value); return this; },
+            lte(key, value) { filters.push(b => jsonValue(b, key) <= value); return this; },
             async limit(n) { return { data: [...records.keys()].filter(key => key.startsWith(prefix) && key > after && filters.every(f => f(records.get(key)))).sort().slice(0, n).map(key => ({ key, value: structuredClone(records.get(key)) })) }; } };
         },
         rpc: async (name, { p_booking, p_owner, p_release, p_to_trash, p_value }) => {
@@ -952,6 +953,8 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
     details: 'Status changed from pending to confirmed.', timestamp: new Date().toISOString() }] });
   const changedFarAhead = makeScenarioBooking({ ...sentScenario.booking,
     selectedDate: addCivilDays(todayScenario, 30) });
+  const digestPaused = makeScenarioBooking();
+  await ok(atAdmin('POST', `/bookings/${digestPaused.bookingId}/postpone`, { expectedVersion: digestPaused.recordVersion, reason: 'weather', sendEmail: false }));
   const attempts = await Promise.all([invokeDigest(), invokeDigest()]);
   assert.deepEqual(attempts.map(response => response.status).sort(), [200, 409]);
   const dailyResult = await ok(attempts.find(response => response.ok));
@@ -968,6 +971,7 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
     assert.ok(digestCaptures[0].html.split('<li>').some(row => row.includes(reason) && row.includes(`#appointment=${id}&amp;section=scenario`)), reason);
   }
   assert.equal(digestCaptures[0].html.includes(tooEarly.bookingId), false);
+  assert.equal(digestCaptures[0].html.includes(digestPaused.bookingId), false);
 
   // Isolated full lifecycle: advance only the VM clock; never alter a booked
   // date to simulate the passage of time or contact a real provider.
@@ -1022,6 +1026,115 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.equal((await ok(complete(adminClosed.bookingId, 'administrative-completed'))).booking.status, 'completed');
   assert.equal(sent.length, beforeClose);
   assert.equal(calendarWrites.length, beforeCloseCalendar);
+  testNow = Date.parse('2027-01-06T15:00:00Z');
+  records.clear(); linkedEvents.clear();
+  const { busyForDay } = load('live-availability.ts');
+  const dayBusy = async day => (await busyForDay(day)).filter(interval => overlaps(bookingRange(day, '9:00 AM - 3:00 PM'), interval));
+  const { calendarIssue } = load('calendar-review.ts');
+  const actOn = (b, method, suffix, data) => atAdmin(method, `/bookings/${b.bookingId}${suffix}`,
+    { expectedVersion: records.get(b.bookingId).recordVersion, ...data });
+  const pendingTest = makeScenarioBooking({ status: 'pending', selectedDate: '2027-01-12' });
+  const originalTest = (await ok(actOn(pendingTest, 'PUT', '', { status: 'confirmed', sendEmail: false }))).booking;
+  const priorEvent = originalTest.calendarEventId;
+  const movedTest = (await ok(actOn(originalTest, 'PUT', '', { selectedDate: '2027-01-13', sendEmail: true }))).booking;
+  assert.equal(movedTest.status, 'confirmed');
+  assert.equal(movedTest.calendarEventId, priorEvent);
+  assert.equal(calendarWrites.at(-1).method, 'PATCH');
+  assert.equal((await dayBusy('2027-01-12')).length, 0);
+  const beforePostponement = (await ok(callScenario(movedTest, { action: 'external', actionId: randomUUID(), externalDate: todayScenario < '2027-01-06' ? todayScenario : '2027-01-06' }))).booking;
+  const offer = await ok(actOn(movedTest, 'POST', '/proposal', { action: 'send', actionId: randomUUID(),
+    selectedDate: '2027-01-14', selectedTime: sample.selectedTime, approvedLocation: alternateSample.approvedLocation, examFee: '950', travelFeeCents: 15000 }));
+  const [, proposalVersion, proposalToken] = /#booking_[\w-]+\.(\d+)\.([a-f\d]{64})/.exec(sent.at(-1).html);
+  const proposalAction = (action, version, token) => request('POST', '/appointment-proposal', { action, bookingId: movedTest.bookingId, version: Number(version), token });
+  assert.ok((await proposalAction('view', proposalVersion, proposalToken)).ok);
+  assert.equal((await actOn(movedTest, 'POST', '/postpone', { reason: 'weather', expectedVersion: 'stale' })).status, 409);
+  assert.equal((await actOn(movedTest, 'POST', '/postpone', { reason: 'invalid' })).status, 400);
+  const emailCount = sent.length;
+  const { booking: paused, notification: notice } = await ok(actOn(movedTest, 'POST', '/postpone', { reason: 'weather', notes: 'Wind < limit' }));
+  assert.equal(paused.status, 'awaiting-reschedule');
+  assert.equal(paused.bookingId, movedTest.bookingId);
+  assert.equal(paused.selectedDate, '');
+  assert.equal(paused.selectedTime, '');
+  assert.equal(paused.postponement.selectedDate, movedTest.selectedDate);
+  assert.equal(paused.postponement.selectedTime, movedTest.selectedTime);
+  assert.equal(paused.postponement.calendarEventId, priorEvent);
+  assert.equal(paused.postponement.at, new Date(testNow).toISOString());
+  assert.equal(paused.proposal.status, 'withdrawn');
+  assert.equal(paused.proposalHistory.at(-1).version, offer.booking.proposal.version);
+  assert.equal((await proposalAction('accept', proposalVersion, proposalToken)).status, 410);
+  assert.equal(paused.calendarEventId, undefined);
+  assert.equal(calendarWrites.at(-1).method, 'DELETE');
+  assert.ok(!linkedEvents.has(priorEvent));
+  assert.equal((await dayBusy(movedTest.selectedDate)).length, 0);
+  for (const field of ['email', 'name', 'examFee', 'travelFeeCents', 'approvedLocation', 'aircraftMakeModel', 'scenario']) {
+    assert.deepEqual(paused[field], beforePostponement[field]);
+  }
+  assert.deepEqual(paused.history.slice(0, beforePostponement.history.length), beforePostponement.history);
+  assert.deepEqual(paused.communications.slice(0, beforePostponement.communications.length), beforePostponement.communications);
+  assert.equal(notice.type, 'postponement');
+  assert.equal(notice.status, 'accepted');
+  assert.equal(sent.length, emailCount + 1);
+  for (const text of ['due to weather', 'No replacement date has been set', 'do not need to submit a new booking request', 'https://dperyan.com/schedule', 'Wind &lt; limit']) assert.ok(sent.at(-1).html.includes(text), text);
+  assert.equal(scenarioTask(paused), undefined);
+  assert.equal((await actOn(paused, 'POST', '/send-reminder')).status, 409);
+  assert.equal((await callScenario(paused, { action: 'preview', draft: draftScenario })).status, 409);
+  assert.equal((await complete(paused.bookingId, 'satisfactory')).status, 409);
+  assert.equal((await actOn(paused, 'PUT', '', { selectedDate: '2027-01-18' })).status, 409);
+  calendarEvents = [{ id: 'fixture-conflict', start: { date: '2027-01-16' }, end: { date: '2027-01-17' } }];
+  assert.equal((await actOn(paused, 'PUT', '', { status: 'confirmed', selectedDate: '2027-01-16', selectedTime: sample.selectedTime })).status, 409);
+  calendarEvents = [];
+  assert.ok((await ok(atAdmin('GET', '/bookings'))).bookings.some(b => b.bookingId === paused.bookingId && b.status === paused.status));
+  const reconfirmed = await ok(actOn(paused, 'PUT', '', { status: 'confirmed', selectedDate: movedTest.selectedDate, selectedTime: movedTest.selectedTime, sendEmail: false }));
+  assert.equal(reconfirmed.booking.bookingId, paused.bookingId);
+  assert.equal(reconfirmed.booking.status, 'confirmed');
+  assert.ok(linkedEvents.has(reconfirmed.booking.calendarEventId));
+  assert.equal(reconfirmed.notification.reason, 'Email was not requested.');
+  assert.equal(sent.length, emailCount + 1);
+  assert.equal(scenarioTask(reconfirmed.booking).needsReview, true, 'Even restoring the same date requires review of the issued scenario.');
+
+  const remotePending = makeScenarioBooking({ ...remoteSample, email: 'failed@example.test', status: 'pending', selectedDate: '2027-01-14', rtEligibilityVerified: true, zoomSentRevision: 1 });
+  const remoteConfirmed = (await ok(actOn(remotePending, 'PUT', '', { status: 'confirmed', sendEmail: false }))).booking;
+  failCalendarWrite = true;
+  rejectApplicant = true;
+  const failurePause = await ok(actOn(remoteConfirmed, 'POST', '/postpone', { reason: 'aircraft', sendEmail: true }));
+  failCalendarWrite = false;
+  rejectApplicant = false;
+  assert.match(failurePause.calendarWarning, /old slot is still held/);
+  assert.equal(failurePause.booking.calendarEventId, remoteConfirmed.calendarEventId);
+  assert.equal(calendarIssue(failurePause.booking, testNow), 'active');
+  assert.equal(failurePause.notification.status, 'failed');
+  const resentPostponement = await ok(actOn(remoteConfirmed, 'POST', '/resend', { type: 'postponement', actionId: randomUUID() }));
+  assert.equal(resentPostponement.notification.status, 'accepted');
+  // Simulate a missing event in the feed before reconciliation. The storage hold remains.
+  linkedEvents.delete(remoteConfirmed.calendarEventId);
+  assert.equal((await dayBusy('2027-01-14')).length, 1);
+  assert.equal((await actOn(remoteConfirmed, 'PUT', '', { status: 'confirmed', selectedDate: '2027-01-15', selectedTime: remoteSample.selectedTime })).status, 409);
+  const retry = await ok(actOn(remoteConfirmed, 'POST', '/calendar-sync'));
+  assert.equal(retry.calendarWarning, undefined);
+  assert.equal(calendarIssue(retry.booking, testNow), undefined);
+  assert.equal((await dayBusy('2027-01-14')).length, 0);
+  assert.equal((await actOn(remoteConfirmed, 'PUT', '', { status: 'confirmed', selectedDate: '2027-01-15', selectedTime: remoteSample.selectedTime, rtEligibilityVerified: false })).status, 400);
+  const remoteAgain = await ok(actOn(remoteConfirmed, 'PUT', '', { status: 'confirmed', selectedDate: '2027-01-15', selectedTime: remoteSample.selectedTime, sendEmail: true }));
+  assert.equal(remoteAgain.booking.zoomLink, remoteSample.zoomLink);
+  assert.notEqual(remoteAgain.booking.zoomSentRevision, remoteAgain.booking.revision);
+  assert.match(sent.at(-1).subject, /^Appointment Reconfirmed/);
+
+  const beforeCancel = await ok(actOn(reconfirmed.booking, 'POST', '/postpone', { reason: 'applicant', sendEmail: false }));
+  const newOffer = await ok(actOn(beforeCancel.booking, 'POST', '/proposal', { action: 'send', actionId: randomUUID(),
+    selectedDate: '2027-01-14', selectedTime: sample.selectedTime, approvedLocation: alternateSample.approvedLocation, examFee: '950', travelFeeCents: 15000 }));
+  const [, newVersion, newToken] = /#booking_[\w-]+\.(\d+)\.([a-f\d]{64})/.exec(sent.at(-1).html);
+  assert.ok((await proposalAction('accept', newVersion, newToken)).ok);
+  assert.equal(records.get(paused.bookingId).status, 'awaiting-reschedule');
+  assert.equal((await dayBusy('2027-01-14')).length, 0, 'An accepted proposal does not reserve the replacement.');
+  const fromOffer = await ok(actOn(paused, 'PUT', '', { status: 'confirmed', applyProposal: true, proposalVersion: newOffer.booking.proposal.version, sendEmail: false }));
+  assert.equal(fromOffer.booking.selectedDate, '2027-01-14');
+  assert.equal(fromOffer.booking.proposal.applied, true);
+  await ok(actOn(fromOffer.booking, 'POST', '/postpone', { reason: 'other', sendEmail: false }));
+  const cancelledPostponement = await ok(actOn(fromOffer.booking, 'PUT', '', { status: 'cancelled', sendEmail: false }));
+  assert.equal(cancelledPostponement.booking.status, 'cancelled');
+  assert.equal(cancelledPostponement.booking.closeType, 'cancellation');
+  assert.equal(cancelledPostponement.booking.selectedDate, '');
+  assert.equal((await actOn(fromOffer.booking, 'PUT', '', { status: 'confirmed', selectedDate: '2027-01-18', selectedTime: sample.selectedTime })).status, 409);
   testNow = undefined;
   }
   if (process.env.DPE_PRINT_COMMUNICATIONS) {

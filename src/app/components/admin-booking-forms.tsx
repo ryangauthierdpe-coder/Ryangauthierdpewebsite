@@ -103,7 +103,7 @@ function values(b: Booking) {
     appointmentMode: b.appointmentMode ?? '', rtEligibilityVerified: Boolean(b.rtEligibilityVerified) };
 }
 type Draft = ReturnType<typeof values>;
-export function EditBooking({ booking, request, onClose, onSave, onLatest }: { booking: Booking; request: Api; onClose: () => void; onSave: (reply: any) => void; onLatest: (b: Booking) => void }) {
+export function EditBooking({ booking, mode = 'edit', request, onClose, onSave, onLatest }: { booking: Booking; mode?: 'edit' | 'reschedule' | 'reconfirm'; request: Api; onClose: () => void; onSave: (reply: any) => void; onLatest: (b: Booking) => void }) {
   const [base, setBase] = useState(booking);
   const [draft, setDraft] = useState<Draft>(() => values(booking));
   const [latest, setLatest] = useState<Booking>();
@@ -113,6 +113,9 @@ export function EditBooking({ booking, request, onClose, onSave, onLatest }: { b
   const lock = useRef(false);
   const before = values(base);
   const changed = (Object.keys(before) as (keyof Draft)[]).filter(k => draft[k] !== before[k]);
+  const scheduling = mode !== 'edit';
+  const sameStatus = !scheduling || base.status === booking.status;
+  const canReview = changed.length > 0 && sameStatus && (!scheduling || changed.some(k => k === 'selectedDate' || k === 'selectedTime'));
   useLeaveWarning(changed.length > 0);
   const set = (key: keyof Draft, v: string | boolean) => { setDraft(prev => ({ ...prev, [key]: v })); };
   const save = async (sendEmail: boolean) => {
@@ -120,7 +123,7 @@ export function EditBooking({ booking, request, onClose, onSave, onLatest }: { b
     lock.current = true; setBusy(true); setError('');
     try {
       onSave(await request(`/bookings/${booking.bookingId}`, 'PUT', {
-        ...Object.fromEntries(changed.map(k => [k, draft[k]])), expectedVersion: base.recordVersion, sendEmail,
+        ...Object.fromEntries(changed.map(k => [k, draft[k]])), ...(scheduling && { status: 'confirmed' }), expectedVersion: base.recordVersion, sendEmail,
       }));
     } catch (err) {
       setError((err as Error).message); setStage(false);
@@ -133,33 +136,36 @@ export function EditBooking({ booking, request, onClose, onSave, onLatest }: { b
     } finally { lock.current = false; setBusy(false); }
   };
   const administrative = isAdministrative(booking.serviceType);
-  const canNotify = changed.some(k => ['selectedDate', 'selectedTime', 'examFee', 'appointmentMode'].includes(k));
-  return <Modal title={stage ? 'Save Appointment Changes' : `Edit ${booking.name}`} busy={busy}
+  const canNotify = scheduling || changed.some(k => ['selectedDate', 'selectedTime', 'examFee', 'appointmentMode'].includes(k));
+  const title = mode === 'reconfirm' ? 'Reconfirm Appointment' : mode === 'reschedule' ? 'Reschedule Appointment' : `Edit ${booking.name}`;
+  return <Modal title={stage && !scheduling ? 'Save Appointment Changes' : title} busy={busy}
     onClose={() => { if (stage) setStage(false); else if (!changed.length || window.confirm('Discard these unsaved changes?')) onClose(); }}
     footer={stage ? <>
-      <button className={secondaryLink} disabled={busy} onClick={() => void save(false)}>Save Without Sending</button>
-      {canNotify && <button className={primaryLink} disabled={busy} onClick={() => void save(true)}>Save and Send Notification</button>}
-    </> : <button className={primaryLink} disabled={busy || !changed.length || !!latest} form="admin-edit" type="submit">Review Changes</button>}>
-    {stage ? <p>Save the changes to {changed.map(nameOf).join(', ')}. Calendar synchronization still applies. Notification is available only when the booking change calls for one.</p> : <>
+      <button className={secondaryLink} disabled={busy} onClick={() => void save(false)}>{scheduling ? 'Confirm Without Email' : 'Save Without Sending'}</button>
+      {canNotify && <button className={primaryLink} disabled={busy} onClick={() => void save(true)}>{scheduling ? 'Confirm and Send Email' : 'Save and Send Notification'}</button>}
+    </> : <button className={primaryLink} disabled={busy || !canReview || !!latest} form="admin-edit" type="submit">{scheduling ? 'Review New Date and Time' : 'Review Changes'}</button>}>
+    {stage ? <p>Save the changes to {changed.map(nameOf).join(', ')}. {scheduling ? 'The new time must pass availability and conflict checks before it can be confirmed.' : 'Calendar synchronization still applies. Notification is available only when the booking change calls for one.'}</p> : <>
       {error && <p className="text-red-900" role="alert">{error}</p>}
       {latest && <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-amber-950">
         <p role="status"><strong>Newer Booking Found.</strong> Your draft is still here. Review the differences before applying your changes to the latest record.</p>
         <ul className="space-y-1">{(Object.keys(before) as (keyof Draft)[]).filter(k => before[k] !== values(latest)[k]).map(k => <li key={k}><strong>{nameOf(k)}:</strong> Current: {String(values(latest)[k] || '—')}{changed.includes(k) && ` · Your draft: ${String(draft[k] || '—')}`}</li>)}</ul>
         <p>Current status: {latest.status}. Proposal, Calendar, or communications history may also have changed.</p>
-        <button type="button" className={secondaryLink} onClick={() => {
+        {(!scheduling || latest.status === booking.status) && <button type="button" className={secondaryLink} onClick={() => {
           setDraft({ ...values(latest), ...Object.fromEntries(changed.map(k => [k, draft[k]])) });
           setBase(latest); setLatest(undefined); setError('');
-        }}>Keep Draft on Latest Record</button>
+        }}>Keep Draft on Latest Record</button>}
       </div>}
       <form id="admin-edit" className="space-y-3" onSubmit={e => {
         e.preventDefault();
+        if (!canReview) return;
         if ((changed.includes('selectedTime') || (changed.includes('selectedDate') && rangeOf(base))) && !bookingRange(draft.selectedDate, draft.selectedTime)) {
           setError('Enter a valid Eastern Time range.'); return;
         }
         setStage(true);
       }}>
-        <div className="grid gap-3 sm:grid-cols-2">{contacts.filter(([k]) => k !== 'aircraftMakeModel' || !administrative || booking.aircraftMakeModel).map(([k, label, type]) =>
-          <Field key={k} label={label}><input className={fieldClass} type={type} maxLength={180} required={k === 'name' || k === 'email'} value={draft[k]} onChange={e => set(k, e.target.value)} /></Field>)}</div>
+        {scheduling && <p>Choose a date and time for {booking.name}. The saved location and fees carry over unless you change them. For an alternate airport, use an accepted proposal that matches the new appointment terms.</p>}
+        {!scheduling && <div className="grid gap-3 sm:grid-cols-2">{contacts.filter(([k]) => k !== 'aircraftMakeModel' || !administrative || booking.aircraftMakeModel).map(([k, label, type]) =>
+          <Field key={k} label={label}><input className={fieldClass} type={type} maxLength={180} required={k === 'name' || k === 'email'} value={draft[k]} onChange={e => set(k, e.target.value)} /></Field>)}</div>}
         <Field label="Appointment Date (Eastern)"><input className={fieldClass} type="date" required value={draft.selectedDate} onChange={e => set('selectedDate', e.target.value)} /></Field>
         <TimeFields day={draft.selectedDate} time={draft.selectedTime} onChange={v => set('selectedTime', v)} />
         {getService(base.serviceType)?.remote && <>
@@ -167,7 +173,7 @@ export function EditBooking({ booking, request, onClose, onSave, onLatest }: { b
           {draft.appointmentMode === 'remote' && <label className={`${labelClass} flex min-h-11 items-center gap-2`}><input type="checkbox" checked={draft.rtEligibilityVerified} onChange={e => set('rtEligibilityVerified', e.target.checked)} /> I verified IACRA and Remote Technology eligibility.</label>}
         </>}
         <Field label="Recorded Service Fee ($)"><input className={fieldClass} inputMode="decimal" value={draft.examFee} onChange={e => set('examFee', e.target.value)} /></Field>
-        <Field label="Notes"><textarea className={fieldClass} value={draft.notes} maxLength={2000} onChange={e => set('notes', e.target.value)} /></Field>
+        {!scheduling && <Field label="Notes"><textarea className={fieldClass} value={draft.notes} maxLength={2000} onChange={e => set('notes', e.target.value)} /></Field>}
       </form>
     </>}
   </Modal>;
