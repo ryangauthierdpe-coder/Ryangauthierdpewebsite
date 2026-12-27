@@ -1,4 +1,4 @@
-import { AWAITING_RESCHEDULE, appointmentDate, EMAIL_SKIPPED, latestNotificationRevision, locationReady, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, type Communication } from './appointment-policy';
+import { AWAITING_RESCHEDULE, appointmentDate, EMAIL_SKIPPED, latestNotificationRevision, locationReady, postponedCalendarRemoval, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, WST_TERMINAL, type Communication } from './appointment-policy';
 import { bookingRange, easternDate, getService, isDate } from './supabase/functions/server/scheduling';
 import { resolvePracticalRating } from '../../supabase/functions/server/applicant-resources';
 import type { AppointmentOperationsData } from './components/appointment-operations-panel';
@@ -80,6 +80,36 @@ export const issues = [
 ] as const satisfies readonly (readonly [string, string, Section])[];
 export const waiting = (b: Booking, now: number) => !b.deletedAt && ['pending', 'confirmed', AWAITING_RESCHEDULE].includes(b.status) &&
   b.proposal?.status === 'awaiting' && !b.proposal.applied && Date.parse(b.proposal.expiresAt) > now;
+export const acceptedConfirmationProposal = (b: Booking) =>
+  b.proposal?.status === 'accepted' && !b.proposal.applied ? b.proposal : undefined;
+export function confirmationTerms(b: Booking) {
+  const proposal = acceptedConfirmationProposal(b);
+  const defaultWesterly = !b.location && b.requestedLocationChoice === 'wst' && !usesAdministrativeLocation(b.serviceType);
+  return {
+    proposal,
+    defaultWesterly,
+    location: proposal ? [proposal.approvedLocation.airport, proposal.approvedLocation.address].filter(Boolean).join(', ') :
+      defaultWesterly ? WST_TERMINAL : savedMeetingLocation(b),
+    instructions: proposal ? proposal.approvedLocation.instructions : b.approvedLocation?.instructions,
+    travelFee: proposal ? proposal.travelFeeCents : b.travelFeeCents ??
+      (defaultWesterly || usesAdministrativeLocation(b.serviceType) || ['WST', 'GON'].includes(b.approvedLocation?.kind ?? '') ? 0 : undefined),
+  };
+}
+export function confirmationIssues(b: Booking, date: string, time: string, fee: string, now: number) {
+  const { proposal, defaultWesterly } = confirmationTerms(b);
+  const start = Date.parse(bookingRange(date, time)?.start ?? '');
+  return [
+    ...(!Number.isFinite(start) ? ['Enter an appointment date and an exact Eastern start and end time.'] :
+      start <= now ? [proposal ? 'The accepted proposal’s time has passed. Send a revised proposal for a future time.' : 'Choose an appointment time in the future.'] : []),
+    ...(serviceFeeCents(fee) === undefined ? ['Enter the booking-specific service fee, including $0 if no fee is due.'] : []),
+    ...(waiting(b, now) ? ['The applicant has not accepted the travel proposal. Review or withdraw it before confirming different terms.'] :
+      !proposal && b.approvedLocation?.kind === 'other' && !usesAdministrativeLocation(b.serviceType) ? ['An accepted travel proposal matching the appointment terms is required.'] :
+      !proposal && !defaultWesterly && !locationReady(b) ? ['Verify the appointment location or format before confirming.'] : []),
+    ...(b.status !== 'confirmed' && b.appointmentMode === 'remote' && (!getService(b.serviceType)?.remote || !b.rtEligibilityVerified || !b.iacraFtn?.trim()) ?
+      ['Check the appointment format, IACRA FTN, and Remote Technology eligibility in Edit Details.'] : []),
+    ...(postponedCalendarRemoval(b) ? ['Retry removal of the previous Calendar event before confirming a new date.'] : []),
+  ];
+}
 export function communicationIssues(b: Booking) {
   const latest = new Map<string, Communication>();
   for (const entry of b.communications ?? []) latest.set(entry.type, entry);

@@ -1,23 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
-import { ArrowRight, CalendarDays, ChevronDown, ClipboardList, ExternalLink, ListChecks, Plus, RefreshCw, Search, Settings2, Trash2, ChartNoAxesColumn } from 'lucide-react';
+import { ArrowRight, CalendarDays, CalendarClock, ClipboardList, ExternalLink, ListChecks, Plus, RefreshCw, Search, Settings2, Trash2, ChartNoAxesColumn } from 'lucide-react';
 import { projectId } from '../utils/supabase/config';
 import { AWAITING_RESCHEDULE, appointmentDate, easternTimestamp, locationReady, money, postponedCalendarRemoval, postponementReasons, usesAdministrativeLocation, WST_TERMINAL } from '../appointment-policy';
-import { at, attention, attentionGroups, blankFilters, calendarIssue, canCloseOut, canRecordOutcome, category, communicationIssues, compareAgenda, confirmedConflicts, dayLabel, displayServiceId, formatLabel, isHistorical, issues, locationFilter, locationName, match, outcomeLabel, outcomes, recentCloseOut, recordedAmounts, requestedLocation, savedMeetingLocation, serviceName, statusLabel, waiting, type Booking, type Section } from '../admin-data';
+import { acceptedConfirmationProposal, at, attention, attentionGroups, blankFilters, calendarIssue, canCloseOut, canRecordOutcome, category, communicationIssues, compareAgenda, confirmationIssues, confirmedConflicts, dayLabel, displayServiceId, formatLabel, isHistorical, issues, locationFilter, locationName, match, outcomeLabel, outcomes, recentCloseOut, recordedAmounts, recordedLocationOnly, requestedLocation, savedMeetingLocation, serviceName, statusLabel, waiting, type Booking, type Section } from '../admin-data';
 import { AppointmentOperationsPanel } from './appointment-operations-panel';
 import { AdminReports, ExportControl } from './admin-reports';
 import { AdminSettings } from './admin-settings';
 import { AdminCalendar } from './admin-calendar';
+import { AvailabilityManager, useAvailabilityManager } from './availability-manager';
 import { calendarViews, type CalendarSeed, type CalendarView } from '../admin-calendar-data';
 import { easternDate } from '../supabase/functions/server/scheduling';
 import { Disclosure, Field, fieldClass, linkClass, Modal, panelClass, Select } from './admin-controls';
-import { EditBooking, ManualBooking } from './admin-booking-forms';
+import { ConfirmBooking, EditBooking, ManualBooking } from './admin-booking-forms';
 import { ScenarioPanel, type RecentDestination } from './admin-scenario';
 import { scenarioMessages, scenarioTask } from '../../../supabase/functions/server/scenario-policy';
 import { primaryLink, secondaryLink } from './site-ui';
 
 const api = `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7`;
-const nav = [['Needs Attention', ListChecks], ['Appointments', ClipboardList], ['Reports', ChartNoAxesColumn], ['Settings', Settings2]] as const;
+const nav = [['Needs Attention', ListChecks], ['Appointments', ClipboardList], ['Availability', CalendarClock], ['Reports', ChartNoAxesColumn], ['Settings', Settings2]] as const;
 type View = typeof nav[number][0];
 const agendaViews = ['Upcoming', 'Pending Requests', 'Awaiting Reschedule', 'Historical', 'All Records', 'Trash'] as const;
 type Agenda = typeof agendaViews[number] | 'Attention Matches';
@@ -27,7 +28,7 @@ const tag = 'inline-flex w-fit max-w-full rounded-full px-2.5 py-1 text-xs font-
 const viewKey = 'dpe.admin.appointment-view';
 function readCalendarView(): CalendarView {
   try { const saved = localStorage.getItem(viewKey); if (calendarViews.includes(saved as CalendarView)) return saved as CalendarView; } catch { /* browser storage may be disabled */ }
-  return 'Week';
+  return 'List';
 }
 
 function CopyValue({ label, value, notify }: { label: string; value?: string; notify: (text: string, error?: boolean) => void }) {
@@ -60,23 +61,24 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [filters, setFilters] = useState(blankFilters);
-  const [opened, setOpened] = useState('');
   const [focusedId, setFocusedId] = useState('');
   const focusReturn = useRef<HTMLElement | null>(null);
   const [showCloseOut, setShowCloseOut] = useState(false);
+  const [expandedAttention, setExpandedAttention] = useState<Record<string, boolean>>({});
+  const toggleAttention = (key: string) => setExpandedAttention(current => ({ ...current, [key]: !current[key] }));
   const [section, setSection] = useState<Section>('summary');
   const [jump, setJump] = useState(0);
   const [limit, setLimit] = useState(40);
   const [now, setNow] = useState(Date.now);
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
-  const [editor, setEditor] = useState<{ booking: Booking; mode?: 'edit' | 'reschedule' | 'confirm' }>();
+  const [editor, setEditor] = useState<{ booking: Booking; mode?: 'edit' | 'reschedule' }>();
+  const [confirmation, setConfirmation] = useState<Booking>();
   const [postpone, setPostpone] = useState<{ booking: Booking; reason: string; notes: string; sendEmail: boolean }>();
   const [manual, setManual] = useState<CalendarSeed>();
   const [appointmentView, setAppointmentView] = useState(readCalendarView);
   const [calendarDate, setCalendarDate] = useState(() => easternDate());
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 767px)').matches);
-  const calendarReturn = useRef<HTMLButtonElement | null>(null);
-  const effectiveView = narrow && (appointmentView === 'Week' || appointmentView === 'Month') ? 'Day' : appointmentView;
+  const effectiveView = narrow && appointmentView !== 'List' ? 'Day' : appointmentView;
   const [decision, setDecision] = useState<Decision>();
   const [outcome, setOutcome] = useState<{ booking: Booking; complete: boolean }>();
   const [original, setOriginal] = useState<Booking>();
@@ -98,6 +100,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
     if (!response.ok || !data) throw Object.assign(new Error(data?.error || `The booking service returned HTTP ${response.status}.`), { status: response.status });
     return data;
   };
+  const availability = useAvailabilityManager(request);
   const readAll = async (path: string) => {
     const records = new Map<string, Booking>();
     const cursors = new Set<string>();
@@ -158,16 +161,12 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   };
   const ask = (value: Decision) => { setTyped(''); setExplanation(''); setDialogError(''); setDecision(value); };
   const selectView = (value: View) => { setFocusedId(''); setView(value); setNotice(undefined); };
-  const selectAgenda = (value: Agenda) => { setAgenda(value); setOpened(''); setLimit(40); if (value === 'Awaiting Reschedule') setFilters(blankFilters); };
-  const focusBooking = (b: Booking, to: Section = 'summary') => {
-    focusReturn.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const selectAgenda = (value: Agenda) => { setAgenda(value); setLimit(40); if (value === 'Awaiting Reschedule') setFilters(blankFilters); };
+  const focusBooking = (b: Booking, to: Section = 'summary', trigger?: HTMLElement) => {
+    focusReturn.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setFocusedId(b.bookingId); setSection(to); setJump(x => x + 1);
   };
   const jumpSection = (s: Section) => { setSection(s); setJump(x => x + 1); };
-  const viewAttention = (issue: string) => {
-    setAppointmentView('List');
-    setView('Appointments'); selectAgenda('Attention Matches'); setFilters({ ...blankFilters, issue });
-  };
   const all = [...bookings, ...trash];
   const conflicts = useMemo(() => confirmedConflicts(bookings, now), [bookings, now]);
   const focused = all.find(b => b.bookingId === focusedId);
@@ -186,15 +185,12 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
     agenda === 'Upcoming' ? b.status === 'confirmed' && !isHistorical(b, now) :
       agenda === 'Pending Requests' ? b.status === 'pending' : agenda === 'Awaiting Reschedule' ? b.status === AWAITING_RESCHEDULE : agenda === 'Historical' ? isHistorical(b, now) : true
   ) && match(b, filters, now, conflicts)).sort((a, b) => compareAgenda(a, b, agenda === 'Historical' || agenda === 'Trash'));
-  const selected = filtered.find(b => b.bookingId === opened);
-  const calendarSelected = bookings.find(b => b.bookingId === opened);
   const selectCalendar = (mode: CalendarView) => {
-    setAppointmentView(mode); setOpened(''); setSection('summary');
+    setAppointmentView(mode);
     try { localStorage.setItem(viewKey, mode); } catch { /* keep the session selection */ }
   };
-  const navigateCalendar = (date: string) => { setCalendarDate(date); setOpened(''); };
+  const navigateCalendar = (date: string) => { setCalendarDate(date); };
   const slice = filtered.slice(0, limit);
-  if (selected && !slice.includes(selected)) slice.push(selected);
   const groups = new Map<string, Booking[]>();
   slice.forEach(b => { const day = b.selectedDate || ''; groups.set(day, [...(groups.get(day) || []), b]); });
   const waitingList = bookings.filter(b => waiting(b, now)).sort((a, b) => Date.parse(a.proposal!.expiresAt) - Date.parse(b.proposal!.expiresAt));
@@ -235,103 +231,107 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
         'Moves the record and its history to recoverable Trash. No applicant email is sent. Any linked Calendar event is removed.',
       action: async sendEmail => {
         result(await request(`/bookings/${b.bookingId}?${new URLSearchParams({ sendEmail: String(sendEmail), ...(b.recordVersion && { version: b.recordVersion }) })}`, 'DELETE'), 'Record moved to Trash.');
-        setOpened(''); setFocusedId('');
+        setFocusedId('');
       } });
   };
   const detailView = (b: Booking) => {
     const flags = attention(b, now, conflicts);
-    const task = flags[0];
     const amounts = recordedAmounts(b);
     const follow = ['Retest', 'Continuation'].includes(category(b));
-    const review = (s: Section, label: string) => <button type="button" className={primaryLink} onClick={() => jumpSection(s)}>{label}</button>;
+    const review = (s: Section, label: string) => <button type="button" className={secondaryLink} onClick={() => jumpSection(s)}>{label}</button>;
     const scenario = scenarioTask(b, now);
     const calendar = calendarIssue(b, now);
     const calendarActionable = calendar === 'active' || calendar === 'linked';
     const awaiting = b.status === AWAITING_RESCHEDULE;
+    const pending = b.status === 'pending';
+    const proposal = acceptedConfirmationProposal(b);
+    const blockers = !b.deletedAt && (pending || awaiting) ? confirmationIssues(b, proposal?.selectedDate ?? b.selectedDate, proposal?.selectedTime ?? b.selectedTime, proposal?.examFee ?? b.examFee ?? '', now) : [];
     const removalPending = postponedCalendarRemoval(b);
     const upcoming = b.status === 'confirmed' && Number.isFinite(at(b)) && at(b) > now;
     const communicationProblem = flags.some(([id]) => id === 'notification') ||
       communicationIssues(b).some(entry => entry.type === 'scenario' && !!scenario);
     const latest = [...(b.communications ?? [])].reverse().find(entry => !['request-alert', 'proposal-accepted', 'proposal-declined'].includes(entry.type));
-    const acceptedProposal = b.proposal?.status === 'accepted' && !b.proposal.applied;
-    const canConfirm = b.status === 'pending' && !b.deletedAt && !waiting(b, now) &&
-      ((b.requestedLocationChoice === 'wst' && !b.location) || (locationReady(b) && b.approvedLocation?.kind !== 'other')) &&
-      !acceptedProposal;
     const openOutcome = (complete: boolean) => { setDialogError(''); setChoice(complete ? (b.outcome || '') : (b.outcome ?? '')); setOutcome({ booking: b, complete }); };
-    const confirm = (sendEmail: boolean) => void act(async () => {
-      result(await withBooking(b)('', { status: 'confirmed', sendEmail }, 'PUT'), 'Appointment confirmed.');
-    }, false);
-    const reminder = (prominent: boolean) => <button type="button" className={prominent ? primaryLink : secondaryLink} disabled={busy} onClick={() => ask({
+    const reminder = <button type="button" className={secondaryLink} disabled={busy || loading} onClick={() => ask({
       title: 'Send Reminder', label: 'Send Reminder', text: 'Sends an applicant reminder for this confirmed appointment. Repeated clicks do not create a new reminder for the same appointment version.',
       action: async () => result(await withBooking(b)('/send-reminder', {}), 'Reminder processed. Check communications for the provider outcome.'),
     })}>Send Reminder</button>;
-    const canRemind = b.status === 'confirmed' && !isHistorical(b, now);
     return <div ref={detail} tabIndex={-1} data-operation="summary" className="space-y-4 border-t border-slate-200 bg-slate-50 p-3 focus-visible:outline-2 focus-visible:outline-emerald-800 sm:p-5">
-      <div className="flex flex-wrap gap-2" aria-label="Appointment Status Summary">
+      <section aria-label="Appointment Summary" className={`${panelClass} space-y-3 p-3 sm:p-4`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-bold">Appointment Summary</h3>
         <span className={`${tag} ${statusStyle[b.status] || 'bg-white'}`}>{statusLabel(b)}</span>
-        {scenario && <span className={`${tag} bg-white`}>Scenario: {b.scenario?.notRequired ? 'Not Required' : scenario.needsReview ? 'Review Needed' : scenario.issued ? (scenario.issued.status === 'external' ? 'Sent Externally' : 'Provider Accepted') : scenario.visible ? scenario.timing : b.scenario?.draft ? 'Draft Saved' : 'Not Sent'}</span>}
-        <span className={`${tag} ${communicationProblem ? 'bg-amber-100 text-amber-950' : 'bg-white'}`}>Email: {communicationProblem ? 'Needs Review' : latest?.status === 'accepted' ? 'Provider Accepted' : latest?.status === 'external' ? 'Recorded Externally' : 'See History'}</span>
-        <span className={`${tag} ${calendarActionable ? 'bg-amber-100 text-amber-950' : 'bg-white'}`}>Calendar: {calendarActionable ? 'Needs Review' : calendar === 'reviewed' ? 'Reviewed' : calendar === 'historical' ? 'See History' : b.calendarSync?.status === 'synced' ? 'Synchronized' : b.calendarEventId ? 'Linked Event' : 'Sync Not Recorded'}</span>
-        {flags.filter(([id]) => id === 'conflict' || id === 'missing-details').map(([id, label]) => <span key={id} className={`${tag} bg-amber-100 text-amber-950`}>{label}</span>)}
       </div>
+      <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        <Item label="Applicant">{b.name}</Item>
+        <Item label="Certificate, Rating or Service">{serviceName(b.serviceType)}{follow && b.retestCertificationType ? ` · ${serviceName(b.retestCertificationType)}` : ''}</Item>
+        <Item label="Appointment Type">{category(b)}{b.appointmentMode ? ` · ${formatLabel(b)}` : ''}</Item>
+        <Item label={pending ? 'Requested Date and Time' : 'Appointment Date and Time'}>{b.selectedDate ? <>{dayLabel(b.selectedDate)}<br />{b.selectedTime ? `${b.selectedTime}${b.selectedTime.includes(' - ') ? ' ET' : ''}` : 'Time Not Recorded'}</> : b.postponement ? 'No replacement date scheduled' : 'Date Not Recorded'}</Item>
+        <Item label={locationReady(b) ? 'Approved or Verified Location' : pending ? 'Proposed Meeting Location' : 'Recorded Meeting Location'}>{savedMeetingLocation(b) || (pending ? b.requestedLocationChoice === 'wst' ? WST_TERMINAL : requestedLocation(b) : '')}</Item>
+        <Item label="Recorded Fees">Service {amounts.service === undefined ? 'not recorded' : money(amounts.service)} · Travel {amounts.travel === undefined ? 'not recorded' : money(amounts.travel)}{amounts.total !== undefined && <><br /><strong>Total {money(amounts.total)}</strong></>}</Item>
+        {b.postponement && <Item label="Postponement">{dayLabel(b.postponement.selectedDate)} · {b.postponement.selectedTime} ET<br />{postponementReasons[b.postponement.reason]} · {easternTimestamp(b.postponement.at)}{b.postponement.notes && <><br />{b.postponement.notes}</>}</Item>}
+        {(b.notes || b.portionsRemaining) && <div className="sm:col-span-2"><Item label="Appointment Notes">{b.notes}{b.portionsRemaining && <>{b.notes && <br />}Portions remaining: {b.portionsRemaining}</>}</Item></div>}
+      </dl>
+      </section>
+      <section aria-label="Manage Appointment" className={`${panelClass} space-y-3 p-3 sm:p-4`}>
+      <h3 className="font-bold">Manage Appointment</h3>
       {b.deletedAt ? <div className="flex flex-wrap items-center gap-2">
         <button className={primaryLink} disabled={busy} onClick={() => ask({ title: 'Restore Record', label: 'Restore Record', text: 'Restores the record and its history. It does not restore a confirmed slot, reactivate a Calendar event, or send an email. Resolve linked Calendar failures first.',
-          action: async () => { result(await request(`/bookings/${b.bookingId}/restore`, 'POST', { expectedVersion: b.recordVersion }), 'Record restored.'); setOpened(''); } })}>Restore Record</button>
+          action: async () => { result(await request(`/bookings/${b.bookingId}/restore`, 'POST', { expectedVersion: b.recordVersion }), 'Record restored.'); } })}>Restore Record</button>
         <button className={secondaryLink} disabled={busy} onClick={() => ask({ title: 'Permanently Delete Record', label: 'Permanently Delete', destructive: true,
           text: 'Permanently removes this record and its communication history. It cannot be restored, and no applicant email will be sent.', action: async () => {
             await request(`/bookings/${b.bookingId}/permanent`, 'DELETE', { expectedVersion: b.recordVersion, confirmation: 'DELETE' });
-            setTrash(x => x.filter(item => item.bookingId !== b.bookingId)); setOpened(''); notify('Record permanently deleted.');
+            setTrash(x => x.filter(item => item.bookingId !== b.bookingId)); setFocusedId(''); notify('Record permanently deleted.');
           } })}>Permanently Delete…</button>
-      </div> : null}
-      <dl className="grid gap-4 rounded-lg border border-slate-200 bg-white p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-        <Item label="Applicant">{b.name}</Item>
+      </div> : <>
+        <div className="flex flex-wrap gap-2">
+          {(pending || awaiting) && <button className={primaryLink} disabled={busy || loading} aria-describedby={blockers.length ? 'confirmation-prerequisites' : undefined} onClick={() => setConfirmation(b)}>Confirm Appointment</button>}
+          {canCloseOut(b, now) && <button className={primaryLink} disabled={busy || loading} onClick={() => openOutcome(true)}>Complete Appointment</button>}
+          {!(b.status === 'cancelled' && b.postponement && !b.selectedDate) && <button className={secondaryLink} disabled={busy || loading} onClick={() => setEditor({ booking: b })}>Edit Details</button>}
+          {upcoming && <><button className={secondaryLink} disabled={busy || loading} onClick={() => setEditor({ booking: b, mode: 'reschedule' })}>Reschedule Appointment</button>
+            <button className={secondaryLink} disabled={busy || loading} onClick={() => { setDialogError(''); setPostpone({ booking: b, reason: '', notes: '', sendEmail: true }); }}>Postpone Appointment</button></>}
+          {(pending || b.status === 'confirmed' || awaiting) && <button className={secondaryLink} disabled={busy || loading} onClick={() => cancel(b)}>{pending ? 'Decline Request' : 'Cancel Appointment'}</button>}
+          {b.status === 'confirmed' && acceptedConfirmationProposal(b) && <button className={secondaryLink} disabled={busy || loading} onClick={() => setConfirmation(b)}>Apply Accepted Reschedule</button>}
+          {scenario && review('scenario', scenario.needsReview ? 'Review Scenario' : scenario.issued ? 'View or Edit Scenario' : 'Prepare Scenario')}
+          {upcoming && reminder}
+        </div>
+        {!!blockers.length && <div id="confirmation-prerequisites" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          <p className="font-semibold">Before Confirming</p>
+          <ul className="list-disc pl-5">{blockers.map(blocker => <li key={blocker}>{blocker}</li>)}</ul>
+          <div className="flex flex-wrap gap-x-2">
+            {blockers.some(item => /location|proposal/i.test(item)) && (!usesAdministrativeLocation(b.serviceType) || recordedLocationOnly(b)) && review('location', 'Review Location and Proposal')}
+            {removalPending && review('calendar', 'Review Calendar Removal')}
+          </div>
+        </div>}
+        {flags.some(([id]) => id === 'conflict') && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">This confirmed appointment overlaps another confirmed booking.</p>}
+      </>}
+      </section>
+      <section aria-label="Supporting Information" className="space-y-3">
+      <h3 className="font-bold">Supporting Information</h3>
+      <div className="flex flex-wrap gap-2">
+        <span className={`${tag} ${communicationProblem ? 'bg-amber-100 text-amber-950' : 'bg-white'}`}>Email: {communicationProblem ? 'Needs Review' : latest?.status === 'accepted' ? 'Provider Accepted' : latest?.status === 'external' ? 'Recorded Externally' : 'See History'}</span>
+        <span className={`${tag} ${calendarActionable ? 'bg-amber-100 text-amber-950' : 'bg-white'}`}>Calendar: {calendarActionable ? 'Needs Review' : calendar === 'reviewed' ? 'Reviewed' : calendar === 'historical' ? 'See History' : b.calendarSync?.status === 'synced' ? 'Synchronized' : b.calendarEventId ? 'Linked Event' : 'Sync Not Recorded'}</span>
+        {calendarActionable && review('calendar', removalPending ? 'Review Calendar Removal' : 'Review Calendar Issue')}
+      </div>
+      <Disclosure title="Applicant Records and Outcome"><dl className="grid gap-3 text-sm sm:grid-cols-2">
         <CopyValue label="Email" value={b.email} notify={notify} /><CopyValue label="Phone" value={b.phone} notify={notify} />
         {(b.iacraFtn || !usesAdministrativeLocation(b.serviceType) || b.appointmentMode === 'remote') && <CopyValue label="IACRA FTN" value={b.iacraFtn} notify={notify} />}
-        <Item label="Service">{serviceName(b.serviceType)}</Item>
         {b.aircraftMakeModel && <Item label="Aircraft">{b.aircraftMakeModel}</Item>}
-        <Item label={b.status === 'pending' ? 'Requested Date and Time' : 'Appointment Date and Time'}>{b.selectedDate ? `${dayLabel(b.selectedDate)} · ${b.selectedTime} ET` : b.postponement ? 'No replacement date scheduled' : 'Date Not Recorded'}</Item>
-        {b.postponement && <><Item label="Previous Appointment">{dayLabel(b.postponement.selectedDate)} · {b.postponement.selectedTime} ET</Item>
-          <Item label="Postponed">{easternTimestamp(b.postponement.at)} · {postponementReasons[b.postponement.reason]}</Item>
-          {b.postponement.notes && <Item label="Postponement Comments">{b.postponement.notes}</Item>}</>}
-        <Item label={locationReady(b) ? 'Approved or Verified Location' : b.status === 'pending' ? 'Proposed Meeting Location' : 'Recorded Meeting Location'}>{savedMeetingLocation(b) || (b.status === 'pending' ? b.requestedLocationChoice === 'wst' ? WST_TERMINAL : requestedLocation(b) : '')}</Item>
         {requestedLocation(b) && <Item label="Requested Location">{requestedLocation(b)}</Item>}
-        <Item label="Recorded Service Fee">{amounts.service === undefined ? 'Unresolved' : money(amounts.service)}</Item>
-        <Item label="Recorded Travel Fee">{amounts.travel === undefined ? 'Unresolved' : money(amounts.travel)}</Item>
         <Item label="Recorded Outcome">{outcomeLabel(b)}</Item>
-        {follow && <><Item label="Original Test">{[b.originalTestDate ? dayLabel(b.originalTestDate) : '', b.retestCertificationType ? serviceName(b.retestCertificationType) : ''].filter(Boolean).join(' · ')}</Item>
-          <Item label="Portions Remaining">{b.portionsRemaining}</Item><Item label="Original Record">{b.originalOutsideSystem ? 'Not in Website' : b.originalBookingId ? (bookings.find(x => x.bookingId === b.originalBookingId)?.name || 'Linked Record Not Available') : 'Not Linked'}</Item></>}
-        {b.notes && <div className="sm:col-span-2"><Item label="Appointment Notes">{b.notes}</Item></div>}
-      </dl>
-      {!b.deletedAt && <div className="flex flex-wrap items-center gap-2">
-        {canCloseOut(b, now) && <button className={primaryLink} onClick={() => openOutcome(true)}>Complete Appointment</button>}
-        {upcoming && <><button className={primaryLink} disabled={busy} onClick={() => setEditor({ booking: b, mode: 'reschedule' })}>Reschedule Appointment</button>
-          <button className={secondaryLink} disabled={busy} onClick={() => { setDialogError(''); setPostpone({ booking: b, reason: '', notes: '', sendEmail: true }); }}>Postpone Appointment</button></>}
-        {awaiting && !removalPending && <button className={primaryLink} disabled={busy} onClick={() => setEditor({ booking: b, mode: 'confirm' })}>Confirm Appointment</button>}
-        {(b.status === 'confirmed' || awaiting) && <button className={secondaryLink} disabled={busy} onClick={() => cancel(b)}>Cancel Appointment</button>}
-        {removalPending ? review('calendar', 'Review Calendar Removal') : acceptedProposal ? review('location', 'Review and Confirm') :
-          canCloseOut(b, now) ? null :
-          calendar === 'active' ? <button className={primaryLink} disabled={busy} onClick={() => void act(async () => result(await withBooking(b)('/calendar-sync', {}), 'Calendar retry processed.'), false)}>Retry Calendar Sync</button> :
-          canConfirm ? <button className={primaryLink} disabled={busy || loading} onClick={() => confirm(true)}>Confirm Appointment &amp; Send Email</button> :
-          communicationProblem ? review('communications', 'Review Communication') :
-          scenario?.needsReview ? review('scenario', 'Review Updated Details and Scenario') :
-          scenario?.outstanding ? review('scenario', 'Prepare Scenario') :
-          scenario?.issued && canRemind ? reminder(true) :
-          task && task[2] !== 'summary' ? review(task[2], task[2] === 'zoom' ? 'Review Zoom Details' : task[2] === 'calendar' ? 'Review Calendar Issue' : 'Review Testing Location') :
-          b.status === 'pending' ? <button className={primaryLink} onClick={() => setEditor({ booking: b })}>Review Request</button> : null}
-        {!awaiting && !(b.postponement && !b.selectedDate) && <button className={secondaryLink} disabled={busy} onClick={() => setEditor({ booking: b })}>Edit Booking</button>}
-      </div>}
-      {removalPending && !b.deletedAt && <p className="rounded-lg bg-amber-100 p-3 text-sm text-amber-950" role="status">The previous Calendar event has not been verified as removed. The old slot is still held.</p>}
-      {follow && !b.deletedAt && <button className={secondaryLink} onClick={() => { setDialogError(''); setChoice(b.originalOutsideSystem ? 'external' : b.originalBookingId ?? ''); setOriginal(b); }}>Link Original Test</button>}
+      </dl></Disclosure>
+      {follow && <Disclosure title="Original Test Linkage"><dl className="grid gap-3 text-sm sm:grid-cols-2">
+        <Item label="Original Test">{[b.originalTestDate ? dayLabel(b.originalTestDate) : '', b.retestCertificationType ? serviceName(b.retestCertificationType) : ''].filter(Boolean).join(' · ')}</Item>
+        <Item label="Original Record">{b.originalOutsideSystem ? 'Not in Website' : b.originalBookingId ? (bookings.find(x => x.bookingId === b.originalBookingId)?.name || 'Linked Record Not Available') : 'Not Linked'}</Item>
+      </dl>{!b.deletedAt && <button className={secondaryLink} onClick={() => { setDialogError(''); setChoice(b.originalOutsideSystem ? 'external' : b.originalBookingId ?? ''); setOriginal(b); }}>Link Original Test</button>}</Disclosure>}
       <ScenarioPanel key={`${b.bookingId}-scenario`} booking={b} now={now} reveal={section === 'scenario' ? jump : 0} call={withBooking(b)} request={request} recent={recentDestinations} />
-      <AppointmentOperationsPanel key={`${b.bookingId}-${b.status}`} booking={b} call={withBooking(b)} request={request} reveal={section} revealKey={jump} />
+      <AppointmentOperationsPanel key={`${b.bookingId}-${b.status}`} booking={b} call={withBooking(b)} request={request} reveal={section} revealKey={jump} onConfirm={() => setConfirmation(b)} />
       <Disclosure title="Activity History">{b.history?.length ? <ul className="space-y-2 text-sm">{[...b.history].reverse().map((h, i) => <li key={i}><strong>{h.action}</strong> · {easternTimestamp(h.timestamp)}<p className="[overflow-wrap:anywhere]">{h.details}</p></li>)}</ul> : <p className="text-sm">No recorded history for this appointment.</p>}</Disclosure>
-      {!b.deletedAt && <Disclosure title="More Record Actions"><div className="flex flex-wrap gap-2">
-        {canConfirm && <button className={secondaryLink} disabled={busy || loading} onClick={() => confirm(false)}>Confirm Without Email</button>}
-        {b.status === 'pending' && <button className={secondaryLink} onClick={() => cancel(b)}>Decline Request</button>}
+      {!b.deletedAt && (canRecordOutcome(b, now) || (!awaiting && !removalPending)) && <Disclosure title="Record Maintenance"><div className="flex flex-wrap gap-2">
         {canRecordOutcome(b, now) && <button className={secondaryLink} onClick={() => openOutcome(false)}>Correct Outcome Only</button>}
-        {canRemind && !(scenario?.issued && !scenario.needsReview && !scenario.outstanding && !communicationProblem && !acceptedProposal && calendar !== 'active') && reminder(false)}
         {!awaiting && !removalPending && <button className={secondaryLink} onClick={() => move(b)}><Trash2 aria-hidden="true" className="size-4" /> Move to Trash</button>}
       </div></Disclosure>}
+      </section>
     </div>;
   };
   return <div className="min-h-screen bg-[#f3f5f6] text-slate-950">
@@ -368,7 +368,8 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
         {detailView(focused)}
       </section>}
       {!focused && view === 'Settings' && <AdminSettings request={request} />}
-      {loaded && !focused && view === 'Needs Attention' && <section className="space-y-5">
+      {!focused && view === 'Availability' && <AvailabilityManager manager={availability} request={request} date={calendarDate} onDate={navigateCalendar} />}
+      {loaded && view === 'Needs Attention' && <section hidden={!!focused} className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><h2 className="text-2xl font-bold">Needs Attention</h2><p className="mt-1 text-sm text-slate-700">{taskTotal ? `${taskTotal} ${taskTotal === 1 ? 'record needs' : 'records need'} review. Select a task to open the relevant booking controls.` : 'No appointment exceptions need review.'}</p></div>
           <button className={primaryLink} disabled={loading} onClick={() => setManual({})}><Plus aria-hidden="true" className="size-4" /> Create Manual Request</button>
@@ -403,10 +404,10 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
             </div>
             {taskGroups.map(({ issue: [id, label, target], list }) => <div key={id} className="space-y-1 border-b border-slate-200 p-3 last:border-0 sm:px-4">
               <div className="flex flex-wrap items-center justify-between gap-x-2"><h4 className="flex items-center gap-2 text-sm font-bold">{label}<span className={`${tag} bg-amber-100 text-amber-950`}>{list.length}</span></h4>
-                {list.length > 2 && <button className={linkClass} type="button" aria-label={`View All: ${label}`} onClick={() => viewAttention(`queue:${id}`)}>View All</button>}
+                {list.length > 2 && <button className={linkClass} type="button" aria-expanded={!!expandedAttention[id]} aria-label={`${expandedAttention[id] ? 'Show Fewer' : 'View All'}: ${label}`} onClick={() => toggleAttention(id)}>{expandedAttention[id] ? 'Show Fewer' : 'View All'}</button>}
               </div>
               {id === AWAITING_RESCHEDULE && !list.length && <p className="py-2 text-sm text-slate-700">No appointments are awaiting reschedule.</p>}
-              {list.slice(0, 2).map(({ booking: b, flags }) => <QueueRecord key={b.bookingId} booking={b} onOpen={() => focusBooking(b, target)}>
+              {list.slice(0, expandedAttention[id] ? undefined : 2).map(({ booking: b, flags }) => <QueueRecord key={b.bookingId} booking={b} onOpen={() => focusBooking(b, target)}>
                 {id === AWAITING_RESCHEDULE && b.postponement && <span className="mt-1 block text-slate-700">Previous: {dayLabel(b.postponement.selectedDate)} · {b.postponement.selectedTime} ET<br />{postponementReasons[b.postponement.reason]} · Postponed {easternTimestamp(b.postponement.at)}</span>}
                 {b.status === 'pending' && <span className="block font-medium text-emerald-900">{b.proposal?.status === 'accepted' && !b.proposal.applied ? 'Review and Confirm' : 'Review Request'}</span>}
                 {flags.length > 1 && <span className="mt-1 flex flex-wrap gap-1.5">{flags.slice(1).map(([key, text]) => <span key={key} className={`${tag} bg-amber-100 text-amber-950`}>{text}</span>)}</span>}
@@ -416,19 +417,19 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
           <aside className={`${panelClass} px-4 pb-3`}>
             <div className="border-b border-slate-200 py-3"><h3 className="font-bold">Awaiting Applicant Response <span className={`${tag} bg-slate-100 text-slate-900`}>{waitingList.length}</span></h3><p className="mt-1 text-sm text-slate-700">Outstanding proposals do not reserve a slot.</p></div>
             {!waitingList.length && <p className="py-3 text-sm">No outstanding proposals.</p>}
-            <ul className="divide-y divide-slate-200">{waitingList.slice(0, 3).map(b => <li key={b.bookingId} className="py-1">
+            <ul className="divide-y divide-slate-200">{waitingList.slice(0, expandedAttention['awaiting-applicant'] ? undefined : 3).map(b => <li key={b.bookingId} className="py-1">
               <button className="flex min-h-11 w-full items-center justify-between gap-2 rounded py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-emerald-800" onClick={() => focusBooking(b, 'location')}>
                 <span className="min-w-0 [overflow-wrap:anywhere]"><strong className="block">{b.name}</strong><span className="text-slate-700">Expires {easternTimestamp(b.proposal!.expiresAt)}</span></span><ArrowRight aria-hidden="true" className="size-4 shrink-0 text-emerald-800" />
               </button>
             </li>)}</ul>
-            {waitingList.length > 3 && <button className={linkClass} aria-label="View All: Awaiting Applicant Response" onClick={() => viewAttention('awaiting-applicant')}>View All</button>}
+            {waitingList.length > 3 && <button className={linkClass} type="button" aria-expanded={!!expandedAttention['awaiting-applicant']} aria-label={`${expandedAttention['awaiting-applicant'] ? 'Show Fewer' : 'View All'}: Awaiting Applicant Response`} onClick={() => toggleAttention('awaiting-applicant')}>{expandedAttention['awaiting-applicant'] ? 'Show Fewer' : 'View All'}</button>}
           </aside>
         </div>
       </section>}
-      {loaded && !focused && view === 'Appointments' && <section className="space-y-4">
+      {loaded && view === 'Appointments' && <section hidden={!!focused} className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div><h2 className="text-2xl font-bold">Appointments</h2><p className="mt-1 text-sm text-slate-700">Times are Eastern. Pending requests do not hold a Calendar slot.</p></div>
-          <div className="flex flex-wrap gap-2"><a className={secondaryLink} href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Google Calendar <ExternalLink aria-hidden="true" className="size-4" /></a><button className={primaryLink} disabled={loading} onClick={() => setManual(effectiveView === 'List' ? {} : { date: calendarDate })}><Plus aria-hidden="true" className="size-4" /> Manual Request</button></div>
+          <div><h2 className="text-2xl font-bold">{view}</h2><p className="mt-1 text-sm text-slate-700">Times are Eastern. Pending requests do not hold a Calendar slot.</p></div>
+          <div className="flex flex-wrap gap-2"><a className={secondaryLink} href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Google Calendar <ExternalLink aria-hidden="true" className="size-4" /></a>{effectiveView === 'List' && <button className={primaryLink} disabled={loading} onClick={() => setManual({})}><Plus aria-hidden="true" className="size-4" /> Manual Request</button>}</div>
         </div>
         <div role="group" aria-label="Appointment Display" className="flex flex-wrap gap-1.5">
           {calendarViews.filter(mode => !narrow || mode === 'Day' || mode === 'List').map(mode => <button type="button" key={mode}
@@ -436,10 +437,8 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
             aria-pressed={effectiveView === mode} onClick={() => selectCalendar(mode)}>{mode}</button>)}
         </div>
         {effectiveView !== 'List' ? <AdminCalendar mode={effectiveView} date={calendarDate} onDate={navigateCalendar}
-          onDay={day => { navigateCalendar(day); selectCalendar('Day'); }} bookings={bookings} request={request} onCreate={setManual}
-          onOpen={b => { setOpened(b.bookingId); jumpSection('summary'); }} onReturn={button => { calendarReturn.current = button; }}
-          details={calendarSelected && <><p className="px-3 pb-2 text-lg font-bold [overflow-wrap:anywhere]">{calendarSelected.name}</p>{detailView(calendarSelected)}</>}
-          onCloseDetails={() => { setOpened(''); requestAnimationFrame(() => calendarReturn.current?.focus()); }} /> : <>
+          onDay={day => { navigateCalendar(day); selectCalendar('Day'); }} bookings={bookings} request={request} onCreate={setManual} manager={availability}
+          onOpen={(b, trigger) => focusBooking(b, 'summary', trigger)} /> : <>
         <div className={`${panelClass} space-y-3 p-3 sm:p-4`}>
           <div className="flex flex-wrap gap-1.5" aria-label="Agenda Views">{[...agendaViews, ...(agenda === 'Attention Matches' ? ['Attention Matches' as const] : [])].map(mode => <button className={`min-h-11 rounded-lg border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${mode === agenda ? 'border-emerald-800 bg-emerald-100 text-emerald-950' : 'border-slate-300 bg-white text-slate-900'}`} aria-pressed={mode === agenda} key={mode} onClick={() => selectAgenda(mode)}>{mode}</button>)}</div>
           <Field label="Search Appointments"><span className="relative block"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 size-4 text-slate-600" /><input className={`${fieldClass} pl-9`} type="search" placeholder="Name, email, FTN, aircraft, or service" value={filters.search} onChange={e => setFilter('search', e.target.value)} /></span></Field>
@@ -464,22 +463,19 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
         {!filtered.length && <p role="status" className={`${panelClass} p-4 text-sm`}>No appointments match this view and filters.</p>}
         {[...groups].map(([day, records]) => <div key={day} className={panelClass}>
           <h3 className="flex items-center gap-2 rounded-t-xl bg-slate-100 px-4 py-2.5 text-sm font-bold"><CalendarDays aria-hidden="true" className="size-4 text-emerald-800" />{day ? dayLabel(day) : 'No Scheduled Date'}</h3>
-          {records.map(b => { const flags = attention(b, now, conflicts); const open = selected?.bookingId === b.bookingId; const location = locationName(b); const saved = savedMeetingLocation(b); return <article className="min-w-0 border-t border-slate-200" key={b.bookingId}>
-            <button type="button" aria-expanded={open} onClick={() => {
-              if ((b.status === 'pending' || b.status === AWAITING_RESCHEDULE) && !b.deletedAt) { focusBooking(b, flags[0]?.[2] ?? 'summary'); return; }
-              setOpened(open ? '' : b.bookingId);
-              if (!open && agenda === 'Attention Matches') {
-                const target = filters.issue === 'historical-calendar' ? 'calendar' : filters.issue === 'awaiting-applicant' ? 'location' : flags[0]?.[2] ?? 'summary';
-                jumpSection(target);
-              } else setSection('summary');
+          {records.map(b => { const flags = attention(b, now, conflicts); const location = locationName(b); const saved = savedMeetingLocation(b); return <article className="min-w-0 border-t border-slate-200" key={b.bookingId}>
+            <button type="button" onClick={e => {
+              const target = agenda !== 'Attention Matches' ? 'summary' :
+                filters.issue === 'historical-calendar' ? 'calendar' : filters.issue === 'awaiting-applicant' ? 'location' : flags[0]?.[2] ?? 'summary';
+              focusBooking(b, target, e.currentTarget);
             }} className="grid min-h-11 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-3 py-3 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-800 sm:px-4">
               <span className="grid min-w-0 gap-2 text-sm sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-center">
                 <span className="min-w-0 [overflow-wrap:anywhere]"><strong className="block text-base">{b.name}</strong><span className="text-slate-700">{serviceName(b.serviceType)}</span>{b.status === 'pending' && !b.deletedAt && <span className="block font-semibold text-emerald-900">Review Request</span>}</span>
                 <span className="min-w-0 [overflow-wrap:anywhere]"><strong className="block">{b.selectedTime ? `${b.selectedTime}${b.selectedTime.includes(' - ') ? ' ET' : ''}` : 'Time Not Recorded'}</strong><span className="text-slate-700">{location !== 'Unknown' ? `Approved/verified: ${location}` : saved ? `Recorded: ${saved}` : requestedLocation(b) ? `Requested: ${requestedLocation(b)}` : 'Location not recorded'} · {formatLabel(b)}</span></span>
                 <span className="flex min-w-0 flex-wrap gap-1.5"><span className={`${tag} ${statusStyle[b.status] || 'bg-slate-100 text-slate-950'}`}>{statusLabel(b)}</span>{flags.filter(([id]) => id !== 'pending' && id !== AWAITING_RESCHEDULE).map(([id, label]) => <span key={id} className={`${tag} bg-amber-100 text-amber-950`}>{label}</span>)}
                   {waiting(b, now) && <span className={`${tag} bg-slate-100 text-slate-900`}>Awaiting Applicant</span>}</span>
-              </span><ChevronDown aria-hidden="true" className={`mt-1 size-5 text-slate-700 ${open ? 'rotate-180' : ''}`} />
-            </button>{open && detailView(b)}</article>; })}
+              </span><ArrowRight aria-hidden="true" className="mt-1 size-5 text-emerald-800" />
+            </button></article>; })}
         </div>)}
         {filtered.length > limit && <button className={secondaryLink} onClick={() => setLimit(n => n + 40)}>Show More Appointments</button>}
         </>}
@@ -488,11 +484,24 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
     </div>
     {manual && <ManualBooking seed={manual} request={request} onClose={() => setManual(undefined)} onSave={b => {
       replace(b); setManual(undefined);
-      if (view === 'Appointments' && effectiveView !== 'List') { setCalendarDate(b.selectedDate); setOpened(b.bookingId); setSection('summary'); }
-      else focusBooking(b);
+      if (view === 'Appointments') setCalendarDate(b.selectedDate);
+      focusBooking(b);
       notify('Manual request saved as pending. No email or Calendar event was created.');
     }} />}
-    {editor && <EditBooking {...editor} request={request} onClose={() => setEditor(undefined)} onLatest={replace} onSave={reply => { result(reply, editor.mode === 'confirm' ? 'Appointment confirmed.' : editor.mode === 'reschedule' ? 'Appointment rescheduled.' : 'Booking saved.'); setEditor(undefined); }} />}
+    {editor && <EditBooking {...editor} request={request} onClose={() => setEditor(undefined)} onLatest={replace} onSave={reply => { result(reply, editor.mode === 'reschedule' ? 'Appointment rescheduled.' : 'Booking saved.'); setEditor(undefined); }} />}
+    {confirmation && <ConfirmBooking booking={confirmation} now={now} request={request} save={body => withBooking(confirmation)('', body, 'PUT')}
+      onClose={() => setConfirmation(undefined)} onLatest={replace}
+      onSave={(reply, notifyApplicant) => {
+        const message = confirmation.status === 'confirmed' ? 'Accepted reschedule applied.' : 'Appointment confirmed.';
+        result(reply, notifyApplicant ? message : `${message} No applicant email was requested.`);
+        setConfirmation(undefined);
+      }}
+      onEdit={() => { setConfirmation(undefined); setEditor({ booking: focused ?? confirmation }); }}
+      onReview={target => { setConfirmation(undefined); jumpSection(target); }}
+      onCalendar={day => {
+        setConfirmation(undefined); setCalendarDate(day); selectCalendar('Day'); selectView('Appointments');
+        requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-label="Calendar navigation"] input[type="date"]')?.focus());
+      }} />}
     {postpone && <Modal title="Postpone Appointment" onClose={() => setPostpone(undefined)} busy={busy} footer={
       <button type="submit" form="postpone-appointment" className={primaryLink} disabled={busy || !postpone.reason}>Postpone Appointment</button>}>
       <form id="postpone-appointment" className="space-y-3" onSubmit={e => {
@@ -501,7 +510,6 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
         void act(async () => {
           const reply = await withBooking(postpone.booking)('/postpone', { reason: postpone.reason, notes: postpone.notes, sendEmail: postpone.sendEmail });
           result(reply, 'Appointment postponed. No replacement date was set.');
-          focusBooking(reply.booking);
         });
       }}>
         <p>Postpone {postpone.booking.name}’s appointment on {dayLabel(postpone.booking.selectedDate)}. The record and history stay on file. No replacement date will be set. The previous slot is released only after Calendar removal is verified.</p>

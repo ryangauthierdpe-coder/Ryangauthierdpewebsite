@@ -18,7 +18,7 @@ function load(name) {
 }
 const { attention, attentionGroups, blankFilters, calendarIssue, compareAgenda, csvCell, formatLabel, locationName, match,
   operationalCsv, outcomeLabel, recordedAmounts, scheduledHours, submissionDate, waiting, recentCloseOut, category,
-  confirmedConflicts, serviceName, savedMeetingLocation } = load('admin-data.ts');
+  confirmedConflicts, serviceName, savedMeetingLocation, confirmationIssues, confirmationTerms } = load('admin-data.ts');
 const { bookedRange, busyOnDay, calendarMatch, calendarPeriod, calendarLocation, moveDate, defaultCalendarFilters, shortService, startDraftTime, timelineLanes } = load('admin-calendar-data.ts');
 const future = '2026-12-22', now = Date.parse('2026-12-21T16:00:00Z');
 const fixture = { bookingId: 'booking_fixture_example', name: 'Fictional Applicant', serviceType: 'pp-initial-asel', status: 'confirmed',
@@ -110,6 +110,27 @@ assert.equal(attentionGroups([currentTrash, currentCancelled], now)[0].list.leng
 const postponed = { ...fixture, status: 'awaiting-reschedule', selectedDate: '', selectedTime: '', outcome: undefined,
   postponement: { selectedDate: fixture.selectedDate, selectedTime: fixture.selectedTime, reason: 'weather', at: '2026-12-21T15:00:00Z', revision: 2 } };
 const postponedHold = { ...postponed, calendarEventId: 'fixture-postponed', calendarSync: { status: 'failed' } };
+const westerly = Object.freeze({ ...fixture, status: 'pending', requestedLocationChoice: 'wst', travelFeeCents: undefined });
+const checkConfirmation = (b, date = b.selectedDate, time = b.selectedTime, fee = b.examFee) => confirmationIssues(b, date, time, fee, now);
+assert.deepEqual(checkConfirmation(westerly), []);
+assert.equal(confirmationTerms(westerly).travelFee, 0);
+assert.equal(westerly.location, undefined, 'Previewing the default location does not update the record.');
+assert.equal(checkConfirmation(westerly, '', '', '').length, 2);
+assert.match(checkConfirmation({ ...westerly, selectedDate: '2026-12-20' })[0], /future/);
+assert.match(checkConfirmation({ ...westerly, requestedLocationChoice: undefined })[0], /location/);
+assert.match(checkConfirmation(pending)[0], /has not accepted/);
+const accepted = Object.freeze({ ...pending, proposal: Object.freeze({
+  ...proposal, status: 'accepted', approvedLocation: { kind: 'other', airport: 'Fictional Regional', address: '123 Example Road' },
+  selectedDate: future, selectedTime: fixture.selectedTime, examFee: '500', travelFeeCents: 12550,
+}) });
+assert.equal(confirmationTerms(accepted).location, 'Fictional Regional, 123 Example Road');
+assert.equal(confirmationTerms(accepted).proposal.version, 2);
+assert.deepEqual(checkConfirmation(accepted, accepted.proposal.selectedDate, accepted.proposal.selectedTime, accepted.proposal.examFee), []);
+assert.match(checkConfirmation({ ...westerly, serviceType: 'military', appointmentMode: 'remote' }).at(-1), /IACRA/);
+assert.ok(checkConfirmation(postponedHold).some(issue => /Calendar event/.test(issue)));
+assert.equal(category({ ...fixture, serviceType: 'retest-flight-only' }), 'Retest');
+assert.equal(category({ ...fixture, serviceType: 'continuation' }), 'Continuation');
+assert.equal(category({ ...fixture, serviceType: 'checkride-unmapped', notes: 'Retest', examFee: '0' }), 'Unknown Type');
 assert.deepEqual(codes(postponed), ['awaiting-reschedule']);
 assert.deepEqual(codes(postponedHold), ['awaiting-reschedule', 'calendar']);
 assert.equal(attentionGroups([postponedHold], now)[0].list.length, 1);

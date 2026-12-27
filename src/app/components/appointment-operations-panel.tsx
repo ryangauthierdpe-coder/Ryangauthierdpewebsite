@@ -36,7 +36,7 @@ const proposalLabels = {
   withdrawn: 'Proposal Withdrawn', superseded: 'Proposal Superseded',
 };
 
-export function AppointmentOperationsPanel({ booking: b, call, request, reveal, revealKey }: { booking: AppointmentOperationsData; call: Call; request: (path: string) => Promise<any>; reveal?: string; revealKey?: number }) {
+export function AppointmentOperationsPanel({ booking: b, call, request, reveal, revealKey, onConfirm }: { booking: AppointmentOperationsData; call: Call; request: (path: string) => Promise<any>; reveal?: string; revealKey?: number; onConfirm: () => void }) {
   const p = b.proposal;
   const proposed = p && !p.applied ? p : undefined;
   const admin = usesAdministrativeLocation(b.serviceType);
@@ -62,7 +62,6 @@ export function AppointmentOperationsPanel({ booking: b, call, request, reveal, 
   const [legacyMeetingLocation, setLegacyMeetingLocation] = useState(b.appointmentMode === 'remote' ? ZOOM_LOCATION : b.location ?? '');
   const [zoomLink, setZoomLink] = useState(b.zoomLink ?? '');
   const [zoomInstructions, setZoomInstructions] = useState(b.zoomInstructions ?? '');
-  const [sendProposalConfirmation, setSendProposalConfirmation] = useState(true);
   const [gonExtra, setGonExtra] = useState(b.approvedLocation?.additionalInstructions ?? '');
   const [gon, setGon] = useState<{ meeting?: GonMeeting; version?: string; error?: string }>();
   const [gonReload, setGonReload] = useState(0);
@@ -193,11 +192,8 @@ export function AppointmentOperationsPanel({ booking: b, call, request, reveal, 
             <p className="text-sm">Proposal expiration: {easternTimestamp(p.expiresAt)}</p>
             {p.status === 'awaiting' && Date.parse(p.expiresAt) <= Date.now() && <p>Link expired; send a revised proposal.</p>}
           </div>
-          {p.status === 'accepted' && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={sendProposalConfirmation} onChange={event => setSendProposalConfirmation(event.target.checked)} /> Send a confirmation or update when applying accepted terms</label>}
           <div className="flex flex-wrap gap-3">
-            {p.status === 'accepted' && <button type="button" className={primaryLink} disabled={!!pending || removalPending}
-              onClick={() => run('Accepted proposal applied.', '', { status: 'confirmed', applyProposal: true, proposalVersion: p.version, sendEmail: sendProposalConfirmation }, 'PUT')}>
-              {b.status === 'confirmed' ? 'Apply Accepted Reschedule' : 'Confirm Accepted Proposal'}</button>}
+            {p.status === 'accepted' && b.status === 'confirmed' && <button type="button" className={primaryLink} disabled={!!pending} onClick={onConfirm}>Apply Accepted Reschedule</button>}
             {['awaiting', 'accepted', 'declined'].includes(p.status) && <button type="button" className={secondaryLink} disabled={!!pending} onClick={() => run('Proposal withdrawn.', '/proposal', { action: 'withdraw' })}>Withdraw Proposal</button>}
           </div>
         </>}

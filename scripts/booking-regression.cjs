@@ -729,6 +729,79 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   const vacationPolicy = { ...await readPolicy(), rules: [...rules.filter(rule => rule.id !== 'partial'), dateRule('vacation', 'vacation', saturday, addCivilDays(saturday, 1))] };
   assert.equal((await trySave(vacationPolicy)).saved, true);
   assert.equal((await (await request('GET', publication)).json()).days.find(entry => entry.day === saturday).hasAvailability, false);
+  const savedWithoutInternal = await readPolicy();
+  const internal = eligible.slice(14).find(day => weekday(day) === 5 && [0, 3, 7, 10].every(offset => {
+    const selected = addCivilDays(day, offset);
+    return selected <= addCivilDays(easternDate(availabilityNow), 59) &&
+      !savedWithoutInternal.rules.some(rule => rule.from <= selected && rule.to >= selected) &&
+      ![...records.values()].some(booking => booking?.selectedDate === selected && booking.status === 'confirmed');
+  }));
+  assert.ok(internal, 'Use isolated dates inside the public booking window.');
+  const internalMove = addCivilDays(internal, 3), internalAfterWeather = addCivilDays(internal, 7);
+  const unavailable = addCivilDays(internal, 1), internalVacation = addCivilDays(internalAfterWeather, 3);
+  const internalRules = [internal, internalMove, internalAfterWeather, internalVacation].map((day, i) => ({
+    ...dateRule(`internal-${i}`, 'hours', day, day, '09:00', '17:00'), audience: 'examiner',
+  }));
+  const visibilityWeek = [...savedWithoutInternal.weekly];
+  visibilityWeek[1] = { enabled: true, start: '09:00', end: '17:00', audience: 'examiner' };
+  const internalDraft = { ...savedWithoutInternal, weekly: visibilityWeek, rules: [...savedWithoutInternal.rules, ...internalRules,
+    dateRule('internal-vacation', 'vacation', internalVacation)] };
+  const internalReview = await trySave(internalDraft);
+  if (!internalReview.saved) {
+    assert.ok(internalReview.review, JSON.stringify(internalReview));
+    assert.equal((await trySave({ ...internalDraft, review: internalReview.review })).saved, true);
+  }
+  assert.equal((await readPolicy()).weekly[1].audience, 'examiner');
+  const internalQuery = day => `/bookings/examiner-slots?${new URLSearchParams({ day, service: fixture.serviceType })}`;
+  assert.equal((await request('GET', internalQuery(internal))).status, 401);
+  assert.equal((await request('GET', internalQuery(internal), undefined, 'ordinary')).status, 403);
+  const suggestions = await (await atAdmin('GET', internalQuery(internal))).json();
+  assert.equal(suggestions.audience, 'examiner');
+  assert.ok(suggestions.slots.some(slot => slot.label === fixture.selectedTime));
+  assert.equal((await (await atAdmin('GET', internalQuery(internalVacation))).json()).audience, 'unavailable');
+  for (const service of SERVICE_GROUPS.flatMap(group => group.items)) {
+    const { days } = await (await request('GET', `/calendar/busy-times?service=${service.id}`)).json();
+    assert.ok(!days.some(entry => [internal, internalMove, internalAfterWeather, internalVacation].includes(entry.day)));
+    const applicant = { ...fixture, serviceType: service.id, selectedDate: internal, requestId: randomUUID(),
+      aircraftMakeModel: 'Fictional Aircraft', iacraFtn: '12345678', retestCertificationType: 'pp-initial-asel',
+      originalTestDate: '2025-01-01', portionsRemaining: 'Fictional maneuver' };
+    assert.equal((await request('POST', '/bookings', applicant)).status, 409, service.id);
+  }
+  const legacyInternal = await (await request('GET', '/calendar/busy-times')).json();
+  assert.ok(legacyInternal.busyTimes.some(interval => Date.parse(interval.start) === easternTime(internal) && Date.parse(interval.end) === easternTime(addCivilDays(internal, 1))));
+  const addManual = (day, selectedTime = fixture.selectedTime) => atAdmin('POST', '/bookings/manual', {
+    ...fixture, selectedDate: day, selectedTime, requestId: randomUUID(),
+  });
+  assert.equal((await addManual(unavailable)).status, 409);
+  assert.equal((await addManual(internalVacation)).status, 409);
+  assert.equal((await addManual(internal, '9:00 AM - 9:30 AM')).status, 409);
+  const mailBeforeInternal = sent.length;
+  const internalRequest = await addManual(internal);
+  assert.equal(internalRequest.status, 200);
+  const slotId = (await internalRequest.json()).bookingId;
+  const slotRoute = `/bookings/${slotId}`;
+  const booked = await (await atAdmin('PUT', slotRoute, { status: 'confirmed', sendEmail: false })).json();
+  assert.equal(booked.booking.status, 'confirmed');
+  assert.equal((await addManual(internal)).status, 409);
+  calendarEvents = [{ id: 'fixture-internal-conflict', start: { date: internalMove }, end: { date: addCivilDays(internalMove, 1) } }];
+  assert.equal((await atAdmin('PUT', slotRoute, { selectedDate: internalMove, sendEmail: false })).status, 409);
+  calendarEvents = [];
+  const movedInternal = await (await atAdmin('PUT', slotRoute, { selectedDate: internalMove, sendEmail: false })).json();
+  assert.equal(movedInternal.booking.selectedDate, internalMove);
+  assert.equal(movedInternal.booking.calendarEventId, booked.booking.calendarEventId);
+  const pausedInternal = await (await atAdmin('POST', `${slotRoute}/postpone`, { expectedVersion: movedInternal.booking.recordVersion, reason: 'weather', sendEmail: false })).json();
+  assert.equal(pausedInternal.booking.status, 'awaiting-reschedule');
+  const resumedInternal = await (await atAdmin('PUT', slotRoute, { status: 'confirmed', selectedDate: internalAfterWeather, selectedTime: fixture.selectedTime, sendEmail: false })).json();
+  assert.equal(resumedInternal.booking.status, 'confirmed');
+  assert.equal(resumedInternal.booking.bookingId, slotId);
+  assert.equal(resumedInternal.booking.selectedDate, internalAfterWeather);
+  assert.equal(sent.length, mailBeforeInternal);
+  assert.equal(records.get(affectedConfirmed.bookingId).selectedDate, affectedConfirmed.selectedDate);
+  const revertInternal = { ...savedWithoutInternal, version: (await readPolicy()).version };
+  const restoreReview = await trySave(revertInternal);
+  if (!restoreReview.saved) assert.equal((await trySave({ ...revertInternal, review: restoreReview.review })).saved, true);
+  await store.del(slotId);
+  linkedEvents.delete(resumedInternal.booking.calendarEventId);
   calendarEvents = [{ start: { date: adjusted }, end: { date: adjusted } }];
   assert.equal((await request('GET', publication)).status, 503, 'Malformed Calendar intervals must fail closed.');
   calendarEvents = [];

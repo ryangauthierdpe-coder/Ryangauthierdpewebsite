@@ -10,7 +10,7 @@ import { busyForDay, confirmationProblem } from './live-availability.ts';
 import { bookingRange, easternDate, FOLLOW_UP_TIME, getService, isAdministrative, isDate, MAX_BOOKING_WINDOW, overlaps } from './scheduling.ts';
 import { activeNotice, getOperationsSettings, SETTINGS_KEY } from './operations-settings.ts';
 import { bookingPage, moveBooking } from './booking-storage.ts';
-import { addCivilDays, dayPolicy, manualDateHasCapacity, policyAllowsAppointment, publicDateInWindow, publicDay, validatePolicy, type AvailabilityPolicy, type PublishedDay } from './availability-policy.ts';
+import { addCivilDays, dayPolicy, examinerDay, manualDateHasCapacity, policyAllowsAppointment, publicDateInWindow, publicDay, validatePolicy, type AvailabilityPolicy, type PublishedDay } from './availability-policy.ts';
 import { getAvailabilityPolicy, saveAvailabilityPolicy } from './availability-storage.ts';
 import { parseScenario, scenarioBasis, scenarioDigestReason, scenarioMessages, scenarioTask, type ScenarioDraft, type ScenarioPresets } from './scenario-policy.ts';
 
@@ -461,6 +461,20 @@ export function registerBookingOperations(app: Hono, api: string) {
   const root = `${api}/bookings`;
   const settingsRoute = `${api}/operations-settings`;
   const availabilityRoute = `${api}/availability-settings`;
+  app.get(`${root}/examiner-slots`, guarded(async c => {
+    const day = c.req.query('day') ?? '', service = getService(c.req.query('service'));
+    const id = c.req.query('booking');
+    if (!service || !isDate(day) || day < easternDate() || day > '2099-12-31' || (id && !validId.test(id))) {
+      throw new Problem('Choose a service and a current or future date.');
+    }
+    const booking = id ? (await getBooking(id)).booking : undefined;
+    try {
+      const [policy, busy] = await Promise.all([getAvailabilityPolicy(), busyForDay(day, booking?.bookingId, booking?.calendarEventId)]);
+      return c.json(examinerDay(policy, day, service.hours, busy, new Date()));
+    } catch {
+      throw new Problem('Live availability could not be verified.', 503);
+    }
+  }));
   const presetsKey = 'scenario_presets';
   const loadPresets = async (): Promise<ScenarioPresets> => await kv.get(presetsKey) ?? { version: '', items: [] };
   app.get(`${root}/scenario-presets`, guarded(async c => c.json(await loadPresets())));

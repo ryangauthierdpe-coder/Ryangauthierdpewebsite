@@ -215,11 +215,11 @@ app.get("/make-server-e4d9f7d7/calendar/busy-times", async (c) => {
     // intervals for any configured closures, without publishing rule metadata.
     const busyTimes = [...busy];
     for (let day = easternDate(now); day < end; day = addCivilDays(day, 1)) {
-      const { blocks, hours, constrained } = dayPolicy(policy, day);
+      const { blocks, hours, constrained, audience } = dayPolicy(policy, day);
       busyTimes.push(...blocks);
       if (constrained) {
-        const start = hours ? uniqueEasternTime(day, hours.start) : NaN;
-        const finish = hours ? uniqueEasternTime(day, hours.end) : NaN;
+        const start = hours && audience === 'public' ? uniqueEasternTime(day, hours.start) : NaN;
+        const finish = hours && audience === 'public' ? uniqueEasternTime(day, hours.end) : NaN;
         const midnight = new Date(easternTime(day)).toISOString();
         const next = new Date(easternTime(addCivilDays(day, 1))).toISOString();
         if (!(start < finish) || !hours?.start.endsWith(':00')) busyTimes.push({ start: midnight, end: next });

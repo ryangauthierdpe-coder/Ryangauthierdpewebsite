@@ -1,7 +1,7 @@
 import { getGoogleAccessToken } from './google-auth.tsx';
-import { bookingRange, easternDate, easternTime, isDate, overlaps, type BusyRange } from './scheduling.ts';
+import { bookingRange, easternDate, easternTime, getService, isDate, overlaps, type BusyRange } from './scheduling.ts';
 import { bookingPage } from './booking-storage.ts';
-import { addCivilDays, policyAllowsAppointment } from './availability-policy.ts';
+import { addCivilDays, dayPolicy, policyAllowsAppointment } from './availability-policy.ts';
 import { getAvailabilityPolicy } from './availability-storage.ts';
 import { postponedCalendarRemoval } from './appointment-policy.ts';
 
@@ -104,8 +104,16 @@ export async function confirmationProblem(booking: any, ownEvent?: string, exist
   if (!range) return { error: 'Enter an explicit appointment start and end time before confirming.', status: 400 as const };
   if (Date.parse(range.start) <= Date.now()) return { error: 'Choose an appointment time in the future.', status: 400 as const };
   try {
-    if (!existingCalendarSync && !policyAllowsAppointment(await getAvailabilityPolicy(), booking.selectedDate, range)) {
-      return { error: 'That time is outside configured availability or overlaps an examiner block.', status: 409 as const };
+    if (!existingCalendarSync) {
+      const policy = await getAvailabilityPolicy();
+      if (!policyAllowsAppointment(policy, booking.selectedDate, range)) {
+        return { error: 'That time is outside configured availability or overlaps an examiner block.', status: 409 as const };
+      }
+      const hours = getService(booking.serviceType)?.hours;
+      if (hours && dayPolicy(policy, booking.selectedDate).audience === 'examiner' &&
+        Date.parse(range.end) - Date.parse(range.start) < hours * 3600000) {
+        return { error: `This service needs at least ${hours} ${hours === 1 ? 'hour' : 'hours'} of examiner-only availability.`, status: 409 as const };
+      }
     }
     const busy = await combinedBusy(new Date(range.start), new Date(range.end), booking.bookingId, ownEvent);
     if (busy.some(interval => overlaps(range, interval))) {

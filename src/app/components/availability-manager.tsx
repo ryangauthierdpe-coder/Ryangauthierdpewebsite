@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { AvailabilityGrid, type LegendKey } from './availability-states';
-import { DEFAULT_HOURS, RULE_LABELS, WEEKDAYS, dayPolicy, defaultDay, type AvailabilityPolicy, type DateRule, type PublishedDay, type RuleKind } from '../../../supabase/functions/server/availability-policy';
+import { AUDIENCE_LABELS, DEFAULT_HOURS, RULE_LABELS, WEEKDAYS, dayPolicy, defaultDay, preferredWeek, type Audience, type AvailabilityPolicy, type DateRule, type PublishedDay, type RuleKind } from '../../../supabase/functions/server/availability-policy';
 import { SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
 import { civilLabel } from '../admin-calendar-data';
 import { Disclosure, Field, Modal, Select, fieldClass, panelClass } from './admin-controls';
@@ -11,6 +10,7 @@ const route = '/availability-settings';
 const dateLabel = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' } as const;
 const serviceOptions = SERVICE_GROUPS.flatMap(group => group.items.map(item => [item.id, item.name] as const));
 const kindOptions = Object.entries(RULE_LABELS) as [RuleKind, string][];
+const audienceOptions = [['public', AUDIENCE_LABELS.public], ['examiner', AUDIENCE_LABELS.examiner]] as const;
 const dayText = (day: string) => civilLabel(day, dateLabel);
 const ruleTime = (rule: DateRule) => rule.start ? ` · ${rule.start}–${rule.end} ET` : '';
 const ruleDates = (rule: DateRule) => `${dayText(rule.from)}${rule.from === rule.to ? '' : ` through ${dayText(rule.to)}`}`;
@@ -35,30 +35,36 @@ export function useAvailabilityManager(request: Api) {
     }).catch(() => { if (active) setLoad('error'); });
     return () => { active = false; };
   }, [refresh]);
-  const newRule = (kind: RuleKind, day: string, time?: string) => {
+  const newRule = (kind: RuleKind, day: string, time?: string, audience?: Audience) => {
     if (!policy) return;
-    const existing = (kind === 'open' || kind === 'hours') && policy.rules.find(rule => ['open', 'hours'].includes(rule.kind) && rule.from === day);
+    const existing = kind === 'open' || kind === 'hours' ? policy.rules.find(rule => ['open', 'hours'].includes(rule.kind) && rule.from === day) : undefined;
     const from = time && time < '23:59' ? time : DEFAULT_HOURS.start;
     const m = Number(from.slice(0, 2)) * 60 + Number(from.slice(3));
     const end = Math.min(m + 60, 1439);
-    setEditor({ kind: 'rule', rule: existing || {
+    const hours = dayPolicy(policy, day).hours ?? DEFAULT_HOURS;
+    const draft = existing ? { ...existing, ...(kind === 'hours' && existing.kind === 'open' ? { kind, ...hours } : {}) } : {
       id: crypto.randomUUID(), kind, from: day, to: day, start: kind === 'partial' ? from : DEFAULT_HOURS.start,
       end: kind === 'partial' ? `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}` : DEFAULT_HOURS.end,
       description: '',
-    } });
+    };
+    setEditor({ kind: 'rule', rule: { ...draft, ...(!existing && kind === 'hours' ? hours : {}), ...((kind === 'open' || kind === 'hours') ? { audience: audience ?? existing?.audience ?? (dayPolicy(policy, day).audience === 'examiner' ? 'examiner' : 'public') } : {}) } });
   };
   return { policy, load, editor, setEditor, setPolicy, reload: () => setRefresh(i => i + 1), newRule };
 }
 
-export function AvailabilityManager({ manager, request, date, visibility, onVisibility }: {
+export function AvailabilityManager({ manager, request, date, onDate, compact = false }: {
   manager: ReturnType<typeof useAvailabilityManager>; request: Api; date: string;
-  visibility: Record<LegendKey, boolean>; onVisibility: (key: LegendKey, active: boolean) => void;
+  onDate?: (date: string) => void; compact?: boolean;
 }) {
   const { policy, load, editor, setEditor, newRule } = manager;
   const [notice, setNotice] = useState('');
+  const datePolicy = policy && dayPolicy(policy, date);
+  const editorView = editor && policy && <AvailabilityEditor editor={editor} onChange={setEditor} policy={policy} request={request} reload={manager.reload}
+    onClose={() => setEditor(undefined)} onSaved={next => { manager.setPolicy(next); setEditor(undefined); setNotice('Availability saved. Existing bookings and Google Calendar events were not changed.'); }} />;
+  if (compact) return <>{notice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">{notice}</p>}{editorView}</>;
   return <section aria-label="Availability Manager" className={`${panelClass} space-y-3 p-3 sm:p-4`}>
     <div><h3 className="text-lg font-bold">Availability Manager</h3>
-      <p className="text-sm text-slate-700">Manage weekly hours and exceptions in Eastern Time. Blocks stay private and do not create Google Calendar events.</p>
+      <p className="text-sm text-slate-700">Public hours are available to applicants and examiners. Examiner-only hours are private. Unavailable time cannot be booked until you adjust the rules.</p>
     </div>
     <p role="status" className="text-sm text-slate-800">{notice || (load === 'loading' ? 'Loading availability rules…' : '')}</p>
     {load === 'error' && <div className="flex flex-wrap items-center gap-2"><p role="alert" className="text-sm text-red-800">Availability rules could not be loaded.</p><button type="button" className={secondaryLink} onClick={manager.reload}>Reload Rules</button></div>}
@@ -67,22 +73,29 @@ export function AvailabilityManager({ manager, request, date, visibility, onVisi
         <button type="button" className={secondaryLink} onClick={() => setEditor({ kind: 'weekly', weekly: policy.weekly })}>Edit Weekly Hours</button>
         <button type="button" className={secondaryLink} onClick={() => newRule('vacation', date)}>Add Vacation</button>
       </div>
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7" aria-label="Saved Weekly Hours">
+        {[1, 2, 3, 4, 5, 6, 0].map(index => { const day = policy.weekly[index] ?? defaultDay(index); return <li className="rounded-lg border border-slate-300 p-3 text-sm" key={index}><strong>{WEEKDAYS[index]}</strong><p>{AUDIENCE_LABELS[day.enabled ? day.audience ?? 'public' : 'unavailable']}</p>{day.enabled && <p>{day.start}–{day.end} ET</p>}</li>; })}
+      </ul>
+      <Field label="Date to Manage (Eastern)"><input className={fieldClass} type="date" value={date} onChange={e => { if (e.target.value) onDate?.(e.target.value); }} /></Field>
+      {datePolicy && <p className="text-sm"><strong>{datePolicy.rules.some(rule => ['block', 'vacation'].includes(rule.kind)) ? 'Unavailable · Blocked' : AUDIENCE_LABELS[datePolicy.audience]}</strong>{datePolicy.hours && ` · Scheduled hours ${datePolicy.hours.start}–${datePolicy.hours.end} ET`}. Confirmed appointments and live conflicts are checked separately.</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={secondaryLink} onClick={() => newRule('block', date)}>Block Time</button>
+        <button type="button" className={secondaryLink} onClick={() => newRule('hours', date, undefined, 'examiner')}>Set Examiner-Only Hours</button>
+        <button type="button" className={secondaryLink} onClick={() => newRule('open', date, undefined, 'public')}>Open to Public Booking</button>
+        <button type="button" className={secondaryLink} onClick={() => newRule('hours', date)}>Adjust Operating Hours</button>
+      </div>
       <Disclosure title={`Date Rules · ${policy.rules.length}`}>
         {!policy.rules.length && <p className="text-sm text-slate-700">No date rules yet. Use Block Time or Adjust Date on the calendar.</p>}
         <ul className="divide-y divide-slate-200">{[...policy.rules].sort((a, b) => a.from.localeCompare(b.from)).map(rule => <li key={rule.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
           <div className="min-w-0 break-words"><strong>{RULE_LABELS[rule.kind]}</strong> · {ruleDates(rule)}{ruleTime(rule)}
-            {rule.description && <p className="text-slate-700">Private: {rule.description}</p>}</div>
+            {['open', 'hours'].includes(rule.kind) && ` · ${AUDIENCE_LABELS[rule.audience ?? 'public']}`}
+            {rule.description && <p className="text-slate-700 [overflow-wrap:anywhere]">Private: {rule.description}</p>}</div>
           <button type="button" className={secondaryLink} aria-label={`Edit ${RULE_LABELS[rule.kind]} on ${dayText(rule.from)}`} onClick={() => setEditor({ kind: 'rule', rule })}>Edit Rule</button>
         </li>)}</ul>
       </Disclosure>
       <ApplicantPreview request={request} version={policy.version} date={date} />
     </>}
-    <Disclosure title="Edit Availability Legend">
-      <p className="text-sm text-slate-700">Choose which availability states to show on this calendar. This does not change booking rules.</p>
-      <AvailabilityGrid visibility={visibility} onVisibility={onVisibility} />
-    </Disclosure>
-    {editor && policy && <AvailabilityEditor editor={editor} onChange={setEditor} policy={policy} request={request} reload={manager.reload}
-      onClose={() => setEditor(undefined)} onSaved={next => { manager.setPolicy(next); setEditor(undefined); setNotice('Availability saved. Existing bookings and Google Calendar events were not changed.'); }} />}
+    {editorView}
   </section>;
 }
 
@@ -104,7 +117,7 @@ function ApplicantPreview({ request, version, date }: { request: Api; version: s
     } catch { setReport(active => active?.key === key ? { key, error: true } : active); }
   };
   return <Disclosure title="Applicant Availability Preview">
-    <p className="text-sm text-slate-700">Check exactly which dates and starts are currently shown to applicants for a service. The preview uses saved rules, the booking window, and live Calendar availability.</p>
+    <p className="text-sm text-slate-700">This shows exactly what applicants see for the selected service. Examiner-only time is excluded; check internal slots in an appointment’s date and time fields.</p>
     <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
       <Select label="Service to Preview" value={service} options={serviceOptions} placeholder={null} onChange={value => { setSelected(''); setService(value); setRefresh(i => i + 1); }} />
       <button type="button" className={secondaryLink} disabled={Boolean(result && !result.days && !result.error)} onClick={() => void preview()}>{result?.days ? 'Refresh Preview' : 'Check Availability'}</button>
@@ -172,11 +185,13 @@ function AvailabilityEditor({ editor, policy, onChange, request, onClose, onSave
     </div> : <form id={formId} onSubmit={submit} className="space-y-3">
       {editor.kind === 'weekly' ? <>
         <p>The original schedule publishes weekday hours of 9 AM–5 PM. Changing a day enforces its new hours for future confirmations and reschedules. Reset restores the original behavior for that day.</p>
+        <button type="button" className={secondaryLink} onClick={() => onChange({ kind: 'weekly', weekly: preferredWeek() })}>Load Preferred Week (Draft)</button>
+        <p>Monday and Friday are examiner-only, Tuesday–Thursday are public, and weekends are unavailable. Hours are 9 AM–5 PM Eastern. Nothing changes until you save.</p>
         {[1, 2, 3, 4, 5, 6, 0].map(index => {
           const model = editor.weekly[index], day = model ?? defaultDay(index);
           return <fieldset key={index} className="space-y-2 rounded-lg border border-slate-300 px-3 pb-3">
             <legend className="px-1 font-bold">{WEEKDAYS[index]}</legend>
-            <div className="flex flex-wrap items-center justify-between gap-2"><label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" className="size-4 accent-emerald-800" checked={day.enabled} onChange={e => updateDay(index, { ...day, enabled: e.target.checked })} /> Open</label>
+            <div className="flex flex-wrap items-end justify-between gap-2"><Select label={`${WEEKDAYS[index]} Availability`} value={day.enabled ? day.audience ?? 'public' : 'unavailable'} options={[...audienceOptions, ['unavailable', AUDIENCE_LABELS.unavailable]]} placeholder={null} onChange={value => updateDay(index, { ...day, enabled: value !== 'unavailable', audience: value === 'examiner' ? 'examiner' : undefined })} />
               {model ? <button type="button" className={secondaryLink} onClick={() => updateDay(index, null)}>Reset {WEEKDAYS[index]}</button> : <span>Original Schedule</span>}</div>
             {day.enabled && <div className="grid grid-cols-2 gap-2"><Field label="Opens (ET)"><input required type="time" className={fieldClass} value={day.start} onChange={e => updateDay(index, { ...day, start: e.target.value })} /></Field>
               <Field label="Closes (ET)"><input required type="time" className={fieldClass} value={day.end} onChange={e => updateDay(index, { ...day, end: e.target.value })} /></Field></div>}
@@ -184,6 +199,7 @@ function AvailabilityEditor({ editor, policy, onChange, request, onClose, onSave
         })}
       </> : rule && <>
         <Select label="Rule Type" value={rule.kind} options={kindOptions} placeholder={null} onChange={kind => change({ kind: kind as RuleKind, ...(isTimed(kind as RuleKind) && !rule.start ? DEFAULT_HOURS : {}) })} />
+        {['open', 'hours'].includes(rule.kind) && <Select label="Availability Type" value={rule.audience ?? 'public'} options={audienceOptions} placeholder={null} onChange={value => change({ audience: value === 'examiner' ? 'examiner' : 'public' })} />}
         <div className="grid gap-2 sm:grid-cols-2">
           <Field label={isRange(rule.kind) ? 'First Date (ET)' : 'Date (ET)'}><input required type="date" className={fieldClass} value={rule.from} onChange={e => change({ from: e.target.value, to: rule.to < e.target.value ? e.target.value : rule.to })} /></Field>
           {isRange(rule.kind) && <Field label="Last Date (Inclusive)"><input required type="date" min={rule.from} className={fieldClass} value={rule.to} onChange={e => change({ to: e.target.value })} /></Field>}

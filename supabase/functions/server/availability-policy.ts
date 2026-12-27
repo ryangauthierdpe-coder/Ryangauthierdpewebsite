@@ -1,9 +1,10 @@
 import { availableSlots, bookingRange, easternDate, easternTime, hasOpenTime, isDate, overlaps, unambiguousEasternTime, type BusyRange } from './scheduling.ts';
 
 export type Hours = { start: string; end: string };
-export type WeeklyDay = Hours & { enabled: boolean };
+export type Audience = 'public' | 'examiner';
+export type WeeklyDay = Hours & { enabled: boolean; audience?: Audience };
 export type RuleKind = 'block' | 'partial' | 'vacation' | 'open' | 'hours';
-export type DateRule = Hours & { id: string; kind: RuleKind; from: string; to: string; description: string };
+export type DateRule = Hours & { id: string; kind: RuleKind; from: string; to: string; description: string; audience?: Audience };
 export type AvailabilityPolicy = { version: string; weekly: (WeeklyDay | null)[]; rules: DateRule[] };
 export type PublishedDay = { day: string; slots: { label: string }[]; hasAvailability: boolean };
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
@@ -11,6 +12,10 @@ export const RULE_LABELS: Record<RuleKind, string> = {
   block: 'Full-Day Block', partial: 'Partial-Day Block', vacation: 'Vacation', open: 'Special Available Date', hours: 'Date-Specific Hours',
 };
 export const DEFAULT_HOURS: Hours = { start: '09:00', end: '17:00' };
+export const AUDIENCE_LABELS = { public: 'Public Availability', examiner: 'Examiner-Only Availability', unavailable: 'Unavailable' } as const;
+export const preferredWeek = (): WeeklyDay[] => Array.from({ length: 7 }, (_, day) => ({
+  ...DEFAULT_HOURS, enabled: day >= 1 && day <= 5, ...(day === 1 || day === 5 ? { audience: 'examiner' as const } : {}),
+}));
 export const defaultPolicy = (): AvailabilityPolicy => ({ version: 'default', weekly: Array(7).fill(null), rules: [] });
 export const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 export const defaultDay = (index: number): WeeklyDay => ({ ...DEFAULT_HOURS, enabled: index > 0 && index < 6 });
@@ -34,6 +39,11 @@ function readHours(value: any): Hours {
   }
   return { start: value.start, end: value.end };
 }
+function readAudience(value: unknown) {
+  if (value === undefined || value === 'public') return {};
+  if (value === 'examiner') return { audience: value } as const;
+  throw new Error('Choose public or examiner-only availability.');
+}
 
 export function validatePolicy(value: any): Pick<AvailabilityPolicy, 'weekly' | 'rules'> {
   if (!Array.isArray(value?.weekly) || value.weekly.length !== 7 || !Array.isArray(value.rules) || value.rules.length > 200) {
@@ -42,7 +52,7 @@ export function validatePolicy(value: any): Pick<AvailabilityPolicy, 'weekly' | 
   const weekly = value.weekly.map((day: any) => {
     if (day === null) return null;
     if (typeof day?.enabled !== 'boolean') throw new Error('Choose whether each weekly day is open.');
-    return { ...(day.enabled ? readHours(day) : DEFAULT_HOURS), enabled: day.enabled };
+    return { ...(day.enabled ? readHours(day) : DEFAULT_HOURS), enabled: day.enabled, ...(day.enabled ? readAudience(day.audience) : {}) };
   });
   const ids = new Set<string>(), openings = new Set<string>();
   const rules = value.rules.map((rule: any): DateRule => {
@@ -62,7 +72,7 @@ export function validatePolicy(value: any): Pick<AvailabilityPolicy, 'weekly' | 
     }
     if (typeof rule.description !== 'string' || rule.description.length > 300) throw new Error('Keep the private description to 300 characters.');
     ids.add(rule.id);
-    return { id: rule.id, kind: rule.kind, from: rule.from, to: rule.to, ...hours, description: rule.description.trim() };
+    return { id: rule.id, kind: rule.kind, from: rule.from, to: rule.to, ...hours, description: rule.description.trim(), ...(opening(rule.kind) ? readAudience(rule.audience) : {}) };
   });
   return { weekly, rules };
 }
@@ -75,25 +85,26 @@ export function dayPolicy(policy: AvailabilityPolicy, day: string) {
   const normal = weekly ?? defaultDay(index);
   const hours = special?.kind === 'hours' ? { start: special.start, end: special.end } :
     normal.enabled ? { start: normal.start, end: normal.end } : special ? DEFAULT_HOURS : null;
+  const audience: Audience | 'unavailable' = hours ? (special ? special.audience : normal.audience) ?? 'public' : 'unavailable';
   const blocks: BusyRange[] = rules.filter(rule => !opening(rule.kind)).map(rule => ({
     start: iso(rule.kind === 'partial' ? uniqueEasternTime(day, rule.start) : easternTime(day)),
     end: iso(rule.kind === 'partial' ? uniqueEasternTime(day, rule.end) : easternTime(addCivilDays(day, 1))),
   }));
-  // Untouched days retain the existing separately negotiated admin booking policy.
-  const constrained = weekly !== null || special?.kind === 'hours';
-  return { hours, rules, blocks, constrained, legacyStarts: special?.kind !== 'hours' && (!weekly || !weekly.enabled) };
+  // Untouched open weekdays retain the existing separately negotiated booking policy.
+  const constrained = weekly !== null || special?.kind === 'hours' || audience === 'examiner';
+  return { hours, audience, rules, blocks, constrained, legacyStarts: special?.kind !== 'hours' && (!weekly || !weekly.enabled) };
 }
 
 export function policyAllowsAppointment(policy: AvailabilityPolicy, day: string, range: BusyRange) {
   const { hours, blocks, constrained } = dayPolicy(policy, day);
-  if (blocks.some(block => overlaps(range, block))) return false;
+  if (!hours || blocks.some(block => overlaps(range, block))) return false;
   if (!constrained) return true;
   return Boolean(hours && Date.parse(range.start) >= uniqueEasternTime(day, hours.start) && Date.parse(range.end) <= uniqueEasternTime(day, hours.end));
 }
 
 export function manualDateHasCapacity(policy: AvailabilityPolicy, day: string, busy: BusyRange[], now: Date) {
   const { constrained, hours, blocks } = dayPolicy(policy, day);
-  if (constrained && !hours) return false;
+  if (!hours) return false;
   const start = constrained && hours ? uniqueEasternTime(day, hours.start) : easternTime(day);
   const end = constrained && hours ? uniqueEasternTime(day, hours.end) : easternTime(addCivilDays(day, 1));
   return start < end && hasOpenTime(day, [...busy, ...blocks], now, start, end);
@@ -108,6 +119,20 @@ const timeLabel = (minute: number) => `${Math.floor(minute / 60) % 12 || 12}:${S
 const asTime = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 
 export function publicDay(policy: AvailabilityPolicy, day: string, duration: number | undefined, busy: BusyRange[], now: Date): PublishedDay {
+  const { audience } = dayPolicy(policy, day);
+  return audience === 'public' ? schedulingDay(policy, day, duration, busy, now, true) : { day, slots: [], hasAvailability: false };
+}
+
+// This is private scheduling guidance; mutations still recheck the chosen interval.
+export function examinerDay(policy: AvailabilityPolicy, day: string, duration: number | undefined, busy: BusyRange[], now: Date) {
+  const { audience, hours, rules } = dayPolicy(policy, day);
+  if (rules.some(rule => rule.kind === 'vacation' || rule.kind === 'block')) {
+    return { day, slots: [], hasAvailability: false, audience: 'unavailable' as const, hours: null };
+  }
+  return { ...schedulingDay(policy, day, duration, busy, now, false), audience, hours };
+}
+
+function schedulingDay(policy: AvailabilityPolicy, day: string, duration: number | undefined, busy: BusyRange[], now: Date, publicOnly: boolean): PublishedDay {
   const { hours, blocks, legacyStarts } = dayPolicy(policy, day);
   const closed = { day, slots: [], hasAvailability: false };
   if (!hours) return closed;
@@ -115,7 +140,7 @@ export function publicDay(policy: AvailabilityPolicy, day: string, duration: num
   if (!(start < end)) return closed;
   const conflicts = [...busy, ...blocks];
   if (duration === undefined) return { ...closed, hasAvailability: hasOpenTime(day, conflicts, now, start, end) };
-  if (legacyStarts) {
+  if (publicOnly && legacyStarts) {
     // Preserve the existing six-hour first-slot preference and fallback slots.
     const slots = availableSlots(day, duration, conflicts, now).map(({ label }) => ({ label }));
     return { day, slots, hasAvailability: slots.length > 0 };
@@ -135,5 +160,5 @@ export function publicDay(policy: AvailabilityPolicy, day: string, duration: num
 export function publishedDays(policy: AvailabilityPolicy, duration: number | undefined, busy: BusyRange[], now: Date, windowDays: number) {
   const today = easternDate(now);
   return Array.from({ length: windowDays - 4 }, (_, index) => addCivilDays(today, index + 5))
-    .filter(day => dayPolicy(policy, day).hours).map(day => publicDay(policy, day, duration, busy, now));
+    .filter(day => dayPolicy(policy, day).audience === 'public').map(day => publicDay(policy, day, duration, busy, now));
 }
