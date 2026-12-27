@@ -1,10 +1,50 @@
 import { useEffect, useRef, useState } from 'react';
 import { easternDateTimeInput, GON_NAME, parseEasternDeadline, type GonMeeting } from '../appointment-policy';
-import { Field, fieldClass, panelClass } from './admin-controls';
+import { Field, fieldClass, Modal, panelClass } from './admin-controls';
 import { primaryLink, secondaryLink } from './site-ui';
+import { at, dayLabel, type Booking } from '../admin-data';
 
 type Settings = { bookingWindowDays: number; noticeEnabled: boolean; noticeText: string; startsAt: string; endsAt: string; version: string; gonMeeting?: GonMeeting };
-export function AdminSettings({ request }: { request: (path: string, method?: string, body?: object) => Promise<any> }) {
+type Request = (path: string, method?: string, body?: object) => Promise<any>;
+function CalendarTitleUpdates({ request, bookings, ready }: { request: Request; bookings: Booking[]; ready: boolean }) {
+  const [selection, setSelection] = useState<Booking[]>();
+  const [progress, setProgress] = useState(0);
+  const [report, setReport] = useState<{ updated: number; unchanged: number; failures: { booking: Booking; reason: string }[] }>();
+  const lock = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const candidates = () => bookings.filter(b => b.status === 'confirmed' && !b.deletedAt && b.calendarEventId && Number.isFinite(at(b)) && at(b) > Date.now());
+  async function apply() {
+    if (lock.current || !selection) return;
+    lock.current = true; setBusy(true); setProgress(0); setReport(undefined);
+    const result: NonNullable<typeof report> = { updated: 0, unchanged: 0, failures: [] };
+    try {
+      for (const [index, booking] of selection.entries()) {
+        try {
+          const reply = await request(`/bookings/${booking.bookingId}/calendar-title`, 'POST', { expectedVersion: booking.recordVersion });
+          if (reply.updated) result.updated++; else result.unchanged++;
+        } catch (error) { result.failures.push({ booking, reason: (error as Error).message }); }
+        setProgress(index + 1);
+      }
+      setReport(result); setSelection(undefined);
+    } finally { setBusy(false); lock.current = false; }
+  }
+  return <section className={`${panelClass} space-y-3 p-4`}>
+    <h3 className="text-lg font-semibold">Google Calendar Event Titles</h3>
+    <p className="text-sm text-slate-700">Rename linked events for upcoming confirmed appointments. Dates, times, locations, booking records and historical events stay unchanged. No applicant notifications are sent.</p>
+    <button type="button" className={secondaryLink} disabled={!ready || busy} onClick={() => setSelection(candidates())}>Update Existing Calendar Titles</button>
+    {!ready && <p className="text-sm">Load the appointment list before updating Calendar titles.</p>}
+    {report && <div className="space-y-2">
+      <p role="status">{report.updated} updated · {report.unchanged} already current · {report.failures.length} unsuccessful</p>
+      {!!report.failures.length && <ul className="space-y-2 text-sm">{report.failures.map(({ booking, reason }) => <li key={booking.bookingId} className="rounded-lg bg-amber-50 p-3 text-amber-950 [overflow-wrap:anywhere]"><strong>{booking.name} · {dayLabel(booking.selectedDate)}:</strong> {reason}</li>)}</ul>}
+    </div>}
+    {selection && <Modal title="Update Existing Calendar Titles" busy={busy} onClose={() => setSelection(undefined)} footer={selection.length > 0 && <button type="button" className={primaryLink} disabled={busy} onClick={() => void apply()}>Update {selection.length} {selection.length === 1 ? 'Title' : 'Titles'}</button>}>
+      <p>{selection.length ? `${selection.length} upcoming confirmed ${selection.length === 1 ? 'appointment has' : 'appointments have'} a linked event. Only the event titles will change.` : 'There are no upcoming confirmed appointments with linked events.'}</p>
+      {busy && <p role="status">Checked {progress} of {selection.length} events. Keep this screen open until the report is ready.</p>}
+    </Modal>}
+  </section>;
+}
+
+export function AdminSettings({ request, bookings, bookingsReady }: { request: Request; bookings: Booking[]; bookingsReady: boolean }) {
   const [saved, setSaved] = useState<Settings>();
   const [draft, setDraft] = useState<Settings>();
   const [message, setMessage] = useState('');
@@ -69,5 +109,6 @@ export function AdminSettings({ request }: { request: (path: string, method?: st
         <div className="flex flex-wrap gap-2"><button className={primaryLink} type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save Settings'}</button>
           <button className={secondaryLink} type="button" disabled={busy} onClick={() => { if (window.confirm('Discard unsaved settings and reload?')) void load(); }}>Reload Saved Settings</button></div>
       </form>}
+    <CalendarTitleUpdates request={request} bookings={bookings} ready={bookingsReady} />
   </section>;
 }

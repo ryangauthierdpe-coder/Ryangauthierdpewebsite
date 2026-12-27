@@ -1,5 +1,6 @@
 import { bookingRange, easternTime, getService, isAdministrative, isDate, ZONE } from './scheduling.ts';
 import type { ScenarioSnapshot } from './scenario-policy.ts';
+import { resolvePracticalRating } from './applicant-resources.ts';
 
 export const WST_NAME = 'Westerly State Airport (WST)';
 export const GON_NAME = 'Groton–New London Airport (GON)';
@@ -65,7 +66,7 @@ export const serviceLabel = (id: string) => getService(id)?.name ?? (id === 'atp
 export const appointmentDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', {
   weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York',
 });
-type CalendarBooking = { serviceType: string; selectedDate: string; selectedTime: string; location?: string; approvedLocation?: ApprovedLocation; appointmentMode?: string; verifiedLegacyLocation?: boolean };
+type CalendarBooking = { name?: string; serviceType: string; retestCertificationType?: string; retestCertType?: string; selectedDate: string; selectedTime: string; location?: string; approvedLocation?: ApprovedLocation; appointmentMode?: string; verifiedLegacyLocation?: boolean };
 export const usesAdministrativeLocation = (serviceType: string) => isAdministrative(serviceType) || serviceType === 'atp';
 export function locationReady(booking: CalendarBooking) {
   if (!boundedText(booking.location)) return false;
@@ -74,8 +75,15 @@ export function locationReady(booking: CalendarBooking) {
     ? booking.location === ADMIN_OFFICE || booking.verifiedLegacyLocation === true
     : Boolean(booking.approvedLocation || booking.verifiedLegacyLocation);
 }
-export function calendarTitle(booking: CalendarBooking) {
-  return `${serviceLabel(booking.serviceType)} — ${isAdministrative(booking.serviceType) || booking.serviceType === 'atp' ? 'Administrative Appointment' : 'Practical Test'}`;
+export function calendarTitle(booking: Pick<CalendarBooking, 'name' | 'serviceType' | 'retestCertificationType' | 'retestCertType'>) {
+  const { serviceType } = booking;
+  const name = boundedText(booking.name, 180).replace(/[\s\u0000-\u001f\u007f]+/g, ' ');
+  const follow = serviceType === 'continuation' ? 'Continuation' : serviceType.startsWith('retest-') ? 'Retest' : '';
+  const rating = follow ? resolvePracticalRating(booking.retestCertificationType, booking.retestCertType) : resolvePracticalRating(serviceType);
+  const adminLabels: Record<string, string> = { foreign: 'Foreign-Based Private Pilot', sic: 'SIC Type Rating' };
+  const service = rating ? serviceLabel(rating).replace(/Airplane Single Engine Land \(ASEL\)$/, 'ASEL').replace(/Airplane Multiengine Land \(AMEL\)$/, 'AMEL') :
+    follow ? '' : adminLabels[serviceType] ?? serviceLabel(serviceType);
+  return [name || 'Applicant Name Not Recorded', service, follow || (usesAdministrativeLocation(serviceType) ? '' : 'Practical Test')].filter(Boolean).join(' - ');
 }
 export function calendarInstructions(booking: CalendarBooking) {
   return booking.appointmentMode === 'remote' ? ZOOM_CONFIRMATION : booking.approvedLocation?.instructions || '';

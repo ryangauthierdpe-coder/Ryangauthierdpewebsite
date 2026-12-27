@@ -32,6 +32,32 @@ export async function inspectLinkedEvent(id: string, now: number) {
   return end > now ? 'current' : 'past';
 }
 
+export class CalendarTitleError extends Error {}
+export async function updateLinkedCalendarTitle(booking: Parameters<typeof calendarTitle>[0] & { calendarEventId: string }) {
+  const calendar = Deno.env.get('GOOGLE_CALENDAR_ID');
+  const email = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_EMAIL');
+  const key = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY');
+  if (!calendar || !email || !key) throw new CalendarTitleError('Google Calendar is not configured.');
+  const token = await getGoogleAccessToken(email, key);
+  const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar)}/events/${encodeURIComponent(booking.calendarEventId)}`;
+  const headers = { Authorization: `Bearer ${token}` };
+  const existing = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
+  if (!existing.ok) throw new CalendarTitleError([404, 410].includes(existing.status) ? 'The linked Google Calendar event was not found or is not accessible.' : 'Google Calendar could not verify the linked event.');
+  const event = await existing.json();
+  if (event.status === 'cancelled' || event.recurrence?.length || event.recurringEventId || !(Date.parse(event.start?.dateTime ?? '') > Date.now())) {
+    throw new CalendarTitleError('The linked event is not a single upcoming appointment. No title was changed.');
+  }
+  const summary = calendarTitle(booking);
+  if (event.summary === summary) return false;
+  if (typeof event.etag !== 'string' || !event.etag) throw new CalendarTitleError('Google Calendar did not return an event version. No title was changed.');
+  const response = await fetch(`${url}?sendUpdates=none`, {
+    method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json', 'If-Match': event.etag },
+    body: JSON.stringify({ summary }), signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new CalendarTitleError(response.status === 412 ? 'The Calendar event changed during the update. Review it before retrying.' : 'Google Calendar did not accept the title update.');
+  return true;
+}
+
 export async function synchronizeCalendar(booking: any, remove: boolean) {
   const now = new Date().toISOString();
   const configuredCalendar = Deno.env.get('GOOGLE_CALENDAR_ID');

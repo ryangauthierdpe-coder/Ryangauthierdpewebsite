@@ -55,7 +55,7 @@ const mockFetch = async (input, options) => {
     const id = method === 'POST' ? body.id : url.pathname.split('/').at(-1);
     if (failCalendarWrite) return Response.json({}, { status: 503 });
     if (method === 'PATCH' && !linkedEvents.has(id)) return Response.json({}, { status: 404 });
-    calendarWrites.push({ method, id, body });
+    calendarWrites.push({ method, id, body, sendUpdates: url.searchParams.get('sendUpdates'), ifMatch: options.headers?.['If-Match'] });
     if (method === 'DELETE') {
       linkedEvents.delete(id);
       return new Response(null, { status: 204 });
@@ -284,6 +284,49 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.match(applicantMail('Appointment Confirmed').html, /meet remotely via Zoom.*send the meeting link.*separately.*calendar link does not include Zoom joining credentials/);
   assert.doesNotMatch(applicantMail('Appointment Confirmed').html, /56 Airport Road|58 Airport Road|fixture-ftn/);
   const atAdmin = (method, route, data) => request(method, route, data, 'admin');
+  {
+    const { applicantCalendarUrl, calendarTitle } = load('appointment-policy.ts');
+    const examples = [
+      ['Drew Murdock', 'pp-initial-asel', '', 'Private Pilot - ASEL - Practical Test'],
+      ['Alex Morgan', 'ir-airplane', '', 'Instrument Rating - Airplane - Practical Test'],
+      ['John Smith', 'cp-initial-asel', '', 'Commercial Pilot - ASEL - Practical Test'],
+      ['John Smith', 'retest-flight-only', 'pp-initial-asel', 'Private Pilot - ASEL - Retest'],
+      ['John Smith', 'continuation', 'ir-airplane', 'Instrument Rating - Airplane - Continuation'],
+      ['John Smith', 'sic', '', 'SIC Type Rating'], ['John Smith', 'military', '', 'Military Competency'],
+      ['John Smith', 'foreign', '', 'Foreign-Based Private Pilot'], ['John Smith', 'continuation', '', 'Continuation'],
+    ];
+    for (const [name, serviceType, retestCertificationType, title] of examples) {
+      assert.equal(calendarTitle({ name, serviceType, retestCertificationType, iacraFtn: 'PRIVATE-MARKER' }), `${name} - ${title}`);
+    }
+    const before = structuredClone(records.get(remoteId));
+    assert.equal(linkedEvents.get(remoteEvent).summary, calendarTitle(before));
+    assert.equal(new URL(applicantCalendarUrl(before)).searchParams.get('text'), calendarTitle(before));
+    const original = { ...linkedEvents.get(remoteEvent), summary: 'Old title', etag: '"fixture-version"', attendees: [{ email: 'fictional@example.test' }] };
+    linkedEvents.set(remoteEvent, original);
+    const route = `/bookings/${remoteId}/calendar-title`;
+    const data = { expectedVersion: before.recordVersion };
+    const initialWrites = calendarWrites.length, initialEmails = mailAttempts, initialEvents = linkedEvents.size;
+    assert.equal((await request('POST', route, data, 'ordinary')).status, 403);
+    assert.equal((await atAdmin('POST', route, { expectedVersion: 'old' })).status, 409);
+    assert.equal((await atAdmin('POST', route, data)).status, 200);
+    const summary = calendarTitle(before);
+    assert.deepEqual(calendarWrites.slice(initialWrites), [{ method: 'PATCH', id: remoteEvent, body: { summary }, sendUpdates: 'none', ifMatch: original.etag }]);
+    assert.deepEqual(linkedEvents.get(remoteEvent), { ...original, summary });
+    assert.equal((await (await atAdmin('POST', route, data)).json()).updated, false);
+    linkedEvents.delete(remoteEvent);
+    assert.match((await (await atAdmin('POST', route, data)).json()).error, /linked Google Calendar event was not found/);
+    linkedEvents.set(remoteEvent, { ...original, start: { dateTime: '2024-01-01T15:00:00Z' } });
+    assert.match((await (await atAdmin('POST', route, data)).json()).error, /not a single upcoming appointment/);
+    linkedEvents.set(remoteEvent, { ...original, summary });
+    const historical = { ...before, bookingId: 'booking_historical_title_fixture', selectedDate: '2024-01-01' };
+    records.set(historical.bookingId, historical);
+    assert.equal((await atAdmin('POST', `/bookings/${historical.bookingId}/calendar-title`, data)).status, 409);
+    records.delete(historical.bookingId);
+    assert.equal(linkedEvents.size, initialEvents);
+    assert.equal(calendarWrites.length, initialWrites + 1, 'No replacement, duplicate or historical event is written.');
+    assert.equal(mailAttempts, initialEmails);
+    assert.deepEqual(records.get(remoteId), before);
+  }
   let count = sent.length;
   const beforeQuietZoom = mailAttempts;
   assert.equal((await atAdmin('POST', `/bookings/${remoteId}/zoom`, { action: 'save', zoomLink: 'https://zoom.us/j/123456789', zoomInstructions: 'Have your materials ready.' })).status, 200);
@@ -920,7 +963,7 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.match(rendered('Revised Proposal').html, /previous proposal link is no longer valid.*\$150\.00 → \$175\.00.*Monday, September 13, 2027 at 5:00 PM Eastern Time/);
   assert.doesNotMatch(rendered('Examiner Acceptance Alert').html, /OFFLINE-FICTIONAL|Zoom/);
   {
-  const { scenarioTask, initialScenarios, parseScenario, defaultDeparture } = load('scenario-policy.ts');
+  const { scenarioTask, initialScenarios, parseScenario, defaultDeparture, tripPurposes, eventTimeToken } = load('scenario-policy.ts');
   const calendarScenario = { ...sample, selectedDate: '2027-03-21' };
   assert.equal(scenarioTask(calendarScenario, Date.parse('2027-03-09T04:59Z')).visible, false);
   assert.equal(scenarioTask(calendarScenario, Date.parse('2027-03-09T05:00Z')).visible, true);
@@ -952,6 +995,35 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   const draftScenario = { ...initialScenarios['private-pilot'], departure: 'WST', purpose: 'Visit a friend <em>fictional</em>.' };
   const scenarioCount = () => sent.filter(mail => mail.subject.startsWith('Practical Test Scenario —')).length;
   const beforeScenario = scenarioCount();
+  const { readAirportDirectory, searchAirportDirectory } = load('../../../src/app/airport-directory.ts');
+  const airports = readAirportDirectory(fs.readFileSync('src/app/faa-airports.tsv', 'utf8'));
+  const { exact: mvy } = searchAirportDirectory(airports, 'mvy');
+  assert.ok(mvy);
+  assert.equal(searchAirportDirectory(airports, 'KMVY').exact, mvy);
+  const partialMatches = searchAirportDirectory(airports, 'KMV').suggestions;
+  assert.ok(partialMatches.length > 0 && partialMatches.every(airport => airport.icao.startsWith('KMV')));
+  assert.equal(searchAirportDirectory(airports, 'NO4MATCH').suggestions.length, 0);
+  const { icao, ...destinationAirport } = mvy;
+  const destinationDraft = { ...draftScenario, destinationAirport };
+  assert.equal(tripPurposes.length, 6);
+  for (const [purposeTemplate, , purpose] of tripPurposes) {
+    const draft = { ...destinationDraft, purposeTemplate, purpose: `${purpose} Bring the briefing materials.` };
+    assert.equal((await callScenario(kit, { action: 'preview', draft })).status, 400, 'A timed template must not use a default time.');
+    const preview = await ok(callScenario(kit, { action: 'preview', draft: { ...draft, eventStartTime: '16:30' } }));
+    assert.match(preview.mail.html, /4:30 PM local time/);
+    assert.match(preview.mail.html, /MVY – Martha&#39;s Vineyard Airport, Vineyard Haven, MA/);
+    assert.match(preview.mail.html, /Bring the briefing materials/);
+    assert.ok(!preview.mail.html.includes(eventTimeToken));
+  }
+  const custom = { ...destinationDraft, destinationAirport: { identifier: 'ZZZ', name: 'Fictional Airport', city: 'Example City', state: 'CT' },
+    purposeTemplate: 'custom', purpose: 'Meet the organizer.', eventStartTime: '17:00', privateNotes: 'PRIVATE-INJECTED-EVALUATION-MARKER' };
+  const customPreview = await ok(callScenario(kit, { action: 'preview', draft: custom }));
+  assert.match(customPreview.mail.html, /ZZZ – Fictional Airport, Example City, CT/);
+  assert.match(customPreview.mail.html, /5:00 PM \(destination local time\)/);
+  assert.doesNotMatch(customPreview.mail.html, /PRIVATE-INJECTED-EVALUATION-MARKER/);
+  const savedCustom = await ok(callScenario(kit, { action: 'draft', draft: custom }));
+  assert.equal(savedCustom.booking.scenario.draft.destinationAirport.identifier, 'ZZZ');
+  assert.equal(savedCustom.booking.scenario.draft.eventStartTime, '17:00');
   assert.equal((await callScenario(kit, { action: 'draft', draft: draftScenario }, 'anon')).status, 401);
   assert.equal((await request('GET', '/bookings/scenario-presets')).status, 401);
   const savedScenario = (await ok(callScenario(kit, { action: 'draft', draft: draftScenario }))).booking;

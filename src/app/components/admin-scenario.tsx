@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ClipboardList, Mail, Plus } from 'lucide-react';
-import { defaultDeparture, initialScenarios, scenarioGuide, scenarioKind, scenarioMessages, scenarioRating, scenarioTask, type ScenarioDraft, type ScenarioPresets } from '../../../supabase/functions/server/scenario-policy';
+import { defaultDeparture, eventTimeToken, formatDestination, initialScenarios, scenarioGuide, scenarioKind, scenarioMessages, scenarioRating, scenarioTask, tripPurposes, type DestinationAirport, type ScenarioDraft, type ScenarioPresets } from '../../../supabase/functions/server/scenario-policy';
+import { readAirportDirectory, searchAirportDirectory, type FaaAirport } from '../airport-directory';
+import airportDirectoryUrl from '../faa-airports.tsv?url';
 import { dayLabel, serviceName, type Booking } from '../admin-data';
 import { locationReady, money, PRACTICAL_TEST_PAYMENT, serviceFeeCents } from '../appointment-policy';
 import { easternDate } from '../supabase/functions/server/scheduling';
@@ -9,11 +11,64 @@ import { primaryLink, secondaryLink, textLink } from './site-ui';
 
 type Call = (path: string, body: object) => Promise<any>;
 type Request = (path: string, method?: string, body?: object) => Promise<any>;
-export type RecentDestination = Pick<ScenarioDraft, 'destination' | 'chooseAirport'>;
+export type RecentDestination = Pick<ScenarioDraft, 'destination' | 'chooseAirport' | 'destinationAirport'>;
 const presetPath = '/bookings/scenario-presets';
 const kinds = ['private-pilot', 'instrument', 'commercial'] as const;
 const labels = { 'private-pilot': 'Private Pilot', instrument: 'Instrument Rating', commercial: 'Commercial Pilot' };
 const disabledStyle = ' disabled:cursor-not-allowed disabled:opacity-60';
+const airportFields = [['identifier', 'Airport Identifier', 12], ['name', 'Airport Name', 100], ['city', 'City or Area', 70], ['state', 'State', 30]] as const;
+let directory: Promise<FaaAirport[]> | undefined;
+function loadAirports() {
+  return directory ??= fetch(airportDirectoryUrl).then(response => {
+    if (!response.ok) throw new Error('Airport directory unavailable.');
+    return response.text();
+  }).then(readAirportDirectory).catch(error => { directory = undefined; throw error; });
+}
+
+function AirportInput({ draft, onChange }: { draft: ScenarioDraft; onChange: (destination: string, airport?: DestinationAirport) => void }) {
+  const [query, setQuery] = useState('');
+  const [airports, setAirports] = useState<FaaAirport[]>();
+  const [error, setError] = useState(false);
+  const { suggestions, exact } = airports && query ? searchAirportDirectory(airports, query) : { suggestions: [], exact: undefined };
+  const select = (match: FaaAirport) => {
+    const { identifier, name, city, state } = match;
+    const airport = { identifier, name, city, state };
+    onChange(formatDestination(airport), airport);
+  };
+  useEffect(() => {
+    if (!query || airports) return;
+    let active = true;
+    setError(false);
+    loadAirports().then(value => { if (active) setAirports(value); }).catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [Boolean(query), airports]);
+  useEffect(() => {
+    if (exact) select(exact);
+  }, [exact, query]);
+  return <div className="space-y-2">
+    <Field label="Destination Airport"><input className={fieldClass} placeholder="Enter an identifier, e.g. MVY or KMVY" maxLength={12} autoComplete="off" value={query}
+      onChange={e => setQuery(e.target.value.toUpperCase())} /></Field>
+    {query && <div className="space-y-1">
+      <p role="status" className="text-sm text-slate-700">{error ? 'FAA lookup is unavailable. Enter the destination manually below.' :
+        !airports ? 'Loading the FAA airport directory…' : exact ? 'FAA airport details filled in below.' : suggestions.length ? 'Select an FAA airport match.' : 'No FAA match. Enter the destination manually below.'}</p>
+      {!!suggestions.length && <ul aria-label="Airport Suggestions" className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+        {suggestions.map(a => <li key={`${a.identifier}:${a.icao}:${a.state}`}><button type="button" className="min-h-11 w-full px-3 py-2 text-left text-sm text-slate-950 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-800" onClick={() => { select(a); setQuery(''); }}>
+          {formatDestination(a)}{a.icao && a.icao !== a.identifier ? ` (${a.icao})` : ''}
+        </button></li>)}
+      </ul>}
+    </div>}
+    <Field label="Destination as Shown in the Email"><input className={fieldClass} value={draft.destination} maxLength={220} onChange={e => { setQuery(''); onChange(e.target.value); }} /></Field>
+    <details className="rounded-lg border border-slate-200 px-3">
+      <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-semibold focus-visible:outline-2">Enter or Correct Airport Details</summary>
+      <div className="grid gap-2 pb-3 sm:grid-cols-2">
+        {airportFields.map(([key, label, limit]) => <Field key={key} label={label}><input className={fieldClass} maxLength={limit} value={draft.destinationAirport?.[key] ?? ''} onChange={e => {
+          const airport = { identifier: '', name: '', city: '', state: '', ...draft.destinationAirport, [key]: key === 'identifier' ? e.target.value.toUpperCase() : e.target.value };
+          onChange(formatDestination(airport), airport);
+        }} /></Field>)}
+      </div>
+    </details>
+  </div>;
+}
 
 export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
   booking: Booking; now: number; reveal: number; request: Request; call: Call; recent: RecentDestination[];
@@ -43,6 +98,7 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
   const [presetError, setPresetError] = useState('');
   const [presetChoice, setPresetChoice] = useState('');
   const [presetName, setPresetName] = useState('');
+  const [destinationReset, setDestinationReset] = useState(0);
   const actionKey = useRef<{ input: string; id: string } | undefined>(undefined);
   const getActionId = (input: string) => {
     if (actionKey.current?.input !== input) actionKey.current = { input, id: crypto.randomUUID() };
@@ -58,7 +114,7 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
       setPresetError('');
       if (!seeded.current && !touched.current && !existingDraft && !issued) {
         const preferred = value.items.find(item => item.id === `default:${kind}`);
-        if (preferred) setFields({ ...preferred.draft, departure });
+        if (preferred) setFields({ ...preferred.draft, departure, eventStartTime: '' });
         setPresetChoice(`default:${kind}`);
         seeded.current = true;
       }
@@ -87,7 +143,10 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
     const custom = presets?.items.find(item => item.id === id);
     const builtIn = kinds.find(key => id === `default:${key}`);
     const seed = custom?.draft ?? (builtIn ? initialScenarios[builtIn] : undefined);
-    if (seed) setDraft({ ...seed, departure: builtIn ? departure : seed.departure || departure });
+    if (seed) {
+      setDraft({ ...seed, eventStartTime: '', departure: builtIn ? departure : seed.departure || departure });
+      setDestinationReset(value => value + 1);
+    }
     setPresetName(custom?.label ?? '');
   };
   const savePreset = (id = '', remove = false) => void run(async () => {
@@ -96,7 +155,7 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
     const label = builtIn ? labels[builtIn] : presetName.trim() || presets.items.find(item => item.id === id)?.label;
     if (!label) throw new Error('Enter a preset name.');
     const next = await request(presetPath, 'PUT', { id, label, version: presets.version, remove,
-      draft: { ...draft, ...(builtIn && { departure: '' }) } }) as ScenarioPresets;
+      draft: { ...draft, eventStartTime: '', ...(builtIn && { departure: '' }) } }) as ScenarioPresets;
     setPresets(next);
     setPresetChoice(remove ? '' : id || next.items.at(-1)?.id || '');
     setNotice({ text: remove ? 'Preset removed.' : 'Preset saved for reuse. No applicant email was sent.' });
@@ -137,35 +196,50 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
           <Select label="Load a Template or Preset" value={presetChoice} onChange={choosePreset} placeholder="Choose a Template"
             options={[...kinds.map(key => [`default:${key}`, `${labels[key]} Default`] as const), ...(presets?.items ?? []).filter(p => !p.id.startsWith('default:')).map(p => [p.id, p.label] as const)]} />
           {!!recent.length && <Select label="Reuse a Recent Destination"
-            value={recent.some(r => r.destination === draft.destination && r.chooseAirport === draft.chooseAirport) ? JSON.stringify({ destination: draft.destination, chooseAirport: draft.chooseAirport }) : ''}
-            onChange={v => { const r = recent.find(item => JSON.stringify(item) === v); if (r) setDraft(d => ({ ...d, ...r })); }}
-            placeholder="Choose a Destination" options={recent.map(r => [JSON.stringify(r), r.destination + (r.chooseAirport ? ' (Venue or Area)' : '')] as const)} />}
+            value={String(recent.findIndex(r => r.destination === draft.destination && r.chooseAirport === draft.chooseAirport)).replace('-1', '')}
+            onChange={v => { const r = v === '' ? undefined : recent[Number(v)]; if (r) {
+              setDraft(d => ({ ...d, ...r, destinationAirport: r.destinationAirport }));
+              setDestinationReset(value => value + 1);
+            } }}
+            placeholder="Choose a Destination" options={recent.map((r, i) => [String(i), r.destination + (r.chooseAirport ? ' (Venue or Area)' : '')] as const)} />}
         </div>
         {presetError && <p role="alert" className="text-sm text-amber-950">Saved presets unavailable: {presetError}</p>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Departure Airport"><input className={fieldClass} maxLength={180} value={draft.departure} onChange={e => set('departure', e.target.value)} /></Field>
-          <Field label={draft.chooseAirport ? 'Destination Venue or Area' : 'Assigned Destination Airport'}><input className={fieldClass} maxLength={220} value={draft.destination} onChange={e => set('destination', e.target.value)} /></Field>
-          <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 focus-visible:outline-2" checked={draft.chooseAirport} onChange={e => set('chooseAirport', e.target.checked)} /> Applicant Chooses the Destination Airport</label>
-          <Select label="Planning Rules" value={draft.rules} onChange={v => set('rules', v === 'IFR' ? 'IFR' : 'VFR')} placeholder={null} options={['VFR', 'IFR']} />
-          <Field label="Purpose of Flight"><textarea className={fieldClass} rows={2} maxLength={1000} value={draft.purpose} onChange={e => set('purpose', e.target.value)} /></Field>
-          <Field label="Arrival Time or Event Details (Optional)"><textarea className={fieldClass} rows={2} maxLength={300} value={draft.arrival} onChange={e => set('arrival', e.target.value)} /></Field>
+        <div className="space-y-3">
+          <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 focus-visible:outline-2" checked={draft.chooseAirport} onChange={e => setDraft(d => ({ ...d, chooseAirport: e.target.checked, destinationAirport: undefined }))} /> Applicant Chooses the Destination Airport</label>
+          {draft.chooseAirport ? <Field label="Destination Venue or Area"><input className={fieldClass} maxLength={220} value={draft.destination} onChange={e => set('destination', e.target.value)} /></Field> :
+            <AirportInput key={destinationReset} draft={draft} onChange={(destination, destinationAirport) => setDraft(d => ({ ...d, destination, destinationAirport }))} />}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Departure Airport"><input className={fieldClass} maxLength={180} value={draft.departure} onChange={e => set('departure', e.target.value)} /></Field>
+            <Select label="Planning Rules" value={draft.rules} onChange={v => set('rules', v === 'IFR' ? 'IFR' : 'VFR')} placeholder={null} options={['VFR', 'IFR']} />
+          </div>
+          <Select label="Trip Purpose" value={draft.purposeTemplate ?? (existingDraft || presetChoice ? 'custom' : '')} placeholder="Choose a Trip Purpose"
+            options={[...tripPurposes.map(([id, label]) => [id, label] as const), ['custom', 'Custom Scenario']]} onChange={id => {
+              const template = tripPurposes.find(([key]) => key === id);
+              setDraft(d => ({ ...d, purposeTemplate: id, purpose: template?.[2] ?? d.purpose }));
+            }} />
+          <Field label="Scenario Wording (Editable)"><textarea className={fieldClass} rows={3} maxLength={1000} value={draft.purpose} onChange={e => set('purpose', e.target.value)} /></Field>
+          <Field label="Event Start Time (Destination Local Time)"><input className={`${fieldClass} sm:max-w-56`} type="time" value={draft.eventStartTime ?? ''} onChange={e => set('eventStartTime', e.target.value)} /></Field>
+          <p className="text-sm text-slate-700">Enter the event time separately from the practical test time. Use <strong>{eventTimeToken}</strong> in the wording to insert it, or leave it out and the time will appear on its own line.</p>
         </div>
         <div className="space-y-3 rounded-lg border border-slate-200 p-3">
-          <h4 className="font-semibold">Hypothetical Loading · {draft.passengers.length} {draft.passengers.length === 1 ? 'Passenger' : 'Passengers'}</h4>
+          <h4 className="font-semibold">Passenger and Aircraft Loading · {draft.passengers.length} {draft.passengers.length === 1 ? 'Passenger' : 'Passengers'}</h4>
           <p className="text-sm text-slate-700">Enter weights in pounds. For the actual practical test flight, Ryan weighs 225 lb and brings only a headset. Do not assume the hypothetical passengers will be on board.</p>
+          {draft.passengers.map((p, i) => <div key={i} className="grid items-end gap-2 sm:grid-cols-[1fr_auto]">
+            <Field label={`Passenger ${i + 1} Weight (lb)`}><input className={fieldClass} inputMode="decimal" maxLength={12} value={p.weight} onChange={e => updatePassenger(i, 'weight', e.target.value)} /></Field>
+            <button type="button" className={secondaryLink} onClick={() => set('passengers', draft.passengers.filter((_, index) => index !== i))} aria-label={`Remove Passenger ${i + 1}`}>Remove</button>
+          </div>)}
+          <button type="button" className={secondaryLink} disabled={draft.passengers.length >= 30} onClick={() => set('passengers', [...draft.passengers, { weight: '', baggage: '' }])}><Plus className="size-4" aria-hidden="true" /> Add Passenger</button>
+          <h4 className="border-t border-slate-200 pt-3 font-semibold">Baggage</h4>
           <div className="grid gap-3 sm:grid-cols-2">
             <Select label="Passenger Baggage" value={draft.baggageMode} onChange={v => set('baggageMode', v === 'individual' ? 'individual' : 'combined')} placeholder={null} options={[['combined', 'Combined Weight'], ['individual', 'Individual Weights']]} />
             <Field label="Pilot Baggage (lb)"><input className={fieldClass} inputMode="decimal" maxLength={12} value={draft.pilotBaggage} onChange={e => set('pilotBaggage', e.target.value)} /></Field>
             {draft.baggageMode === 'combined' && Boolean(draft.passengers.length) && <Field label="Combined Passenger Baggage (lb)"><input className={fieldClass} inputMode="decimal" maxLength={12} value={draft.baggage} onChange={e => set('baggage', e.target.value)} /></Field>}
+            {draft.baggageMode === 'individual' && draft.passengers.map((p, i) => <Field key={i} label={`Passenger ${i + 1} Baggage (lb)`}><input className={fieldClass} inputMode="decimal" maxLength={12} value={p.baggage} onChange={e => updatePassenger(i, 'baggage', e.target.value)} /></Field>)}
           </div>
-          {draft.passengers.map((p, i) => <div key={i} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <Field label={`Passenger ${i + 1} Weight (lb)`}><input className={fieldClass} inputMode="decimal" maxLength={12} value={p.weight} onChange={e => updatePassenger(i, 'weight', e.target.value)} /></Field>
-            {draft.baggageMode === 'individual' && <Field label={`Passenger ${i + 1} Baggage (lb)`}><input className={fieldClass} inputMode="decimal" maxLength={12} value={p.baggage} onChange={e => updatePassenger(i, 'baggage', e.target.value)} /></Field>}
-            <button type="button" className={secondaryLink} onClick={() => set('passengers', draft.passengers.filter((_, index) => index !== i))} aria-label={`Remove Passenger ${i + 1}`}>Remove</button>
-          </div>)}
-          <button type="button" className={secondaryLink} disabled={draft.passengers.length >= 30} onClick={() => set('passengers', [...draft.passengers, { weight: '', baggage: '' }])}><Plus className="size-4" aria-hidden="true" /> Add Passenger</button>
         </div>
-        <Field label="Additional Scenario Instructions (Optional)"><textarea className={fieldClass} rows={3} maxLength={2500} value={draft.instructions} onChange={e => set('instructions', e.target.value)} /></Field>
+        {draft.arrival !== '' && <Field label="Saved Arrival or Event Details (Optional)"><textarea className={fieldClass} rows={2} maxLength={300} value={draft.arrival} onChange={e => set('arrival', e.target.value)} /></Field>}
+        <Field label="Additional Scenario Details (Optional)"><textarea className={fieldClass} rows={3} maxLength={2500} value={draft.instructions} onChange={e => set('instructions', e.target.value)} /></Field>
+        <p className="text-sm text-slate-700">These details appear in the applicant email. Keep evaluation triggers, simulated emergencies, and anticipated complications out of this field.</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={secondaryLink} onClick={() => void run(async () => { await action('draft', { draft }); setNotice({ text: 'Draft saved. No email was sent.' }); })}>Save Draft</button>
           <button type="button" className={primaryLink} onClick={() => void run(async () => setPreview(await action('preview', { draft })))}><Mail className="size-4" aria-hidden="true" /> Preview Email</button>
@@ -187,6 +261,7 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
       <button type="button" className={secondaryLink + disabledStyle} disabled={busy} onClick={() => setOpened(false)}>Close Composer</button>
     </>}
     {preview && <Modal title="Preview Scenario Email" busy={busy} onClose={() => { setPreview(undefined); setNotice(undefined); }} footer={
+      <><button type="button" className={secondaryLink} disabled={busy} onClick={() => { setPreview(undefined); setNotice(undefined); }}>Edit Scenario</button>
       <button type="button" className={primaryLink + disabledStyle} disabled={busy || !!unverified} onClick={() => void run(async () => {
         const reply = await action('send', { draft, preview: preview.preview, actionId: getActionId(preview.preview) });
         actionKey.current = undefined;
@@ -194,7 +269,7 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
         setNotice(reply.notification?.status === 'accepted'
           ? { text: 'The email provider accepted the scenario. Inbox delivery is not verified.' }
           : { text: reply.warning ?? 'The send was recorded. Check Applicant Communications for the outcome.', error: true });
-      })}>{task.issued ? 'Resend Scenario' : 'Send Scenario'}</button>
+      })}>{task.issued ? 'Resend Scenario' : 'Send Scenario'}</button></>
     }>
       <p><strong>To:</strong> {preview.mail.to.join(', ')}</p><p><strong>Subject:</strong> {preview.mail.subject}</p>
       <iframe className="h-80 w-full rounded-lg border border-slate-300 bg-white" title="Scenario Email Body" sandbox="" srcDoc={preview.mail.html} />

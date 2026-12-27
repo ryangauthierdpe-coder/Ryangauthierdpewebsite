@@ -1,7 +1,7 @@
 import type { Context, Hono } from 'npm:hono';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as kv from './kv_store.tsx';
-import { inspectLinkedEvent, stableCalendarId, synchronizeCalendar } from './appointment-calendar.ts';
+import { CalendarTitleError, inspectLinkedEvent, stableCalendarId, synchronizeCalendar, updateLinkedCalendarTitle } from './appointment-calendar.ts';
 import { calendarIssue, calendarReviewSignature } from './calendar-review.ts';
 import { ADMIN_OFFICE, AWAITING_RESCHEDULE, boundedText, EMAIL_SKIPPED, GON_NAME, latestNotificationRevision, locationReady, parseEasternDeadline, postponedCalendarRemoval, postponementReasons, PROPOSAL_VALIDITY_MS, serviceFeeCents, serviceLabel, usesAdministrativeLocation as adminService, WST_NAME, WST_TERMINAL, ZOOM_LOCATION, type ApprovedLocation, type Communication, type GonMeeting, type MessageType, type Postponement, type ProposalTerms, type ProposalView } from './appointment-policy.ts';
 import { fallbackEnvelope, mailbox, mailTerms, renderAppointmentMail, renderScenarioDigest, renderWebsiteMessage, requestPreference, sendEnvelope } from './appointment-mail.ts';
@@ -697,6 +697,16 @@ export function registerBookingOperations(app: Hono, api: string) {
   }));
   app.put(`${root}/:id`, revise);
   app.put(`${root}/:id/update-full`, revise);
+  app.post(`${root}/:id/calendar-title`, mutate(async (c, id) => {
+    const { booking: b } = await getBooking(id);
+    const input = await body(c);
+    if (typeof input.expectedVersion !== 'string') throw new Problem('Refresh this appointment before updating its Calendar title.', 409);
+    checkVersion(b, input.expectedVersion);
+    requireUpcoming(b);
+    if (!b.calendarEventId) throw new Problem('This appointment does not have a linked Google Calendar event.', 409);
+    try { return c.json({ updated: await updateLinkedCalendarTitle(b) }); }
+    catch (error) { throw new Problem(error instanceof CalendarTitleError ? error.message : 'The title update could not be verified.', 503); }
+  }));
   app.post(`${root}/:id/postpone`, mutate(async (c, id) => {
     const { booking: b } = await getBooking(id);
     const input = await body(c);

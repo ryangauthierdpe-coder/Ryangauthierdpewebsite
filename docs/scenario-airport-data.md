@@ -1,0 +1,5 @@
+# Scenario Airport Directory
+
+`src/app/faa-airports.tsv` is an offline reference extracted from the FAA [28-Day NASR subscription effective December 24, 2026](https://nfdc.faa.gov/webContent/28DaySub/28DaySubscription_Effective_2026-12-24.zip), `CSV_Data/24_Dec_2026_CSV.zip` → `APT_BASE.csv`. It contains currently open airports, seaplane bases, and fixed-wing landing facilities from that snapshot (site types A, B, C, G; status O). Columns are FAA identifier, ICAO identifier (if assigned), facility name, associated city, and state code (or country code if no state code). Display text uses title case, with common abbreviations preserved; MVY uses the familiar “Martha's Vineyard Airport” display name and its FAA-listed associated city, Vineyard Haven.
+
+To refresh the file, download the current FAA NASR subscription and extract those same five fields and facility types. Keep blank ICAO fields blank; never derive an ICAO identifier by adding a prefix. Updating the reference does not rewrite saved scenarios. The directory is for identifying a destination in a scenario, not for current operational or flight-planning data.

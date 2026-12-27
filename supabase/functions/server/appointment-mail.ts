@@ -1,5 +1,5 @@
 import { applicantPreparationEmail, MEETING_LOCATION, resolvePracticalRating } from './applicant-resources.ts';
-import { scenarioGuide, scenarioKind, scenarioMessages, scenarioRating, type ScenarioDraft } from './scenario-policy.ts';
+import { scenarioGuide, scenarioKind, scenarioMessages, scenarioRating, scenarioWording, type ScenarioDraft } from './scenario-policy.ts';
 import { addCivilDays } from './availability-policy.ts';
 import { ADMIN_OFFICE, applicantCalendarUrl, appointmentDate, easternTimestamp, FOLLOW_UP_EMAIL, locationReady, money, POLICY_PATH, PRACTICAL_TEST_PAYMENT, serviceFeeCents, serviceLabel, usesAdministrativeLocation, WST_NAME, ZOOM_LOCATION, type MessageType, type Postponement, type ProposalView } from './appointment-policy.ts';
 import { bookingRange, easternDate, FOLLOW_UP_TIME, getService, isDate } from './scheduling.ts';
@@ -125,6 +125,7 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
     case 'scenario': {
       const s = options.scenario;
       if (!s) throw new Error('A scenario is required.');
+      const wording = scenarioWording(s);
       const guide = scenarioGuide(b);
       const rating = scenarioRating(b);
       const passengers = s.passengers.map(({ weight, baggage }, i) =>
@@ -134,7 +135,7 @@ export function renderAppointmentMail(type: MessageType, b: any, options: Bookin
         row('Pilot Baggage', `${s.pilotBaggage} lb`);
       const meetingLink = b.approvedLocation?.kind === 'WST' ? `<p>${link('Westerly Meeting Instructions', `https://dperyan.com${MEETING_LOCATION}`)}</p>` : '';
       const scenarioFee = terms.serviceFee === 0 && !travel ? '<p>No fee due.</p>' : `${fees}<p>${PRACTICAL_TEST_PAYMENT}</p>`;
-      const body = `${greeting}<p>Here’s the cross-country planning scenario for your practical test.</p>${details}${b.aircraftMakeModel ? `<p>${row('Aircraft', b.aircraftMakeModel)}</p>` : ''}${meetingLink}<h2 style="font-size:18px">Your ${s.rules} Planning Scenario</h2><p>${plainLines(s.purpose)}</p><p>${row('Departure', s.departure)}${row(s.chooseAirport ? 'Venue or Area' : 'Destination Airport', s.destination)}${row('Arrival or Event Details', s.arrival)}</p>${s.chooseAirport ? '<p>Choose an appropriate destination airport for the location above and be ready to explain your choice.</p>' : ''}<p><strong>Hypothetical Loading</strong><br>${loading}</p><p>Prepare your navigation plan, weight and balance, and takeoff and landing performance for the assigned scenario.</p>${s.instructions ? `<p>${plainLines(s.instructions)}</p>` : ''}<p><strong>Actual Practical Test Flight:</strong> Plan separately using actual conditions and loading. I weigh 225 lb and bring only a headset.</p>${scenarioFee}<p>${link(guide.label, `https://dperyan.com${guide.href}`)} · ${link('Payment and Cancellation Policies', `https://dperyan.com${POLICY_PATH}`)}</p><p>You don’t need to submit your flight planning in advance. Please reply to confirm you received this scenario.</p>`;
+      const body = `${greeting}<p>Here’s the cross-country planning scenario for your practical test.</p>${details}${b.aircraftMakeModel ? `<p>${row('Aircraft', b.aircraftMakeModel)}</p>` : ''}${meetingLink}<h2 style="font-size:18px">Your ${s.rules} Planning Scenario</h2><p>${plainLines(wording.purpose)}</p><p>${row('Departure', wording.departure)}${row(s.chooseAirport ? 'Venue or Area' : 'Destination Airport', wording.destination)}${row('Event Start Time', wording.event)}${row('Arrival or Event Details', wording.arrival)}</p>${s.chooseAirport ? '<p>Choose an appropriate destination airport for the location above and be ready to explain your choice.</p>' : ''}<p><strong>Hypothetical Loading</strong><br>${loading}</p><p>Prepare your navigation plan, weight and balance, and takeoff and landing performance for the assigned scenario.</p>${wording.instructions ? `<p>${plainLines(wording.instructions)}</p>` : ''}<p><strong>Actual Practical Test Flight:</strong> Plan separately using actual conditions and loading. I weigh 225 lb and bring only a headset.</p>${scenarioFee}<p>${link(guide.label, `https://dperyan.com${guide.href}`)} · ${link('Payment and Cancellation Policies', `https://dperyan.com${POLICY_PATH}`)}</p><p>You don’t need to submit your flight planning in advance. Please reply to confirm you received this scenario.</p>`;
       return { from: 'Ryan Gauthier DPE <noreply@dperyan.com>', to: [b.email], reply_to: RYAN,
         subject: cleanSubject(['Practical Test Scenario', service, date].filter(Boolean).join(' — ')),
         html: wrap(rating ? `Practical Test Scenario — ${serviceLabel(rating)}` : 'Practical Test Scenario', body + signature) };

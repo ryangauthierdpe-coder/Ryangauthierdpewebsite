@@ -206,8 +206,8 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   for (const entry of bookings.flatMap(scenarioMessages)
     .filter(entry => entry.status === 'accepted' && entry.scenario?.draft?.destination)
     .sort((a, b) => b.at.localeCompare(a.at))) {
-    const { destination, chooseAirport } = entry.scenario!.draft!;
-    if (!recentDestinations.some(r => r.destination === destination && r.chooseAirport === chooseAirport)) recentDestinations.push({ destination, chooseAirport });
+    const { destination, chooseAirport, destinationAirport } = entry.scenario!.draft!;
+    if (!recentDestinations.some(r => r.destination === destination && r.chooseAirport === chooseAirport)) recentDestinations.push({ destination, chooseAirport, destinationAirport });
     if (recentDestinations.length === 12) break;
   }
   const [showAllScenarios, setShowAllScenarios] = useState(false);
@@ -367,7 +367,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
         </div>
         {detailView(focused)}
       </section>}
-      {!focused && view === 'Settings' && <AdminSettings request={request} />}
+      {!focused && view === 'Settings' && <AdminSettings request={request} bookings={bookings} bookingsReady={loaded && !loading && !loadError} />}
       {!focused && view === 'Availability' && <AvailabilityManager manager={availability} request={request} date={calendarDate} onDate={navigateCalendar} />}
       {loaded && view === 'Needs Attention' && <section hidden={!!focused} className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">

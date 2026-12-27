@@ -4,8 +4,19 @@ import { addCivilDays } from './availability-policy.ts';
 import { bookingRange, easternDate } from './scheduling.ts';
 
 export type ScenarioKind = 'private-pilot' | 'instrument' | 'commercial';
+export const eventTimeToken = '[Event Start Time]';
+export const tripPurposes = [
+  ['wedding', 'Attending a Wedding', `You and your passengers are traveling to attend a friend's wedding near the destination airport. The ceremony begins at ${eventTimeToken} local time, and you intend to arrive with sufficient time to secure the aircraft and travel to the venue.`],
+  ['real-estate', 'Real Estate Appointment', `You are interested in purchasing a property near the destination airport and have arranged to meet with a real estate broker at ${eventTimeToken} local time. The broker has limited availability and cannot accommodate a later appointment that day.`],
+  ['airline', 'Connecting Airline Flight', `You are flying a passenger to the destination area, where they have a scheduled commercial airline departure at ${eventTimeToken} local time. You will need to account for ground transportation and sufficient time for the passenger to make their flight.`],
+  ['graduation', 'Attending a Graduation', `You and your passengers are traveling to attend a family member's graduation ceremony near the destination airport, scheduled to begin at ${eventTimeToken} local time.`],
+  ['sports', 'Attending a Sporting Event', `You and your passengers have purchased nonrefundable tickets to a sporting event near the destination airport. The event begins at ${eventTimeToken} local time.`],
+  ['business', 'Business Meeting', `You have arranged an in-person meeting with a prospective business partner near the destination airport at ${eventTimeToken} local time. The other party is traveling from out of town and is unavailable later that day.`],
+] as const;
+export type DestinationAirport = { identifier: string; name: string; city: string; state: string };
 export type ScenarioDraft = {
   departure: string; destination: string; chooseAirport: boolean; purpose: string; arrival: string;
+  destinationAirport?: DestinationAirport; purposeTemplate?: string; eventStartTime?: string;
   rules: 'VFR' | 'IFR'; passengers: { weight: string; baggage: string }[];
   baggageMode: 'combined' | 'individual'; baggage: string; pilotBaggage: string; instructions: string;
 };
@@ -81,13 +92,28 @@ export const initialScenarios: Record<ScenarioKind, ScenarioDraft> = {
     purpose: 'You’re taking a friend on a personal day trip.', passengers: [{ weight: '165', baggage: '' }], baggage: '20',
     instructions: 'Plan a VFR route, including your navigation checkpoints and fuel. Be ready to explain your weather and diversion decisions.' },
   instrument: { ...base, destination: 'Bradley International Airport (KBDL)', rules: 'IFR',
-    purpose: 'You’re flying a colleague to a business meeting near the destination.', arrival: 'Arrive by 10:00 a.m. local time.',
+    purpose: 'You’re flying a colleague to a business meeting near the destination.',
     passengers: [{ weight: '180', baggage: '' }], baggage: '25',
     instructions: 'Plan an IFR route. Be ready to explain departure and arrival procedures, approach options, alternate requirements, and fuel planning.' },
   commercial: { ...base, destination: 'Downtown Portland, Maine', chooseAirport: true, rules: 'VFR',
     purpose: 'You’re transporting passengers to an event at the assigned location.', passengers: [{ weight: '175', baggage: '' }, { weight: '155', baggage: '' }], baggage: '40',
     instructions: 'Justify your airport choice, considering runway, services, and ground transportation. Be ready to discuss operational limits and alternatives.' },
 };
+
+export const formatDestination = ({ identifier, name, city, state }: DestinationAirport) =>
+  [identifier, [name, city, state].filter(Boolean).join(', ')].filter(Boolean).join(' – ');
+const eventTokenPattern = /\[\s*event\s+start\s+time\s*\]/gi;
+export function scenarioWording(draft: ScenarioDraft) {
+  const time = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(draft.eventStartTime ?? '');
+  const label = time ? `${Number(time[1]) % 12 || 12}:${time[2]} ${Number(time[1]) < 12 ? 'AM' : 'PM'}` : '';
+  const hasToken = [draft.purpose, draft.arrival, draft.instructions, draft.departure, draft.destination].some(text => text.search(eventTokenPattern) >= 0);
+  if (!label && (hasToken || tripPurposes.some(([id]) => id === draft.purposeTemplate))) {
+    throw new Error('Enter the Event Start Time in the destination’s local time before previewing or sending.');
+  }
+  const fill = (text: string) => text.replace(eventTokenPattern, label);
+  return { purpose: fill(draft.purpose), arrival: fill(draft.arrival), instructions: fill(draft.instructions),
+    departure: fill(draft.departure), destination: fill(draft.destination), event: hasToken ? '' : label && `${label} (destination local time)` };
+}
 
 export function parseScenario(input: unknown, complete = false): ScenarioDraft {
   const value = input as Partial<ScenarioDraft> | null;
@@ -112,6 +138,21 @@ export function parseScenario(input: unknown, complete = false): ScenarioDraft {
       baggage: value.baggageMode === 'individual' ? pounds(p?.baggage, complete) : '',
     })),
   };
+  const airport = value.destinationAirport;
+  if (!result.chooseAirport && airport && typeof airport === 'object') {
+    const fields = { identifier: boundedText(airport.identifier, 12).toUpperCase(), name: boundedText(airport.name, 100),
+      city: boundedText(airport.city, 70), state: boundedText(airport.state, 30) };
+    if (fields.identifier || fields.name || fields.city || fields.state) {
+      result.destinationAirport = fields;
+      result.destination = formatDestination(fields);
+    }
+  }
+  if (value.purposeTemplate === 'custom' || tripPurposes.some(([id]) => id === value.purposeTemplate)) result.purposeTemplate = value.purposeTemplate;
+  if (value.eventStartTime) {
+    if (typeof value.eventStartTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.eventStartTime)) throw new Error('Enter a valid Event Start Time.');
+    result.eventStartTime = value.eventStartTime;
+  }
   if (complete && (!result.departure || !result.destination || !result.purpose)) throw new Error('Enter a departure airport, destination, and purpose of flight.');
+  if (complete) scenarioWording(result);
   return result;
 }
