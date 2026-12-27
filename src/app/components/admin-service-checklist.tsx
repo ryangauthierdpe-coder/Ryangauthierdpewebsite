@@ -36,6 +36,11 @@ function ChecklistPart({ part }: { part: AdminChecklist['steps'][number]['parts'
       </table>;
     case 'link':
       return <p><a href={part.reference.href} className={textLink}>{part.reference.label}</a></p>;
+    case 'disclosure':
+      return <details className="rounded-lg border border-stone-200 bg-white px-3">
+        <summary className="min-h-11 cursor-pointer py-2.5 font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-emerald-800">{part.label}</summary>
+        <div className="space-y-3 pb-3">{part.parts.map((item, index) => <ChecklistPart key={index} part={item} />)}</div>
+      </details>;
     case 'callout':
       return <p className="checklist-callout rounded-r-md border-l-2 border-emerald-700 bg-emerald-50 px-4 py-3 text-emerald-950"><EmphasizedText text={part.text} /></p>;
     case 'quote':
@@ -94,6 +99,7 @@ export function AdminServiceChecklist({ checklist, fee, serviceId, shared }: { c
     const copy = doc.importNode(contents.current, true);
     const sharedContent = shared?.current;
     if (sharedContent) copy.querySelector('.checklist-steps')?.before(doc.importNode(sharedContent, true));
+    copy.querySelectorAll('details').forEach(disclosure => { disclosure.open = true; });
     doc.body.append(copy);
     printable.addEventListener('afterprint', () => {
       frame.remove();
@@ -160,10 +166,10 @@ export function ForeignPilotChecklists({ fee }: { fee: string }) {
         <li><strong>Processing fee:</strong> {fee}. Cash is preferred; Venmo is also accepted.</li>
         <li><strong>Appointment format:</strong> In person only. Remote Technology is not available for foreign pilot certification.</li>
         <li><strong>Meeting location:</strong> {ADMIN_OFFICE}.</li>
-        <li><strong>FAA verification:</strong> Obtain a valid Verification of Authenticity letter before your appointment. If meeting with Ryan, identify Boston FSDO (EA-61) on the verification request when applicable. The license verification request (<strong>FAA Form AC 8060-71</strong>) is separate from the application for an FAA pilot certificate. <a className={textLink} href={IACRA}>IACRA</a> is the FAA’s preferred method for requesting verification.</li>
+        <li><strong>FAA verification:</strong> Obtain a valid Verification of Authenticity letter before your appointment. Select the FSDO where you intend to apply or the office responsible for your examiner. For an appointment with Ryan, select Boston FSDO (EA-61). The license verification request (<strong>FAA Form AC 8060-71</strong>) is separate from the pilot certificate application. <a className={textLink} href={IACRA}>IACRA</a> is the FAA’s preferred method for requesting verification.</li>
         <li><strong>Different FSDO:</strong> If your letter identifies another FAA office, contact Ryan before scheduling. For bilateral conversions, the examiner must obtain verification directly from the FAA Airmen Certification Branch (AFB-720), not rely solely on your copy or a copy forwarded from the original office.</li>
-        <li><strong>U.S. Agent for Service:</strong> If you have a foreign address of record and no U.S. physical address of record, complete the applicable designation in the <a className={textLink} href={USAS_PORTAL}>FAA U.S. Agent for Service portal</a>.</li>
-        <li><strong>Identification:</strong> Bring original, current government-issued photo identification and proof of residential address if your identification does not establish it.</li>
+        <li><strong>U.S. Agent for Service:</strong> If you have a foreign address of record and no U.S. physical address of record, complete your designation under 14 CFR Part 3, Subpart C in the <a className={textLink} href={USAS_PORTAL}>FAA U.S. Agent for Service portal</a>.</li>
+        <li><strong>Identification:</strong> Bring original, current government-issued photo identification. Bring supplemental documentation if needed to show your signature or, when it differs from your mailing address, your actual residential address.</li>
         <li><strong>Document security:</strong> Do not upload sensitive documents or share IACRA credentials through this website. <a className={textLink} href={examinerEmail('Secure document review instructions')}>Contact Ryan for secure instructions</a> if preliminary document review is necessary.</li>
         <li><strong>Travel planning:</strong> Wait for a valid verification letter and confirmed appointment before making nonrefundable travel arrangements.</li>
       </ul>
