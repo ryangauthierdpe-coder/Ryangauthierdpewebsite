@@ -67,7 +67,7 @@ export function AdminSettings({ request, bookings, bookingsReady }: { request: R
   const preview = draft?.noticeEnabled && draft.noticeText.trim();
   const activeNow = preview && (!draft.startsAt || (start !== undefined && start <= Date.now())) && (!draft.endsAt || (end !== undefined && end > Date.now()));
   return <section className="max-w-3xl space-y-5">
-    <div><h2 className="text-2xl font-bold">Operational Settings</h2><p className="mt-1 text-sm text-slate-700">Manage the applicant response notice and public booking window. Keep availability blocks in Google Calendar.</p></div>
+    <div><h2 className="text-2xl font-bold">Operational Settings</h2><p className="mt-1 text-sm text-slate-700">Manage the applicant response notice and public booking window here. Use the Availability Manager for recurring availability, examiner-only hours, vacations, and individual scheduling exceptions.</p></div>
     {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-900" role="alert">{error}</p>}
     {message && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950" role="status">{message}</p>}
     {!draft ? error ? <button className={secondaryLink} onClick={() => void load()}>Retry Loading Settings</button> : <p role="status">Loading settings…</p> :
@@ -97,7 +97,7 @@ export function AdminSettings({ request, bookings, bookingsReady }: { request: R
         <fieldset disabled={busy} className={`${panelClass} space-y-3 p-4`}>
           <h3 className="text-lg font-semibold">Public Booking Window</h3>
           <Field label="Days in Advance"><input className={`${fieldClass} max-w-40`} type="number" required min={7} max={120} value={draft.bookingWindowDays || ''} onChange={e => setDraft({ ...draft, bookingWindowDays: Number(e.target.value) })} /></Field>
-          <p className="text-sm text-slate-700">Currently saved: {saved?.bookingWindowDays} days. The five-day minimum lead time, weekdays, conflict checks, and Calendar blocks still apply.</p>
+          <p className="text-sm text-slate-700">Currently saved: {saved?.bookingWindowDays} days. The five-day minimum lead time still applies. Applicants only see public availability set in the Availability Manager. Confirmed appointments and other Google Calendar conflicts still limit available times.</p>
           <a className={secondaryLink} href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Open Google Calendar</a>
         </fieldset>
         <fieldset disabled={busy} className={`${panelClass} space-y-3 p-4`}>

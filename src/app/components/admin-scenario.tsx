@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ClipboardList, Mail, Plus } from 'lucide-react';
-import { defaultDeparture, eventTimeToken, formatDestination, initialScenarios, scenarioGuide, scenarioKind, scenarioMessages, scenarioRating, scenarioTask, tripPurposes, type DestinationAirport, type ScenarioDraft, type ScenarioPresets } from '../../../supabase/functions/server/scenario-policy';
+import { defaultDeparture, eventTimeToken, formatDestination, initialScenarios, requiresScenarioEventTime, scenarioGuide, scenarioKind, scenarioMessages, scenarioRating, scenarioTask, tripPurposes, type DestinationAirport, type ScenarioDraft, type ScenarioPresets } from '../../../supabase/functions/server/scenario-policy';
 import { readAirportDirectory, searchAirportDirectory, type FaaAirport } from '../airport-directory';
 import airportDirectoryUrl from '../faa-airports.tsv?url';
 import { dayLabel, serviceName, type Booking } from '../admin-data';
@@ -115,7 +115,6 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
       if (!seeded.current && !touched.current && !existingDraft && !issued) {
         const preferred = value.items.find(item => item.id === `default:${kind}`);
         if (preferred) setFields({ ...preferred.draft, departure, eventStartTime: '' });
-        setPresetChoice(`default:${kind}`);
         seeded.current = true;
       }
     }).catch((error: Error) => { if (active) setPresetError(error.message); });
@@ -144,7 +143,7 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
     const builtIn = kinds.find(key => id === `default:${key}`);
     const seed = custom?.draft ?? (builtIn ? initialScenarios[builtIn] : undefined);
     if (seed) {
-      setDraft({ ...seed, eventStartTime: '', departure: builtIn ? departure : seed.departure || departure });
+      setDraft({ ...seed, departure: builtIn ? departure : seed.departure || departure });
       setDestinationReset(value => value + 1);
     }
     setPresetName(custom?.label ?? '');
@@ -155,7 +154,7 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
     const label = builtIn ? labels[builtIn] : presetName.trim() || presets.items.find(item => item.id === id)?.label;
     if (!label) throw new Error('Enter a preset name.');
     const next = await request(presetPath, 'PUT', { id, label, version: presets.version, remove,
-      draft: { ...draft, eventStartTime: '', ...(builtIn && { departure: '' }) } }) as ScenarioPresets;
+      draft: { ...draft, ...(builtIn && { departure: '' }) } }) as ScenarioPresets;
     setPresets(next);
     setPresetChoice(remove ? '' : id || next.items.at(-1)?.id || '');
     setNotice({ text: remove ? 'Preset removed.' : 'Preset saved for reuse. No applicant email was sent.' });
@@ -166,6 +165,7 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
   const status = skip ? 'Not Required' : task.needsReview ? 'Review Needed' : task.outstanding && task.visible ? task.timing :
     task.issued ? task.issued.status === 'external' ? 'Sent Externally' : 'Provider Accepted' : booking.scenario?.draft ? 'Draft Saved' : 'Not Sent';
   const unverified = last?.status === 'unverified' && !booking.reviewedCommunications?.includes(last.id);
+  const eventTimeRequired = requiresScenarioEventTime(draft);
   return <section data-operation="scenario" className={`${panelClass} space-y-4 p-4`}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h3 tabIndex={-1} data-operation-focus className="flex items-center gap-2 font-bold focus-visible:outline-2"><ClipboardList aria-hidden="true" className="size-4 text-emerald-800" /> Practical Test Scenario</h3>
@@ -218,8 +218,8 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
               setDraft(d => ({ ...d, purposeTemplate: id, purpose: template?.[2] ?? d.purpose }));
             }} />
           <Field label="Scenario Wording (Editable)"><textarea className={fieldClass} rows={3} maxLength={1000} value={draft.purpose} onChange={e => set('purpose', e.target.value)} /></Field>
-          <Field label="Event Start Time (Destination Local Time)"><input className={`${fieldClass} sm:max-w-56`} type="time" value={draft.eventStartTime ?? ''} onChange={e => set('eventStartTime', e.target.value)} /></Field>
-          <p className="text-sm text-slate-700">Enter the event time separately from the practical test time. Use <strong>{eventTimeToken}</strong> in the wording to insert it, or leave it out and the time will appear on its own line.</p>
+          <Field label="Event Start Time (Destination Local Time)"><input className={`${fieldClass} sm:max-w-56`} type="time" aria-required={eventTimeRequired} aria-describedby="scenario-event-time-help" value={draft.eventStartTime ?? ''} onChange={e => set('eventStartTime', e.target.value)} /></Field>
+          <p id="scenario-event-time-help" className="text-sm text-slate-700">{eventTimeRequired ? 'Required before previewing or sending. You can save the draft without a time.' : 'Optional for custom wording unless it uses the event time placeholder.'} Use <strong>{eventTimeToken}</strong> to insert the time into the wording. Otherwise, an entered time appears on its own line.</p>
         </div>
         <div className="space-y-3 rounded-lg border border-slate-200 p-3">
           <h4 className="font-semibold">Passenger and Aircraft Loading · {draft.passengers.length} {draft.passengers.length === 1 ? 'Passenger' : 'Passengers'}</h4>
@@ -247,6 +247,7 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
         {presets && <details className="rounded-lg border border-slate-200 px-3 pb-2">
           <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-semibold focus-visible:outline-2">Save or Manage Presets</summary>
           <div className="space-y-2">
+            <p className="text-sm text-slate-700">A preset can save the event time. New scenarios leave it blank until you choose the preset.</p>
             <Field label="Custom Preset Name"><input className={fieldClass} maxLength={100} value={presetName} onChange={e => setPresetName(e.target.value)} /></Field>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={secondaryLink} onClick={() => savePreset()}>Save New Preset</button>

@@ -12,7 +12,7 @@ import { activeNotice, getOperationsSettings, SETTINGS_KEY } from './operations-
 import { bookingPage, moveBooking } from './booking-storage.ts';
 import { addCivilDays, dayPolicy, examinerDay, manualDateHasCapacity, policyAllowsAppointment, publicDateInWindow, publicDay, validatePolicy, type AvailabilityPolicy, type PublishedDay } from './availability-policy.ts';
 import { getAvailabilityPolicy, saveAvailabilityPolicy } from './availability-storage.ts';
-import { parseScenario, scenarioBasis, scenarioDigestReason, scenarioMessages, scenarioTask, type ScenarioDraft, type ScenarioPresets } from './scenario-policy.ts';
+import { parseScenario, ScenarioValidationError, scenarioBasis, scenarioDigestReason, scenarioMessages, scenarioTask, type ScenarioDraft, type ScenarioPresets } from './scenario-policy.ts';
 
 const timestamp = () => new Date().toISOString();
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -36,7 +36,7 @@ class Problem extends Error {
 }
 function scenarioInput(value: unknown, complete = false): ScenarioDraft {
   try { return parseScenario(value, complete); }
-  catch (error) { throw new Problem(error instanceof Error ? error.message : 'Check the scenario details.'); }
+  catch (error) { throw new Problem(error instanceof ScenarioValidationError || error instanceof Error ? error.message : 'Check the scenario details.'); }
 }
 function guarded(run: (c: Context) => Promise<Response>) {
   return async (c: Context) => {

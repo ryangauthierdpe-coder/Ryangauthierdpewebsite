@@ -1006,14 +1006,34 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   const { icao, ...destinationAirport } = mvy;
   const destinationDraft = { ...draftScenario, destinationAirport };
   assert.equal(tripPurposes.length, 6);
+  const expectedCommitments = {
+    wedding: /wedding.*ceremony.*secure the aircraft/,
+    'real-estate': /real estate broker.*limited availability/,
+    airline: /flying a passenger.*commercial airline departure.*ground transportation/,
+    graduation: /graduation.*ceremony.*before the graduates enter/,
+    sports: /sporting event.*nonrefundable tickets/,
+    business: /business partner.*unavailable later that day/,
+  };
+  const beforeTimeChecks = mailAttempts;
   for (const [purposeTemplate, , purpose] of tripPurposes) {
+    assert.match(purpose, expectedCommitments[purposeTemplate]);
+    if (purposeTemplate !== 'airline') assert.doesNotMatch(purpose, /passengers?/i);
     const draft = { ...destinationDraft, purposeTemplate, purpose: `${purpose} Bring the briefing materials.` };
-    assert.equal((await callScenario(kit, { action: 'preview', draft })).status, 400, 'A timed template must not use a default time.');
+    const incomplete = await ok(callScenario(kit, { action: 'draft', draft }));
+    assert.equal(incomplete.booking.scenario.draft.eventStartTime, undefined);
+    assert.ok(incomplete.booking.scenario.draft.purpose.includes(eventTimeToken));
+    const invalidPreview = await callScenario(kit, { action: 'preview', draft });
+    assert.equal(invalidPreview.status, 400, 'A timed template must not use a default time.');
+    assert.match((await invalidPreview.json()).error, /Enter the Event Start Time/);
     const preview = await ok(callScenario(kit, { action: 'preview', draft: { ...draft, eventStartTime: '16:30' } }));
     assert.match(preview.mail.html, /4:30 PM local time/);
     assert.match(preview.mail.html, /MVY – Martha&#39;s Vineyard Airport, Vineyard Haven, MA/);
     assert.match(preview.mail.html, /Bring the briefing materials/);
     assert.ok(!preview.mail.html.includes(eventTimeToken));
+    const missingDespiteEdits = { ...draft, purpose: 'Revised wording without the placeholder.' };
+    const rejectedSend = await callScenario(kit, { action: 'send', draft: missingDespiteEdits, preview: preview.preview, actionId: randomUUID() });
+    assert.equal(rejectedSend.status, 400, 'Even edited preset wording requires an event time before sending.');
+    assert.match((await rejectedSend.json()).error, /Enter the Event Start Time/);
   }
   const custom = { ...destinationDraft, destinationAirport: { identifier: 'ZZZ', name: 'Fictional Airport', city: 'Example City', state: 'CT' },
     purposeTemplate: 'custom', purpose: 'Meet the organizer.', eventStartTime: '17:00', privateNotes: 'PRIVATE-INJECTED-EVALUATION-MARKER' };
@@ -1021,6 +1041,15 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   assert.match(customPreview.mail.html, /ZZZ – Fictional Airport, Example City, CT/);
   assert.match(customPreview.mail.html, /5:00 PM \(destination local time\)/);
   assert.doesNotMatch(customPreview.mail.html, /PRIVATE-INJECTED-EVALUATION-MARKER/);
+  const optionalCustom = { ...custom, eventStartTime: '' };
+  const noTime = await ok(callScenario(kit, { action: 'preview', draft: optionalCustom }));
+  assert.match(noTime.mail.html, /Meet the organizer/);
+  assert.doesNotMatch(noTime.mail.html, /Event Start Time|destination local time/);
+  const customWithToken = { ...optionalCustom, purpose: `Meet the organizer at ${eventTimeToken} local time.` };
+  const incompleteCustom = await callScenario(kit, { action: 'preview', draft: customWithToken });
+  assert.equal(incompleteCustom.status, 400);
+  assert.match((await incompleteCustom.json()).error, /Enter the Event Start Time/);
+  assert.equal(mailAttempts, beforeTimeChecks, 'Drafts, previews and validation do not contact the email provider.');
   const savedCustom = await ok(callScenario(kit, { action: 'draft', draft: custom }));
   assert.equal(savedCustom.booking.scenario.draft.destinationAirport.identifier, 'ZZZ');
   assert.equal(savedCustom.booking.scenario.draft.eventStartTime, '17:00');
@@ -1035,8 +1064,9 @@ const preparationHref = path => `href="https://dperyan.com${path}"`;
   const editedPresets = await ok(atAdmin('PUT', '/bookings/scenario-presets', { version: presets.version, label: 'Fictional Weekend', draft: draftScenario }));
   assert.equal((await ok(atAdmin('GET', '/bookings/scenario-presets'))).items[0].draft.destination, draftScenario.destination);
   assert.equal((await atAdmin('PUT', '/bookings/scenario-presets', { version: presets.version, label: 'Stale', draft: draftScenario })).status, 409);
-  const customDefault = await ok(atAdmin('PUT', '/bookings/scenario-presets', { version: editedPresets.version, id: 'default:private-pilot', label: 'Private Pilot', draft: draftScenario }));
+  const customDefault = await ok(atAdmin('PUT', '/bookings/scenario-presets', { version: editedPresets.version, id: 'default:private-pilot', label: 'Private Pilot', draft: { ...draftScenario, eventStartTime: '16:30' } }));
   assert.equal(customDefault.items.length, 2);
+  assert.equal((await ok(atAdmin('GET', '/bookings/scenario-presets'))).items.find(item => item.id === 'default:private-pilot').draft.eventStartTime, '16:30');
   const prepScenario = await ok(callScenario(kit, { action: 'preview', draft: editedPresets.items[0].draft }));
   assert.match(prepScenario.mail.html, /\$987\.50/);
   assert.match(prepScenario.mail.html, /225 lb.*headset/);

@@ -6,11 +6,11 @@ import { bookingRange, easternDate } from './scheduling.ts';
 export type ScenarioKind = 'private-pilot' | 'instrument' | 'commercial';
 export const eventTimeToken = '[Event Start Time]';
 export const tripPurposes = [
-  ['wedding', 'Attending a Wedding', `You and your passengers are traveling to attend a friend's wedding near the destination airport. The ceremony begins at ${eventTimeToken} local time, and you intend to arrive with sufficient time to secure the aircraft and travel to the venue.`],
+  ['wedding', 'Attending a Wedding', `You are planning a flight to attend a friend's wedding near the destination airport. The ceremony begins at ${eventTimeToken} local time, and you intend to arrive with sufficient time to secure the aircraft and travel to the venue.`],
   ['real-estate', 'Real Estate Appointment', `You are interested in purchasing a property near the destination airport and have arranged to meet with a real estate broker at ${eventTimeToken} local time. The broker has limited availability and cannot accommodate a later appointment that day.`],
   ['airline', 'Connecting Airline Flight', `You are flying a passenger to the destination area, where they have a scheduled commercial airline departure at ${eventTimeToken} local time. You will need to account for ground transportation and sufficient time for the passenger to make their flight.`],
-  ['graduation', 'Attending a Graduation', `You and your passengers are traveling to attend a family member's graduation ceremony near the destination airport, scheduled to begin at ${eventTimeToken} local time.`],
-  ['sports', 'Attending a Sporting Event', `You and your passengers have purchased nonrefundable tickets to a sporting event near the destination airport. The event begins at ${eventTimeToken} local time.`],
+  ['graduation', 'Attending a Graduation', `You are planning a flight to attend a family member's graduation ceremony near the destination airport. The ceremony begins at ${eventTimeToken} local time, and you want to be seated before the graduates enter.`],
+  ['sports', 'Attending a Sporting Event', `You are planning a flight to attend a sporting event near the destination airport. You have already purchased nonrefundable tickets, and the event begins at ${eventTimeToken} local time.`],
   ['business', 'Business Meeting', `You have arranged an in-person meeting with a prospective business partner near the destination airport at ${eventTimeToken} local time. The other party is traveling from out of town and is unavailable later that day.`],
 ] as const;
 export type DestinationAirport = { identifier: string; name: string; city: string; state: string };
@@ -103,16 +103,21 @@ export const initialScenarios: Record<ScenarioKind, ScenarioDraft> = {
 export const formatDestination = ({ identifier, name, city, state }: DestinationAirport) =>
   [identifier, [name, city, state].filter(Boolean).join(', ')].filter(Boolean).join(' – ');
 const eventTokenPattern = /\[\s*event\s+start\s+time\s*\]/gi;
+const hasEventTimeToken = (draft: ScenarioDraft) =>
+  [draft.purpose, draft.arrival, draft.instructions, draft.departure, draft.destination].some(text => typeof text === 'string' && text.search(eventTokenPattern) >= 0);
+export const requiresScenarioEventTime = (draft: ScenarioDraft) =>
+  tripPurposes.some(([id]) => id === draft.purposeTemplate) || hasEventTimeToken(draft);
+export class ScenarioValidationError extends Error {}
+
 export function scenarioWording(draft: ScenarioDraft) {
   const time = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(draft.eventStartTime ?? '');
   const label = time ? `${Number(time[1]) % 12 || 12}:${time[2]} ${Number(time[1]) < 12 ? 'AM' : 'PM'}` : '';
-  const hasToken = [draft.purpose, draft.arrival, draft.instructions, draft.departure, draft.destination].some(text => text.search(eventTokenPattern) >= 0);
-  if (!label && (hasToken || tripPurposes.some(([id]) => id === draft.purposeTemplate))) {
-    throw new Error('Enter the Event Start Time in the destination’s local time before previewing or sending.');
+  if (!label && requiresScenarioEventTime(draft)) {
+    throw new ScenarioValidationError('Enter the Event Start Time in the destination’s local time before previewing or sending.');
   }
   const fill = (text: string) => text.replace(eventTokenPattern, label);
   return { purpose: fill(draft.purpose), arrival: fill(draft.arrival), instructions: fill(draft.instructions),
-    departure: fill(draft.departure), destination: fill(draft.destination), event: hasToken ? '' : label && `${label} (destination local time)` };
+    departure: fill(draft.departure), destination: fill(draft.destination), event: hasEventTimeToken(draft) ? '' : label && `${label} (destination local time)` };
 }
 
 export function parseScenario(input: unknown, complete = false): ScenarioDraft {
@@ -149,7 +154,7 @@ export function parseScenario(input: unknown, complete = false): ScenarioDraft {
   }
   if (value.purposeTemplate === 'custom' || tripPurposes.some(([id]) => id === value.purposeTemplate)) result.purposeTemplate = value.purposeTemplate;
   if (value.eventStartTime) {
-    if (typeof value.eventStartTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.eventStartTime)) throw new Error('Enter a valid Event Start Time.');
+    if (typeof value.eventStartTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.eventStartTime)) throw new ScenarioValidationError('Enter a valid Event Start Time.');
     result.eventStartTime = value.eventStartTime;
   }
   if (complete && (!result.departure || !result.destination || !result.purpose)) throw new Error('Enter a departure airport, destination, and purpose of flight.');
