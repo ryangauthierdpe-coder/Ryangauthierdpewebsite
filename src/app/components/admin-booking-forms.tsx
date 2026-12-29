@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ADMIN_OFFICE, AWAITING_RESCHEDULE, money, serviceFeeCents, usesAdministrativeLocation, ZOOM_LOCATION, WST_NAME, WST_TERMINAL } from '../appointment-policy';
 import { category, confirmationIssues, confirmationTerms, dayLabel, formatLabel, rangeOf, recordedLocationOnly, serviceName, statusLabel, type Booking } from '../admin-data';
+import { confirmationApplied, readConfirmationBooking, type ConfirmationAttempt, type ConfirmationResult } from '../admin-confirmation';
 import type { CalendarSeed } from '../admin-calendar-data';
 import { bookingRange, easternDate, getService, isAdministrative, SERVICE_GROUPS } from '../supabase/functions/server/scheduling';
 import { getBaeService } from '../supabase/functions/server/bae-services';
@@ -12,7 +13,7 @@ import { availabilityLegend } from './availability-states';
 import { applicantResource, resolvePracticalRating } from '../../../supabase/functions/server/applicant-resources';
 import { scenarioKind, scenarioMessages } from '../../../supabase/functions/server/scenario-policy';
 import { AppointmentTimeRange } from './time-input';
-import { parseTimeEntry, suggestedRange } from '../time-entry';
+import { parseTimeEntry, suggestedRange, timeRangeLabel } from '../time-entry';
 
 export type Api = (path: string, method?: string, body?: object) => Promise<any>;
 const initial = { name: '', email: '', phone: '', iacraFtn: '', aircraftMakeModel: '', selectedDate: '', selectedTime: '', notes: '', examFee: '' };
@@ -131,9 +132,9 @@ const feeText = (value: unknown) => { const cents = serviceFeeCents(value); retu
 const standardDuration = (id: string) => { const hours = getService(id)?.hours; return hours ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : 'Set by Examiner'; };
 const appointmentType = (b: Booking) => b.serviceType === 'retest-flight-only' ? 'Flight-Only Retest' :
   b.serviceType === 'retest-ground-flight' ? 'Ground and Flight Retest' : category(b);
-export function ConfirmBooking({ booking, now, save, request, onClose, onSave, onLatest, onEdit, onReview, onCalendar }: {
-  booking: Booking; now: number; save: (body: object) => Promise<any>; request: Api; onClose: () => void;
-  onSave: (reply: any, sendEmail: boolean) => void; onLatest: (booking: Booking) => void; onEdit: () => void;
+export function ConfirmBooking({ booking, now, save, readLatest, request, onClose, onSave, onLatest, onEdit, onReview, onCalendar }: {
+  booking: Booking; now: number; save: (body: object) => Promise<unknown>; readLatest: () => Promise<Booking>; request: Api; onClose: () => void;
+  onSave: (result: ConfirmationResult) => void; onLatest: (booking: Booking) => void; onEdit: () => void;
   onReview: (section: 'location' | 'calendar') => void; onCalendar: (day: string) => void;
 }) {
   const { proposal, location, instructions, travelFee } = confirmationTerms(booking);
@@ -144,14 +145,37 @@ export function ConfirmBooking({ booking, now, save, request, onClose, onSave, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [stale, setStale] = useState(false);
+  const [unresolved, setUnresolved] = useState<ConfirmationAttempt>();
   const lock = useRef(false);
   const blockers = confirmationIssues(booking, day, time, fee, now);
   const serviceFee = serviceFeeCents(fee);
   const reschedule = booking.status === 'confirmed';
   const actionLabel = reschedule ? proposal?.correctedService ? 'Apply Accepted Service Correction' : 'Apply Accepted Reschedule' : 'Confirm Appointment';
   const change = (setter: (value: string) => void) => (value: string) => { setter(value); setError(''); };
+  const checkSaved = async (attempt: ConfirmationAttempt, ambiguous: boolean) => {
+    if (ambiguous) setUnresolved(attempt);
+    let latest: Booking;
+    try { latest = await readLatest(); }
+    catch {
+      if (ambiguous) setError('The connection was interrupted and the saved status could not be checked. Check the appointment status before trying again. No confirmation was repeated.');
+      return;
+    }
+    if (confirmationApplied(booking, latest, attempt)) {
+      onSave({ booking: latest, attempt, recovered: true });
+    } else if (latest.recordVersion !== booking.recordVersion) {
+      setUnresolved(undefined); setStale(true); onLatest(latest);
+      setError('This record changed. Close the dialog and review the latest appointment before taking another action.');
+    } else if (ambiguous) {
+      setError('The server has not reported a saved confirmation yet. The original request may still be processing. Check again; this will not repeat the confirmation.');
+    }
+  };
   return <Modal title={actionLabel} busy={busy} onClose={onClose} footer={
-    <button className={`${primaryLink} disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-700`} type="submit" form="admin-confirm" disabled={busy || stale || !!blockers.length}>{busy ? 'Saving…' : actionLabel}</button>
+    unresolved ? <button type="button" className={primaryLink} disabled={busy} onClick={async () => {
+      if (lock.current) return;
+      lock.current = true; setBusy(true);
+      try { await checkSaved(unresolved, true); } finally { lock.current = false; setBusy(false); }
+    }}>{busy ? 'Checking…' : 'Check Saved Status'}</button> :
+      <button className={`${primaryLink} disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-700`} type="submit" form="admin-confirm" disabled={busy || stale || !!blockers.length}>{busy ? 'Saving…' : actionLabel}</button>
   }>
     <dl className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
       <div><dt className="font-semibold">Applicant</dt><dd>{booking.name} · {statusLabel(booking)}</dd></div>
@@ -163,41 +187,50 @@ export function ConfirmBooking({ booking, now, save, request, onClose, onSave, o
     {booking.notes && <p className="whitespace-pre-wrap"><strong>Appointment Notes:</strong> {booking.notes}</p>}
     <form id="admin-confirm" className="space-y-3" onSubmit={async event => {
       event.preventDefault();
-      if (lock.current || stale || blockers.length) return;
+      if (lock.current || stale || unresolved) return;
+      const fields = new FormData(event.currentTarget);
+      // A touch submit can occur without first blurring the time inputs.
+      const submittedTime = proposal ? time : timeRangeLabel(
+        parseTimeEntry(String(fields.get('confirm-start') ?? '')) ?? '',
+        parseTimeEntry(String(fields.get('confirm-end') ?? '')) ?? '');
+      const issues = confirmationIssues(booking, day, submittedTime, fee, now);
+      if (issues.length) { setError(issues.join(' ')); return; }
+      const attempt: ConfirmationAttempt = { sendEmail: notifyApplicant, proposalVersion: proposal?.version,
+        terms: proposal ? undefined : { date: day, time: submittedTime } };
       lock.current = true; setBusy(true); setError('');
       try {
-        const reply = await save({ status: 'confirmed', sendEmail: notifyApplicant, ...(proposal ?
-          { applyProposal: true, proposalVersion: proposal.version } : { selectedDate: day, selectedTime: time, examFee: fee }) });
-        onSave(reply, notifyApplicant);
-      } catch (err) {
-        setError((err as Error).message);
-        if ((err as { status?: number }).status === 409) {
-          try {
-            const latest = (await request(`/bookings/${booking.bookingId}`)).booking as Booking;
-            if (latest.recordVersion !== booking.recordVersion) {
-              setStale(true); onLatest(latest);
-              setError('This record changed. Close the dialog and review the latest appointment before confirming.');
-            }
-          } catch { /* preserve the original error and draft */ }
+        let saved: Booking;
+        try {
+          const reply = await save({ status: 'confirmed', sendEmail: notifyApplicant, ...(proposal ?
+            { applyProposal: true, proposalVersion: proposal.version } : { selectedDate: day, selectedTime: submittedTime, examFee: fee }) });
+          saved = readConfirmationBooking(reply, booking.bookingId);
+          if (!confirmationApplied(booking, saved, attempt)) throw new Error('The response did not verify the confirmation.');
+        } catch (err) {
+          const status = (err as { status?: number }).status;
+          const rejected = status !== undefined && status >= 400 && status < 500 && status !== 408;
+          if (rejected) setError(`Appointment update was not saved. ${(err as Error).message}`);
+          if (!rejected || status === 409) await checkSaved(attempt, !rejected);
+          return;
         }
+        onSave({ booking: saved, attempt });
       } finally { lock.current = false; setBusy(false); }
     }}>
-      {!proposal && <fieldset disabled={busy || stale} className="space-y-3">
+      {!proposal && <fieldset disabled={busy || stale || !!unresolved} className="space-y-3">
         <Field label="Appointment Date (Eastern)"><input className={fieldClass} type="date" required value={day} onChange={e => change(setDay)(e.target.value)} /></Field>
         <SlotChoices day={day} service={booking.serviceType} bookingId={booking.bookingId} request={request} onChoose={change(setTime)} />
-        <AppointmentTimeRange day={day} time={time} onChange={change(setTime)} hours={getService(booking.serviceType)?.hours} required />
+        <AppointmentTimeRange day={day} time={time} onChange={change(setTime)} hours={getService(booking.serviceType)?.hours} names={['confirm-start', 'confirm-end']} required />
         <Field label="Recorded Service Fee ($)"><input className={fieldClass} inputMode="decimal" required value={fee} onChange={e => change(setFee)(e.target.value)} /></Field>
       </fieldset>}
       {proposal && <SlotChoices day={day} service={booking.serviceType} bookingId={booking.bookingId} request={request} />}
       {!!blockers.length && <ul className="list-disc space-y-1 rounded-lg bg-amber-50 py-3 pl-8 pr-3 text-amber-950">{blockers.map(blocker => <li key={blocker}>{blocker}</li>)}</ul>}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-950">{error}</p>}
       <div className="flex flex-wrap gap-1">
-        <button type="button" className={secondaryLink} disabled={busy} onClick={onEdit}>Edit Details</button>
+        <button type="button" className={secondaryLink} disabled={busy || !!unresolved} onClick={onEdit}>Edit Details</button>
         {(!usesAdministrativeLocation(booking.serviceType) || recordedLocationOnly(booking)) && <button type="button" className={secondaryLink} disabled={busy} onClick={() => onReview('location')}>Review Location and Proposal</button>}
         {blockers.some(message => message.includes('previous Calendar event')) && <button type="button" className={secondaryLink} disabled={busy} onClick={() => onReview('calendar')}>Review Calendar Removal</button>}
-        {error && day && !stale && <button type="button" className={secondaryLink} disabled={busy} onClick={() => onCalendar(day)}>View Date in Calendar</button>}
+        {error && day && !stale && !unresolved && <button type="button" className={secondaryLink} disabled={busy} onClick={() => onCalendar(day)}>View Date in Calendar</button>}
       </div>
-      <label className="flex min-h-11 items-center gap-2 font-semibold"><input className="size-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800" type="checkbox" checked={notifyApplicant} disabled={busy || stale} onChange={e => setNotifyApplicant(e.target.checked)} aria-describedby="confirmation-email-choice" /> Notify Applicant</label>
+      <label className="flex min-h-11 items-center gap-2 font-semibold"><input className="size-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800" type="checkbox" checked={notifyApplicant} disabled={busy || stale || !!unresolved} onChange={e => setNotifyApplicant(e.target.checked)} aria-describedby="confirmation-email-choice" /> Notify Applicant</label>
       <p id="confirmation-email-choice">{notifyApplicant ? `On success, the system will send a ${reschedule ? 'reschedule' : 'confirmation'} email to ${booking.email || 'the applicant on file'}.` : 'No applicant email will be sent.'} Calendar synchronization does not depend on this choice.</p>
     </form>
   </Modal>;

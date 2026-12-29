@@ -9,7 +9,7 @@ import { EXAMINER, examinerEmail, getPublicPage, privatePageTitles, publicStruct
 import { APPOINTMENT_LABELS } from '../booking-copy';
 import { resourceNavigation as resourceLinks } from '../applicant-links';
 import { importPage, stalledNavigationEvent, type StalledNavigation } from '../deployment-recovery';
-import { RouteRecovery } from './route-recovery';
+import { DisplayBoundary, RouteRecovery } from './route-recovery';
 
 const navLink = 'flex min-h-11 items-center gap-1 rounded-md px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-emerald-300';
 const AdminPage = lazy(async () => ({ default: await importPage(() => import('./admin-workspace').then(module => module.AdminPage)) }));
@@ -173,13 +173,15 @@ export function Root() {
             setStalled(undefined);
             void navigate(location.pathname + location.search + location.hash, { replace: true, state: location.state, preventScrollReset: true });
           }} />}
-        {adminView ? <Suspense fallback={<p className={`${siteWidth} py-10`} role="status">Loading admin access…</p>}>
+        {adminView ? <DisplayBoundary key={location.pathname} fallback={<RouteRecovery admin moduleFailure={false} />}>
+          <Suspense fallback={<p className={`${siteWidth} py-10`} role="status">Loading admin access…</p>}>
           {adminToken ? <AdminPage accessToken={adminToken} onSessionExpired={clearAdminSession} onLogout={() => {
             clearAdminSession();
             setShowAdminPage(false);
             if (adminRoute) void navigate('/');
           }} /> : <AdminLogin onLoginSuccess={() => setAdminToken(readAdminToken())} />}
-        </Suspense> : <Outlet />}
+          </Suspense>
+        </DisplayBoundary> : <Outlet />}
       </main>
 
       {!proposalRoute && !adminView && !/^\/preparation\/(?:private-pilot|instrument|commercial)\/?$/.test(location.pathname) && <ChatBox />}

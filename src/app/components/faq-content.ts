@@ -2,7 +2,7 @@ import { ADMINISTRATIVE_SERVICES, digestTopic, MEETING_LOCATION, PREPARATION_CEN
 import { ADMIN_LOCATION_POLICY, TRAVEL_POLICY, WST_TERMINAL } from '../appointment-policy';
 import { APPOINTMENT_LABELS, CANCELLATION_FEE_NOTICE, CANCELLATION_REASONS, PRACTICAL_TEST_PAYMENT, WAIT_FOR_CONFIRMATION, WEATHER_RESCHEDULING } from '../booking-copy';
 import { INITIAL_FOI_AUTHORIZATION, KNOWLEDGE_RETEST_AFTER_FAILURE } from '../instructor-testing';
-import { ACS_DIRECTORY, afhChapterUrl, CFR_PART, CFR_SECTION, ENDORSEMENTS_EDITION, FAA, FAA_BASICMED, FTSP_REGULATIONS, IACRA, phakChapterUrl, publications, publicationCode, publicationLink } from '../official-references';
+import { ACS_DIRECTORY, afhChapterUrl, AMENDMENT_91_385, CFR_PART, CFR_SECTION, ENDORSEMENTS_EDITION, FAA, FAA_BASICMED, FTSP_REGULATIONS, IACRA, MAINTENANCE_RULE_TRANSITION, phakChapterUrl, publications, publicationCode, publicationLink } from '../official-references';
 import { PRACTICAL_TEST_CREDIT, PRACTICAL_TEST_INCREMENTS, RETEST_FEE_DISTINCTION, RETEST_POLICY } from '../retest-policy';
 import { examinerEmail } from '../site-metadata';
 import { RT_DESCRIPTION } from '../supabase/functions/server/scheduling';
@@ -89,8 +89,9 @@ export const faqSections: readonly FaqSection[] = [
   { id: 'aircraft-equipment-and-planning', nav: 'Aircraft & Flight Planning', title: 'Aircraft, Equipment & Flight Planning', items: [
     { id: 'aircraft-eligibility', question: 'What aircraft and equipment may I use?', keywords: 'airworthiness experimental special light-sport limited airworthiness controls AROW ASEL AMEL foggles hood',
       answer: ['You provide an airworthy aircraft appropriate to the certificate or rating sought, with the equipment needed for the applicable Tasks. Aircraft with other than a standard airworthiness certificate, unusual control arrangements, or operating limitations may require advance review and examiner discretion under § 61.45. Coordinate with Ryan before relying on an exception.',
-        'When simulated instrument flight is required, bring a suitable view-limiting device that blocks your outside visual reference without restricting the examiner’s ability to watch for traffic.'], links: [link('Debrief Digest: Reviewing Maintenance Records', digestTopic('maintenance-records-and-airworthiness-directives'))],
-      references: [rule('61.45', 'Practical Tests: Required Aircraft and Equipment'), ...appendix3] },
+        'When simulated instrument flight is required, bring a suitable view-limiting device that blocks your outside visual reference without restricting the examiner’s ability to watch for traffic.',
+        MAINTENANCE_RULE_TRANSITION], links: [link('Debrief Digest: Reviewing Maintenance Records', digestTopic('maintenance-records-and-airworthiness-directives'))],
+      references: [rule('61.45', 'Practical Tests: Required Aircraft and Equipment'), ...appendix3, link(AMENDMENT_91_385.label, AMENDMENT_91_385.href)] },
     { id: 'inoperative-equipment', question: 'Can I use an aircraft with inoperative equipment?', keywords: 'INOP MEL minimum equipment list breaker CB placard maintenance 91.213',
       answer: ['An aircraft may qualify with certain inoperative instruments or equipment if it complies with § 91.213, remains safe and airworthy for the intended operation, and can meet the applicable test requirements. Being legal to fly does not necessarily make it suitable for the test.',
         'Resolve discrepancies before the appointment. Switching equipment off, pulling a circuit breaker, or applying an INOP placard does not by itself establish compliance. AC 91-67A, Section 4.2, explains removal, deactivation, placarding, and documentation. Coordinate unresolved items with appropriately authorized maintenance personnel; a pilot certificate alone does not authorize maintenance.'],

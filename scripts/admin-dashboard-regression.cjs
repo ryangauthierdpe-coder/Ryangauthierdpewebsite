@@ -47,6 +47,33 @@ const fixture = { bookingId: 'booking_fixture_example', name: 'Fictional Applica
   email: 'fixture@example.test', iacraFtn: '09999999', phone: '555-0102', aircraftMakeModel: 'Cessna 172S', selectedDate: future,
   createdAt: '2026-12-01T02:00:00Z', selectedTime: '9:15 AM - 3:45 PM', appointmentMode: 'in-person',
   requestedAirport: 'Regional Airport, "Example"\nSecond line', examFee: '900.50', travelFeeCents: 12550, outcome: 'satisfactory' };
+const { confirmationApplied, confirmationStatuses, readConfirmationBooking } = load('admin-confirmation.ts');
+const beforeConfirmation = { ...fixture, status: 'pending', recordVersion: 'before', revision: 0 };
+const afterConfirmation = { ...fixture, recordVersion: 'after', revision: 1, calendarSync: { status: 'synced' },
+  communications: [{ id: `${fixture.bookingId}/confirmation/1`, status: 'accepted' }] };
+const notify = { sendEmail: true };
+assert.equal(readConfirmationBooking({ success: true, booking: afterConfirmation }, fixture.bookingId), afterConfirmation);
+assert.throws(() => readConfirmationBooking({ success: true }, fixture.bookingId));
+assert.throws(() => readConfirmationBooking({ success: true, booking: afterConfirmation }, 'booking_wrong'));
+assert.equal(confirmationApplied(beforeConfirmation, beforeConfirmation, notify), false);
+assert.equal(confirmationApplied(beforeConfirmation, afterConfirmation, notify), true);
+assert.equal(confirmationApplied(beforeConfirmation, afterConfirmation, { ...notify, terms: { date: future, time: '10:00 AM - 4:00 PM' } }), false);
+assert.deepEqual(confirmationStatuses(beforeConfirmation, afterConfirmation, notify, true),
+  { email: 'Accepted by the email provider.', calendar: 'Synchronized.' });
+assert.equal(confirmationStatuses(beforeConfirmation, afterConfirmation, { sendEmail: false }, false).email, 'Not requested.');
+const emailFailed = { ...afterConfirmation, communications: [{ ...afterConfirmation.communications[0], status: 'fallback' }] };
+assert.match(confirmationStatuses(beforeConfirmation, emailFailed, notify, false).email, /^Not sent/);
+const calendarFailed = { ...afterConfirmation, calendarSync: { status: 'failed' } };
+assert.match(confirmationStatuses(beforeConfirmation, calendarFailed, notify, false).calendar, /^Synchronization failed/);
+const waitingForProviders = { ...afterConfirmation, communications: [{ id: `${fixture.bookingId}/confirmation/0`, status: 'accepted' }],
+  calendarSync: { status: 'failed', reason: 'Calendar change has not been verified. Retry synchronization.' } };
+assert.match(confirmationStatuses(beforeConfirmation, waitingForProviders, notify, true).email, /^Not verified/);
+assert.match(confirmationStatuses(beforeConfirmation, waitingForProviders, notify, true).calendar, /not verified/);
+const correction = { ...afterConfirmation, proposal: { version: 3, status: 'accepted', correctedService: 'Instrument Airplane' } };
+const corrected = { ...correction, recordVersion: 'corrected', serviceType: 'ir-airplane', proposal: { ...correction.proposal, applied: true } };
+assert.equal(confirmationApplied(correction, { ...corrected, proposal: { ...corrected.proposal, applied: false } }, { ...notify, proposalVersion: 3 }), false);
+assert.equal(confirmationApplied(correction, corrected, { ...notify, proposalVersion: 2 }), false);
+assert.equal(confirmationApplied(correction, corrected, { ...notify, proposalVersion: 3 }), true);
 const { scenarioTask, scenarioBasis, initialScenarios } = load('../../supabase/functions/server/scenario-policy.ts');
 const scenarioFixture = { ...fixture, selectedDate: '2027-01-12' };
 const dueNow = Date.parse('2027-01-02T16:00:00Z');

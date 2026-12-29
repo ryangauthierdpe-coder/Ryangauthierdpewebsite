@@ -1,4 +1,4 @@
-import { CFR_APPENDIX, CFR_SECTION, ENDORSEMENTS_AC, ENDORSEMENTS_EDITION, FAA_AIM, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, PART_61, PART_91, publicationTuple } from '../official-references';
+import { AMENDMENT_91_385, CFR_APPENDIX, CFR_SECTION, ENDORSEMENTS_AC, ENDORSEMENTS_EDITION, FAA_AIM, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, INSTRUMENT_ACS, INSTRUMENT_ACS_TITLE, MAINTENANCE_RULE_TRANSITION, PART_61, PART_91, publicationTuple } from '../official-references';
 import { BOOKING_POLICIES } from '../booking-copy';
 import { PRACTICAL_TEST_CREDIT, PRACTICAL_TEST_INCREMENTS } from '../retest-policy';
 import { examinerEmail } from '../site-metadata';
@@ -146,7 +146,8 @@ export const instrumentSections: GuideSection[] = [
       ['Aircraft registration', 'Verify current registration and availability in the aircraft.'],
       ['Operating limitations and POH/AFM', 'Verify applicable manuals, placards and limitations are available.'],
       ['Current aircraft weight and balance information', 'Use actual current empty weight, moment/CG and equipment data.'],
-    ), text('Verify inspections and required equipment against the actual operation and aircraft. For example, § 91.411 applies to IFR in controlled airspace, and § 91.171 applies when using VOR equipment under IFR.'), { kind: 'maintenance' }, links(rule('91.205'), rule('91.411'), rule('91.413'), rule('91.171'))),
+    ), text('Verify inspections and required equipment against the actual operation and aircraft. For example, § 91.411 applies to IFR in controlled airspace, and § 91.171 applies when using VOR equipment under IFR.'), { kind: 'maintenance' },
+    text(MAINTENANCE_RULE_TRANSITION), links(rule('91.205'), rule('91.411'), rule('91.413'), rule('91.171'), [AMENDMENT_91_385.label, AMENDMENT_91_385.href])),
   ] },
   { id: 'equipment', short: 'Instrument equipment', title: 'Instrument Aircraft & Equipment Suitability', groups: [
     group(undefined, checks(

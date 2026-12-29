@@ -14,6 +14,15 @@ export const AC_DIRECTORY_ENTRY = (number: string) => `${FAA}/regulations_polici
 export const phakChapterUrl = (slug: string) => `${FAA}/regulationspolicies/handbooksmanuals/aviation/phak/chapter-${slug}`;
 export const afhChapterUrl = (chapter: number) => `${HANDBOOK_PDF}/airplane_handbook/${String(chapter + 1).padStart(2, '0')}_afh_ch${chapter}.pdf`;
 export const aimSectionUrl = (chapter: number, section: number) => `${FAA_AIM}atpubs/aim_html/chap${chapter}_section_${section}.html`;
+export const AIM_EXPLANATION_OF_CHANGES = aimSectionUrl(0, 0);
+
+export const AMENDMENT_91_385 = {
+  label: 'Amendment 91-385 — Federal Register Final Rule',
+  href: 'https://www.govinfo.gov/content/pkg/FR-2026-11-10/pdf/2026-22953.pdf',
+  issuedDate: '2026-11-10',
+  effectiveDate: '2027-01-11',
+} as const;
+export const MAINTENANCE_RULE_TRANSITION = 'Amendment 91-385 takes effect January 11, 2027. Before that date, use the existing rules. On and after that date, use revised §§ 91.401, 91.403, 91.405 and 91.409 to confirm applicability, airworthiness limitations, how discrepancies are addressed, and the required inspections for the actual aircraft and operation. The amendment does not remove the usual annual or applicable 100-hour inspection requirement or replace § 91.213 or Part 43.';
 
 export type Publication = {
   title: string;
@@ -36,6 +45,8 @@ const airplaneStandard = (title: string, code: string, file: string, applicabili
 // Shared editions and entry points. Directory and PDF links are separate:
 // a directory may roll forward while an inline quotation still uses an older edition.
 export const publications = {
+  aim: { title: 'Aeronautical Information Manual', href: `${FAA_AIM}atpubs/aim_html/index.html`, pdf: `${FAA_AIM}media/AIM_Basic_dtd_12-24-26_Final.pdf`, code: 'AIM', revision: 'Basic', effectiveDate: '2026-12-24' },
+  'pilot-controller-glossary': { title: 'Pilot/Controller Glossary', href: `${FAA_AIM}atpubs/pcg_html/index.html`, pdf: `${FAA_AIM}media/PCG_Basic_dtd_12-24-26.pdf`, code: 'PCG', revision: 'Basic', effectiveDate: '2026-12-24' },
   'private-pilot-acs': airplaneStandard('Private Pilot for Airplane Category Airman Certification Standards', 'FAA-S-ACS-6C', 'private_airplane_acs_6', 'Private Pilot, airplane. Use the task applicability for the class sought (including ASEL and AMEL).'),
   'instrument-airplane-acs': airplaneStandard('Instrument Rating – Airplane Airman Certification Standards', 'FAA-S-ACS-8C', 'instrument_rating_airplane_acs_8', 'Instrument Rating – Airplane. Apply single-engine or multiengine tasks as specified in the standard. Not the flight instructor instrument PTS.'),
   'commercial-pilot-acs': airplaneStandard('Commercial Pilot for Airplane Category Airman Certification Standards', 'FAA-S-ACS-7B', 'commercial_airplane_acs_7', 'Commercial Pilot, airplane. Use the task applicability for the class sought (including ASEL and AMEL).'),
@@ -121,6 +132,17 @@ const ftspEvidence = 'https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol9/
 const scopedCheck = (id: string, title: string, href: string, scope: string, source = href) =>
   ({ id, title, href, scope, source, date: targetedDate, evidence: targetedEvidence });
 export const targetedReferenceChecks = [
+  { id: 'aim', title: publications.aim.title, href: publications.aim.href, source: AIM_EXPLANATION_OF_CHANGES, date: '2026-12-29', evidence: targetedEvidence, scope: 'Basic: paragraphs 1-1-18, 3-2-4, 4-4-14, 5-1-3, 5-4-9, 5-5-4 and 5-5-12' },
+  { id: 'pilot-controller-glossary', title: publications['pilot-controller-glossary'].title, href: publications['pilot-controller-glossary'].href, source: FAA_AIM, date: '2026-12-29', evidence: targetedEvidence, scope: 'Basic edition identification and effective date only' },
+  ...[
+    ['91.401', '(c): applicability of §§ 91.405 and 91.409'],
+    ['91.403', '(c) and (e): airworthiness limitations and special flight permits'],
+    ['91.405', '(a), (c) and (d): discrepancies, inspection of inoperative equipment, and placarding'],
+    ['91.409', '(a)–(c) and (e)–(g): inspection requirements, exceptions, and inspection program selection and approval'],
+  ].map(([section, scope]) => ({
+    id: `section-${section.replace('.', '-')}`, title: `14 CFR § ${section}`, href: CFR_SECTION(section),
+    scope: `Amendment 91-385, effective January 11, 2027 — ${scope}`, source: AMENDMENT_91_385.href, date: '2026-12-29', evidence: targetedEvidence,
+  })),
   scopedCheck('section-61-39', '14 CFR § 61.39', `${PART_61}/subpart-A/section-61.39`, '(a)(6)(i): application-month preparation; (g) and (h): separate test increments', part61Evidence),
   scopedCheck('section-61-43', '14 CFR § 61.43', `${PART_61}/subpart-A/section-61.43`, '(f)(1)–(4): retention of previously passed areas of operation', part61Evidence),
   scopedCheck('section-61-49', '14 CFR § 61.49', CFR_SECTION('61.49'), '(a): training and endorsement after failure', part61Evidence),

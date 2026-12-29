@@ -1,5 +1,5 @@
 import { preparationGuides, publicResources, referenceCategories, serviceAnchor } from './applicant-links';
-import { ACS_DIRECTORY, AC_DIRECTORY_ENTRY, afhChapterUrl, CFR_PART, CFR_SECTION, CFR_TITLE_14, DRS, FAA, FAA_AIM, FAA_BASICMED, FAA_DESIGNEE_LOCATOR, FAA_HANDBOOKS, HANDBOOK_PDF, IACRA, INOPERATIVE_EQUIPMENT_AC, INOPERATIVE_EQUIPMENT_GUIDANCE, phakChapterUrl, publications, publicationCode, publicationLink, PTS_DIRECTORY, type Publication, type PublicationId } from './official-references';
+import { ACS_DIRECTORY, AC_DIRECTORY_ENTRY, afhChapterUrl, AIM_EXPLANATION_OF_CHANGES, AMENDMENT_91_385, CFR_PART, CFR_SECTION, CFR_TITLE_14, DRS, FAA, FAA_BASICMED, FAA_DESIGNEE_LOCATOR, FAA_HANDBOOKS, HANDBOOK_PDF, IACRA, INOPERATIVE_EQUIPMENT_AC, INOPERATIVE_EQUIPMENT_GUIDANCE, phakChapterUrl, publications, publicationCode, publicationLink, PTS_DIRECTORY, type Publication, type PublicationId } from './official-references';
 import { certificationSections, operatingSections } from './reference-library-regulations';
 
 export const audiences = [
@@ -116,6 +116,9 @@ export const referenceResources: readonly ReferenceResource[] = [
   part('67', 'D', 'Medical Standards and Certification', 'Locate the medical certification standards and procedures.'),
   part('68', 'D', 'Requirements for Operating Certain Small Aircraft Without a Medical Certificate', 'Review the regulatory text associated with BasicMed.', 'BasicMed'),
   part('91', 'F', 'General Operating and Flight Rules', 'Look up operating, equipment, and maintenance rules.'),
+  resource(far, 'amendment-91-385', 'Part 91 Maintenance and Inspection Changes', AMENDMENT_91_385.href,
+    'Published November 10, 2026. Apply these revisions beginning January 11, 2027, not before. § 91.401(c) specifies exceptions to §§ 91.405 and 91.409, including certain aircraft under Parts 125 and 135, special flight permits, and specified certificates subject to operating limitations. § 91.403 addresses airworthiness limitations, qualifying alternatives, and inspections for special flight permits. § 91.405 addresses how discrepancies are resolved or lawfully deferred under § 91.213, with Part 43 still governing maintenance. § 91.409 retains the usual annual and applicable 100-hour requirements, incorporates the Part 137 congested-area inspection requirement, and revises exceptions and inspection program rules.',
+    { code: 'Amendment 91-385', effectiveDate: AMENDMENT_91_385.effectiveDate, source: 'Regulation', publisher: 'Federal Register', links: ['91.401', '91.403', '91.405', '91.409'].map(section => ({ label: `§ ${section} (eCFR)`, href: CFR_SECTION(section) })) }),
   part('107', 'F', 'Small Unmanned Aircraft Systems', 'Find small UAS operating and remote pilot certification rules.', 'drone remote pilot'),
   part('141', 'H', 'Pilot Schools', 'Review the rules covering certificated pilot schools and approved training courses.'),
   ...sections('pilot-certification', certificationSections),
@@ -166,8 +169,8 @@ export const referenceResources: readonly ReferenceResource[] = [
   interpretation('gebhart-2009', 'Jeff Gebhart', '2009-06-22', '§§ 61.51, 61.65 and 91.109', `${faa}/sites/faa.gov/files/faa_migrate/interps/2009/Gebhart_2009_Legal_Interpretation.pdf`, 'Addresses pilot-in-command and cross-country logging in a simulated instrument flight with a safety pilot.', 'PIC logging safety pilot cross-country instrument experience'),
   interpretation('speranza-2009', 'John Speranza', '2009-12-14', '§ 61.51', `${faa}/sites/faa.gov/files/faa_migrate/interps/2009/Speranza_2009_Legal_Interpretation.pdf`, 'Addresses logging pilot-in-command time versus acting as pilot in command in the letter’s sole-manipulator scenario.', 'PIC logging IFR pilot logbooks'),
 
-  resource(flight, 'aim', 'Aeronautical Information Manual', FAA_AIM, 'Find the current AIM and changes for airspace, ATC procedures, and national operating practices.', { code: 'AIM' }),
-  resource(flight, 'pilot-controller-glossary', 'Pilot/Controller Glossary', 'https://www.faa.gov/air_traffic/publications/atpubs/pcg_html/', 'Look up terms used in pilot and controller communications.', { code: 'PCG' }),
+  shared(flight, 'aim', 'Review FAA guidance for airspace, ATC procedures, and national operating practices.', { links: [{ label: 'FAA Explanation of Changes', href: AIM_EXPLANATION_OF_CHANGES }, { label: 'AIM Basic (PDF)', href: publications.aim.pdf }] }),
+  shared(flight, 'pilot-controller-glossary', 'Look up terms used in pilot and controller communications.', { links: [{ label: 'Pilot/Controller Glossary Basic (PDF)', href: publications['pilot-controller-glossary'].pdf }] }),
   resource(flight, 'aeronautical-chart-users-guide', 'FAA Aeronautical Chart Users’ Guide', `${aero}/Digital_Products/aero_guide/`, 'Interpret chart symbols, markings, and abbreviations.'),
   resource(flight, 'chart-supplement', 'Chart Supplement', `${aero}/Digital_Products/dafd/`, 'Check airport, facility, communications, and other regional information.', { keywords: 'AFD A/FD Airport Facility Directory chart supplement' }),
   resource(flight, 'aeronautical-charts', 'FAA Aeronautical Navigation Products', aero, 'Browse the FAA source directory for aeronautical charts and digital products.'),

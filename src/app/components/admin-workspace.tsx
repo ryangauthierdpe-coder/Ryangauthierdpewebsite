@@ -4,6 +4,7 @@ import { ArrowRight, CalendarDays, CalendarClock, ClipboardList, ExternalLink, L
 import { projectId } from '../utils/supabase/config';
 import { AWAITING_RESCHEDULE, appointmentDate, easternTimestamp, locationReady, money, postponedCalendarRemoval, postponementReasons, usesAdministrativeLocation, WST_TERMINAL } from '../appointment-policy';
 import { acceptedConfirmationProposal, at, attention, attentionGroups, blankFilters, calendarIssue, canCloseOut, canRecordOutcome, category, communicationIssues, compareAgenda, confirmationIssues, confirmedConflicts, dayLabel, displayServiceId, formatLabel, isHistorical, issues, locationFilter, locationName, match, outcomeLabel, outcomes, recentCloseOut, recordedAmounts, recordedLocationOnly, requestedLocation, savedMeetingLocation, scenarioQueueStatus, serviceName, statusLabel, waiting, type Booking, type Section } from '../admin-data';
+import { confirmationStatuses, readConfirmationBooking, type ConfirmationResult } from '../admin-confirmation';
 import { AppointmentOperationsPanel } from './appointment-operations-panel';
 import { AdminReports, ExportControl } from './admin-reports';
 import { AdminSettings } from './admin-settings';
@@ -16,6 +17,7 @@ import { ConfirmBooking, EditBooking, ManualBooking } from './admin-booking-form
 import { ScenarioPanel, type RecentDestination } from './admin-scenario';
 import { scenarioMessages, scenarioTask } from '../../../supabase/functions/server/scenario-policy';
 import { primaryLink, secondaryLink } from './site-ui';
+import { DisplayBoundary } from './route-recovery';
 
 const api = `https://${projectId}.supabase.co/functions/v1/make-server-e4d9f7d7`;
 const nav = [['Needs Attention', ListChecks], ['Appointments', ClipboardList], ['Availability', CalendarClock], ['Reports', ChartNoAxesColumn], ['Settings', Settings2]] as const;
@@ -91,6 +93,10 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
   const [editor, setEditor] = useState<{ booking: Booking; mode?: 'edit' | 'reschedule' }>();
   const [confirmation, setConfirmation] = useState<Booking>();
+  const [confirmationReceipt, setConfirmationReceipt] = useState<(ConfirmationResult & { before: Booking })>();
+  const [detailReload, setDetailReload] = useState(0);
+  const [recoveringDetail, setRecoveringDetail] = useState(false);
+  const [detailError, setDetailError] = useState('');
   const [postpone, setPostpone] = useState<{ booking: Booking; reason: string; notes: string; sendEmail: boolean }>();
   const [manual, setManual] = useState<CalendarSeed>();
   const [appointmentView, setAppointmentView] = useState(readCalendarView);
@@ -109,14 +115,18 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   const generation = useRef(0);
   const detail = useRef<HTMLDivElement>(null);
   const notify = (text: string, error = false) => setNotice({ text, error });
-  const request = async (path: string, method = 'GET', body?: object) => {
-    const response = await fetch(`${api}${path}`, { method, cache: 'no-store', headers: { Authorization: `Bearer ${accessToken}`, ...(body && { 'Content-Type': 'application/json' }) },
-      ...(body && { body: JSON.stringify(body) }) });
-    const data = await response.json().catch(() => null);
-    if (response.status === 401) onSessionExpired();
-    if (response.status === 403) { setLoaded(false); setBookings([]); setTrash([]); setLoadError('This account is not authorized to manage bookings.'); }
-    if (!response.ok || !data) throw Object.assign(new Error(data?.error || `The booking service returned HTTP ${response.status}.`), { status: response.status });
-    return data;
+  const request = async (path: string, method = 'GET', body?: object, timeout?: number) => {
+    const controller = timeout ? new AbortController() : undefined;
+    const timer = controller ? window.setTimeout(() => controller.abort(), timeout) : undefined;
+    try {
+      const response = await fetch(`${api}${path}`, { method, cache: 'no-store', headers: { Authorization: `Bearer ${accessToken}`, ...(body && { 'Content-Type': 'application/json' }) },
+        ...(body && { body: JSON.stringify(body) }), signal: controller?.signal });
+      const data = await response.json().catch(() => null);
+      if (response.status === 401) onSessionExpired();
+      if (response.status === 403) { setLoaded(false); setBookings([]); setTrash([]); setLoadError('This account is not authorized to manage bookings.'); }
+      if (!response.ok || !data) throw Object.assign(new Error(data?.error || `The booking service returned HTTP ${response.status}.`), { status: response.status });
+      return data;
+    } finally { window.clearTimeout(timer); }
   };
   const availability = useAvailabilityManager(request);
   const readAll = async (path: string) => {
@@ -124,7 +134,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
     const cursors = new Set<string>();
     let after = '';
     do {
-      const data = await request(`${path}${after ? `?after=${encodeURIComponent(after)}` : ''}`);
+      const data = await request(`${path}${after ? `?after=${encodeURIComponent(after)}` : ''}`, 'GET', undefined, 15000);
       if (!Array.isArray(data.bookings) || (data.next && (typeof data.next !== 'string' || cursors.has(data.next)))) throw new Error('Unexpected appointment history response.');
       data.bookings.forEach((b: Booking) => records.set(b.bookingId, b));
       after = data.next || '';
@@ -188,6 +198,10 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
   const all = [...bookings, ...trash];
   const conflicts = useMemo(() => confirmedConflicts(bookings, now), [bookings, now]);
   const focused = all.find(b => b.bookingId === focusedId);
+  const receipt = focused && confirmationReceipt?.booking.bookingId === focused.bookingId &&
+    focused.status === 'confirmed' && confirmationReceipt.booking.revision === focused.revision ? confirmationReceipt : undefined;
+  const receiptStatuses = focused && receipt ? confirmationStatuses(receipt.before, focused, receipt.attempt, !!receipt.recovered) : undefined;
+  const readBooking = async (id: string) => readConfirmationBooking(await request(`/bookings/${id}`, 'GET', undefined, 10000), id);
   useEffect(() => {
     if (!loaded) return;
     const params = new URLSearchParams(hash.slice(1));
@@ -374,8 +388,8 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
       {loadError && <div role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-950">{loadError} {loaded ? 'The previous complete list is still shown.' : 'No appointment data is available.'}</div>}
       {loading && <p role="status" className="text-sm text-slate-700">Loading appointment history…</p>}
       {loaded && focused && <section className={panelClass} aria-labelledby="focused-appointment">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <h2 id="focused-appointment" className="text-xl font-bold [overflow-wrap:anywhere]">{focused.status === 'pending' ? 'Review Request' : 'Appointment Details'} · {focused.name}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <h2 id="focused-appointment" tabIndex={-1} className="text-xl font-bold [overflow-wrap:anywhere]">{focused.status === 'pending' ? 'Review Request' : 'Appointment Details'} · {focused.name}</h2>
           <button className={secondaryLink} type="button" onClick={() => {
             setFocusedId('');
             requestAnimationFrame(() => {
@@ -384,7 +398,27 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
             });
           }}>Back to {view}</button>
         </div>
-        {detailView(focused)}
+        {receipt && receiptStatuses && <div role="status" className="mx-4 mb-3 space-y-1 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">
+          <p className="font-bold">{receipt.before.status !== 'confirmed' ? 'Appointment confirmed.' : receipt.before.proposal?.correctedService ? 'Accepted service correction applied.' : 'Accepted reschedule applied.'}</p>
+          {receipt.recovered && <p>The response was interrupted or unavailable. The saved appointment was recovered without repeating the confirmation.</p>}
+          <p><strong>Applicant email:</strong> {receiptStatuses.email}</p>
+          <p><strong>Google Calendar:</strong> {receiptStatuses.calendar}</p>
+        </div>}
+        <DisplayBoundary key={`${focused.bookingId}-${detailReload}`} fallback={<div className="space-y-3 border-t border-slate-200 p-4 text-sm">
+          <p role="alert">The appointment details couldn’t be displayed. Saved status: <strong>{statusLabel(focused)}</strong>. Reload the saved record or return to the dashboard. Neither action repeats confirmation or sends email.</p>
+          {detailError && <p role="alert" className="text-red-900">{detailError}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={primaryLink} disabled={recoveringDetail} onClick={async () => {
+              setRecoveringDetail(true); setDetailError('');
+              try { replace(await readBooking(focused.bookingId)); setDetailReload(value => value + 1); jumpSection('summary'); }
+              catch { setDetailError('The saved record couldn’t be reloaded. Check your connection and try again.'); }
+              finally { setRecoveringDetail(false); }
+            }}>{recoveringDetail ? 'Reloading…' : 'Reload Appointment Details'}</button>
+            <button type="button" className={secondaryLink} onClick={() => { selectView('Needs Attention'); void refresh(); }}>Return to Dashboard</button>
+          </div>
+        </div>}>
+          <AppointmentDetail render={() => detailView(focused)} />
+        </DisplayBoundary>
       </section>}
       {!focused && view === 'Settings' && <AdminSettings request={request} bookings={bookings} bookingsReady={loaded && !loading && !loadError} />}
       {!focused && view === 'Availability' && <AvailabilityManager manager={availability} request={request} date={calendarDate} onDate={navigateCalendar} />}
@@ -511,12 +545,20 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
         : editor.mode === 'reschedule' ? 'Appointment rescheduled.' : 'Booking saved.');
       setEditor(undefined);
     }} />}
-    {confirmation && <ConfirmBooking booking={confirmation} now={now} request={request} save={body => withBooking(confirmation)('', body, 'PUT')}
+    {confirmation && <ConfirmBooking booking={confirmation} now={now} request={request}
+      readLatest={() => readBooking(confirmation.bookingId)}
+      save={body => request(`/bookings/${confirmation.bookingId}`, 'PUT', { ...body, expectedVersion: confirmation.recordVersion }, 25000)}
       onClose={() => setConfirmation(undefined)} onLatest={replace}
-      onSave={(reply, notifyApplicant) => {
-        const message = confirmation.status === 'confirmed' ? confirmation.proposal?.correctedService ? 'Accepted service correction applied.' : 'Accepted reschedule applied.' : 'Appointment confirmed.';
-        result(reply, notifyApplicant ? message : `${message} No applicant email was requested.`);
-        setConfirmation(undefined);
+      onSave={saved => {
+        replace(saved.booking);
+        setConfirmationReceipt({ ...saved, before: confirmation });
+        setNotice(undefined); setConfirmation(undefined);
+        setFocusedId(saved.booking.bookingId); setSection('summary');
+        requestAnimationFrame(() => {
+          const heading = document.getElementById('focused-appointment');
+          heading?.focus(); heading?.scrollIntoView({ block: 'nearest' });
+        });
+        void refresh();
       }}
       onEdit={() => { setConfirmation(undefined); setEditor({ booking: focused ?? confirmation }); }}
       onReview={target => { setConfirmation(undefined); jumpSection(target); }}
@@ -574,3 +616,7 @@ export function AdminPage({ accessToken, onSessionExpired, onLogout }: { accessT
     </Modal>}
   </div>;
 }
+
+// Evaluate details inside the boundary so a display-only failure keeps the saved
+// status and confirmation receipt visible.
+function AppointmentDetail({ render }: { render: () => ReactNode }) { return render(); }

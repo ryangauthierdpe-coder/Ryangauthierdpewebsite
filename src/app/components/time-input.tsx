@@ -6,12 +6,12 @@ import { Field, fieldClass, labelClass } from './admin-controls';
 
 const errorMessage = 'Enter a valid time, such as 1:00 PM or 13:00.';
 type TimeInputProps = {
-  label: string; value: string; onChange: (value: string) => void;
+  label: string; value: string; onChange: (value: string) => void; name?: string;
   zone?: string; required?: boolean; describedBy?: string; focusTime?: string; quickTimes?: readonly string[];
   onInvalidChange?: (invalid: boolean) => void;
 };
 
-export function TimeInput({ label, value, onChange, zone = 'Eastern Time', required, describedBy,
+export function TimeInput({ label, value, onChange, name, zone = 'Eastern Time', required, describedBy,
   focusTime = '09:00', quickTimes, onInvalidChange }: TimeInputProps) {
   const id = useId();
   const [text, setText] = useState(() => value ? displayTime(value) : '');
@@ -59,7 +59,7 @@ export function TimeInput({ label, value, onChange, zone = 'Eastern Time', requi
   }}>
     <label className={labelClass} htmlFor={id}>{fullLabel}</label>
     <div className="relative flex min-w-0">
-      <input ref={input} id={id} className={`${fieldClass} rounded-r-none`} inputMode="text" autoComplete="off" spellCheck={false}
+      <input ref={input} id={id} name={name} className={`${fieldClass} rounded-r-none`} inputMode="text" autoComplete="off" spellCheck={false}
         placeholder="e.g. 1:00 PM" maxLength={12} value={text} required={required} aria-invalid={touched && invalid || undefined}
         aria-describedby={[describedBy, touched && invalid ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined}
         onChange={event => {
@@ -106,19 +106,19 @@ export function TimeInput({ label, value, onChange, zone = 'Eastern Time', requi
   </div>;
 }
 
-export function AppointmentTimeRange({ day, time, onChange, hours, required, prefix = '' }: {
-  day: string; time: string; onChange: (value: string) => void; hours?: number; required?: boolean; prefix?: string;
+export function AppointmentTimeRange({ day, time, onChange, hours, required, prefix = '', names }: {
+  day: string; time: string; onChange: (value: string) => void; hours?: number; required?: boolean; prefix?: string; names?: readonly [string, string];
 }) {
   const [first, last] = time.split(' - ');
   const start = parseTimeEntry(first ?? '') ?? '';
   const end = parseTimeEntry(last ?? '') ?? '';
   return <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-    <TimeInput label={`${prefix}Start Time`} value={start} required={required || Boolean(end)} onChange={next => {
+    <TimeInput label={`${prefix}Start Time`} name={names?.[0]} value={start} required={required || Boolean(end)} onChange={next => {
       if (next === start) return;
       const suggestion = suggestedRange(day, next, hours);
       onChange(suggestion || timeRangeLabel(next, hours && next ? '' : end));
     }} />
-    <TimeInput label={`${prefix}End Time`} value={end} required={required || Boolean(start)} focusTime="13:00"
+    <TimeInput label={`${prefix}End Time`} name={names?.[1]} value={end} required={required || Boolean(start)} focusTime="13:00"
       onChange={next => onChange(timeRangeLabel(start, next))} />
     {start && end && day && !bookingRange(day, time) && <p className="text-sm text-amber-900 sm:col-span-2">Enter a valid range on the same Eastern Time date.</p>}
     {start && !end && day && hours && !suggestedRange(day, start, hours) && <p className="text-sm text-amber-900 sm:col-span-2">The standard duration does not fit at this start time. Choose another start time or enter the agreed end time.</p>}

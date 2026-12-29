@@ -1,4 +1,4 @@
-import { CFR_APPENDIX, CFR_SECTION, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, ENDORSEMENTS_EDITION, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, PART_61, publicationTuple } from '../official-references';
+import { AMENDMENT_91_385, CFR_APPENDIX, CFR_SECTION, COMMERCIAL_ACS, COMMERCIAL_ACS_TITLE, ENDORSEMENTS_AC, ENDORSEMENTS_EDITION, IACRA, INOPERATIVE_EQUIPMENT_GUIDANCE, MAINTENANCE_RULE_TRANSITION, PART_61, publicationTuple } from '../official-references';
 import { BOOKING_POLICIES } from '../booking-copy';
 import { PRACTICAL_TEST_CREDIT, PRACTICAL_TEST_INCREMENTS } from '../retest-policy';
 import { examinerEmail } from '../site-metadata';
@@ -230,7 +230,9 @@ export const commercialSections: GuideSection[] = [
       ['Airworthiness certificate and registration', 'Verify that the certificates are appropriate, current as applicable, and available or displayed as required.'],
       ['POH/AFM and current loading data', 'Verify current aircraft empty weight, moment/CG, equipment list, operating limitations, placards and applicable supplements.'],
     ), text('Use signed maintenance records. Verify operationally applicable inspections, including § 91.411 only when operating under IFR in controlled airspace, and the VOR check if using VOR equipment under IFR. Worksheet entries are optional.'),
-    { kind: 'maintenance' }, links(rule('61.45'), rule('91.205'), rule('91.213'), rule('91.409'), rule('91.411'), rule('91.413'), INOPERATIVE_EQUIPMENT_GUIDANCE,
+    { kind: 'maintenance' }, text(MAINTENANCE_RULE_TRANSITION),
+    links(rule('61.45'), rule('91.205'), rule('91.213'), rule('91.409'), rule('91.411'), rule('91.413'), INOPERATIVE_EQUIPMENT_GUIDANCE,
+      [AMENDMENT_91_385.label, AMENDMENT_91_385.href],
       ['Debrief Digest: Establish Airworthiness from the Actual Records', digestTopic('maintenance-records-and-airworthiness-directives')])),
     when('multiengine', 'Multiengine airplane and instrument privileges', checks(
       ['Multiengine aircraft configuration and performance data', 'Verify published VMC, applicable limitations, and engine-inoperative performance data. An airplane without manufacturer-published VMC may result in a Limited to Center Thrust limitation; coordinate equipment and limitations with Ryan before the test.'],

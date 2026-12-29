@@ -71,18 +71,25 @@ function AirportInput({ draft, onChange }: { draft: ScenarioDraft; onChange: (de
   </div>;
 }
 
-export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
+type ScenarioPanelProps = {
   booking: Booking; now: number; reveal: number; request: Request; call: Call; recent: RecentDestination[];
+};
+export function ScenarioPanel(props: ScenarioPanelProps) {
+  const task = scenarioTask(props.booking, props.now);
+  const kind = scenarioKind(props.booking);
+  return task && kind ? <ScenarioEditor key={kind} {...props} task={task} kind={kind} /> : null;
+}
+
+function ScenarioEditor({ booking, reveal, request, call, recent, task, kind }: ScenarioPanelProps & {
+  task: NonNullable<ReturnType<typeof scenarioTask>>; kind: NonNullable<ReturnType<typeof scenarioKind>>;
 }) {
-  const task = scenarioTask(booking, now);
-  const kind = scenarioKind(booking);
   const departure = defaultDeparture(booking);
   const issued = [...scenarioMessages(booking)].reverse().find(entry => ['accepted', 'external'].includes(entry.status));
   const existingDraft = booking.scenario?.draft ?? issued?.scenario?.draft;
   const [draft, setFields] = useState<ScenarioDraft>(() => existingDraft ?? (issued ? {
     departure, destination: '', chooseAirport: false, purpose: '', arrival: '', rules: kind === 'instrument' ? 'IFR' : 'VFR',
     passengers: [], baggageMode: 'combined', baggage: '', pilotBaggage: '', instructions: '',
-  } : { ...initialScenarios[kind ?? 'private-pilot'], departure }));
+  } : { ...initialScenarios[kind], departure }));
   const touched = useRef(false);
   const seeded = useRef(false);
   const setDraft: typeof setFields = value => { touched.current = true; setFields(value); };
@@ -121,7 +128,6 @@ export function ScenarioPanel({ booking, now, reveal, request, call, recent }: {
     }).catch((error: Error) => { if (active) setPresetError(error.message); });
     return () => { active = false; };
   }, [opened, booking.bookingId]);
-  if (!task || !kind) return null;
   const skip = Boolean(booking.scenario?.notRequired);
   const guide = scenarioGuide(booking);
   const fee = serviceFeeCents(booking.examFee);

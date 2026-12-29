@@ -56,6 +56,7 @@ export const operatingSections = [
   ['91.213', 'Inoperative instruments and equipment.'],
   ['91.215', 'ATC transponder and altitude reporting equipment and use.'],
   ['91.225', 'Automatic Dependent Surveillance-Broadcast (ADS-B) Out equipment and use.'],
+  ['91.401', 'Applicability.', 'airworthiness maintenance inspections'],
   ['91.403', 'General.', 'airworthiness maintenance'],
   ['91.405', 'Maintenance required.'],
   ['91.407', 'Operation after maintenance, preventive maintenance, rebuilding, or alteration.'],
